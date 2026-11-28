@@ -17,13 +17,13 @@ ssh -i ~/.ssh/herdr-home \
   -o BatchMode=yes \
   -o IdentitiesOnly=yes \
   -o ConnectTimeout=10 \
-  root@192.168.87.21 'hostname; pveversion'
+  root@pve.example 'hostname; pveversion'
 ```
 
 Expected:
 
 ```text
-pve-aoostart0
+pve.example
 pve-manager/9.3.1/4cbab754a7da645d
 ```
 
@@ -36,19 +36,19 @@ These consumers may execute Proxmox operations through the trusted workstation S
 Read-only examples:
 
 ```bash
-ssh -o BatchMode=yes -o IdentitiesOnly=yes root@192.168.87.21 'qm list'
-ssh -o BatchMode=yes -o IdentitiesOnly=yes root@192.168.87.21 'pct list'
-ssh -o BatchMode=yes -o IdentitiesOnly=yes root@192.168.87.21 'pvesm list TrueNAS-NFS --content iso'
-ssh -o BatchMode=yes -o IdentitiesOnly=yes root@192.168.87.21 'qm config 136'
+ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'qm list'
+ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'pct list'
+ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'pvesm list TrueNAS-NFS --content iso'
+ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'qm config 136'
 ```
 
 Guest examples:
 
 ```bash
-ssh -o BatchMode=yes -o IdentitiesOnly=yes root@192.168.87.21 \
+ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example \
   'pct exec 130 -- ip -4 -o addr show dev eth0'
 
-ssh -o BatchMode=yes -o IdentitiesOnly=yes root@192.168.87.21 \
+ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example \
   'qm guest exec 136 -- ipconfig'
 ```
 
@@ -59,7 +59,7 @@ Mutating commands require an explicit task and must be reported with exact comma
 Confirm the current guest address from Proxmox:
 
 ```bash
-ssh root@192.168.87.21 'for id in 130 133 134; do printf "%s " "$id"; pct exec "$id" -- ip -4 -o addr show dev eth0; done'
+ssh root@pve.example 'for id in 130 133 134; do printf "%s " "$id"; pct exec "$id" -- ip -4 -o addr show dev eth0; done'
 ```
 
 Install a public key inside each Linux guest from a trusted terminal. Replace `PUBLIC_KEY` with one complete `ssh-ed25519 ...` line:
@@ -67,14 +67,14 @@ Install a public key inside each Linux guest from a trusted terminal. Replace `P
 ```bash
 PUBLIC_KEY='ssh-ed25519 AAAA... operator'
 for id in 130 133 134; do
-  ssh root@192.168.87.21 "pct exec $id -- bash -c 'install -d -m 700 /root/.ssh; printf \"%s\\n\" \"$PUBLIC_KEY\" > /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys'"
+  ssh root@pve.example "pct exec $id -- bash -c 'install -d -m 700 /root/.ssh; printf \"%s\\n\" \"$PUBLIC_KEY\" > /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys'"
 done
 ```
 
 Verify:
 
 ```bash
-ssh root@192.168.87.21 'for id in 130 133 134; do pct exec "$id" -- stat -c "%a %U %G" /root/.ssh/authorized_keys; done'
+ssh root@pve.example 'for id in 130 133 134; do pct exec "$id" -- stat -c "%a %U %G" /root/.ssh/authorized_keys; done'
 ```
 
 ## Proxmox host key installation
@@ -122,4 +122,4 @@ Never run `cat` on `~/.ssh/id_ed25519` or any other private-key file.
 
 ## Local SSH config
 
-Keep host-specific aliases in the operator's `~/.ssh/config`, outside Git. Use `Host pve` for `root@192.168.87.21` only if the operator has verified the host key fingerprint.
+Keep host-specific aliases in the operator's `~/.ssh/config`, outside Git. Use `Host pve` for `root@pve.example` only if the operator has verified the host key fingerprint.

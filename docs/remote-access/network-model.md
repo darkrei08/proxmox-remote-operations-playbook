@@ -25,11 +25,11 @@ rule is consulted.
 ## Layer 2: how Docker publishes a port
 
 `-p 127.0.0.1:7080:6080` writes a DNAT rule whose destination match is the whole
-trick:
+trick. Container addresses in the output examples are placeholders; inspect the current bridge rules on your own host.
 
 ```text
 iptables -t nat -S DOCKER
-ip daddr 127.0.0.1 iifname != "br-1312caa319b9" tcp dport 7080 dnat to 172.26.0.6:6080
+ip daddr 127.0.0.1 iifname != "br-1312caa319b9" tcp dport 7080 dnat to CONTAINER_IP_A:6080
 ```
 
 A packet from a Tailscale peer has destination `100.x.y.z`. It never matches, reaches
@@ -40,7 +40,7 @@ Published on every interface instead:
 
 ```text
 -p 8317:8317
-iifname != "br-c4df796a4882" tcp dport 8317 dnat to 172.24.0.2:8317
+iifname != "br-c4df796a4882" tcp dport 8317 dnat to CONTAINER_IP_B:8317
 ```
 
 No destination constraint, so tailnet traffic is translated exactly like LAN traffic.

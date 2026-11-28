@@ -5,8 +5,8 @@ Current Windows guest:
 | Field | Value |
 |---|---|
 | VMID | `136` |
-| Name | `setup-ai-windows-winutil` |
-| Host | `pve-aoostart0` (`192.168.87.21`) |
+| Name | `windows-test.example` |
+| Host | `pve.example` |
 | OS | Windows 11 Pro 26300.9457 |
 | Firmware | OVMF, q35, TPM 2.0 |
 | CPU/RAM | 4 vCPU `cpu: host`, 8 GiB |
@@ -23,21 +23,21 @@ The VM was installed from the WinUtil-modified ISO `TrueNAS-NFS:iso/win11-modifi
 Use the Proxmox host first, then the guest agent:
 
 ```bash
-ssh -o BatchMode=yes -o IdentitiesOnly=yes root@192.168.87.21 'qm config 136'
-ssh -o BatchMode=yes -o IdentitiesOnly=yes root@192.168.87.21 \
+ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'qm config 136'
+ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example \
   'qm guest exec 136 -- powershell -NoProfile -Command "Get-Service QEMU-GA; Get-NetAdapter"'
 ```
 
 Do not assume a fixed IPv4 address. Verify with:
 
 ```bash
-ssh -o BatchMode=yes -o IdentitiesOnly=yes root@192.168.87.21 \
+ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example \
   'qm guest exec 136 -- ipconfig'
 ```
 
 ## RAM interpretation
 
-`balloon free_mem` and guest `FreePhysicalMemory` are free memory inside the guest. Host allocation is reported by `pvesh get /nodes/pve-aoostart0/qemu/136/status/current` as `mem`.
+`balloon free_mem` and guest `FreePhysicalMemory` are free memory inside the guest. Host allocation is reported by `pvesh get /nodes/pve.example/qemu/136/status/current` as `mem`.
 
 After VirtIO driver installation:
 
