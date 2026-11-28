@@ -1,0 +1,19 @@
+# Never store private credentials or machine-local state.
+*.pem
+*.key
+*.p12
+*.pfx
+id_*
+known_hosts
+.env
+.env.*
+secrets/
+
+# Local logs, data, and test output.
+*.log
+data/
+logs/
+artifacts/
+
+# Local semantic index.
+.codegraph/
