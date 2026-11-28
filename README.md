@@ -73,6 +73,7 @@ print('PASS: Markdown relative links')
 PY
 
 grep -RInE 'proxmox-vm-ssh-agent-guide|proxmox-ssh-access-matrix|remote-access-playbook|infra-test-matrix|/root/git/personale/' docs scripts templates
+# The source names above are intentionally retained only in this README's history note.
 
 git diff --check
 bash -n scripts/proxmox/*.sh scripts/remote-access/*
