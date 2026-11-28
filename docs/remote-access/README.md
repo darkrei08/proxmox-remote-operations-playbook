@@ -24,13 +24,13 @@ that look like firewall problems and are not.
 
 | Need | Method | Doc |
 |---|---|---|
-| Several web UIs on one host | `tailscale serve` per port | [docs/02](docs/02-tailscale-access.md) |
-| A name that survives replacing the host | Tailscale Services | [docs/02](docs/02-tailscale-access.md#tailscale-services) |
-| A browser you and an agent share | one containerized browser, noVNC on loopback, then Serve | [docs/03](docs/03-browser-access.md) |
-| A desktop on a host without Docker | Xvfb plus Firefox plus x11vnc, legacy | [docs/03](docs/03-browser-access.md#pattern-b-a-headless-firefox-desktop-on-the-host) |
-| CLI OAuth login with a loopback callback | browser inside the box, or `ssh -L` | [docs/04](docs/04-cli-login.md) |
-| Something does not answer | failure taxonomy | [docs/05](docs/05-troubleshooting.md) |
-| Before exposing anything | exposure rules | [docs/06](docs/06-security.md) |
+| Several web UIs on one host | `tailscale serve` per port | [Tailscale access](tailscale-access.md) |
+| A name that survives replacing the host | Tailscale Services | [Tailscale access](tailscale-access.md#tailscale-services) |
+| A browser you and an agent share | one containerized browser, noVNC on loopback, then Serve | [Browser access](browser-access.md) |
+| A desktop on a host without Docker | Xvfb plus Firefox plus x11vnc, legacy | [Browser access](browser-access.md#pattern-b-a-headless-firefox-desktop-on-the-host) |
+| CLI OAuth login with a loopback callback | browser inside the box, or `ssh -L` | [CLI login](cli-login.md) |
+| Something does not answer | failure taxonomy | [Troubleshooting](troubleshooting.md) |
+| Before exposing anything | exposure rules | [Security](security.md) |
 
 **One browser, two drivers.** The default is a single containerized browser that you
 watch over noVNC and the agent drives over CDP or MCP, with one profile volume holding
@@ -66,19 +66,16 @@ dead. `Could not connect` means nothing listens on any address.
 
 ## Scripts
 
-- `scripts/webgui` — one idempotent command for a headless Firefox desktop
+- `scripts/remote-access/webgui` — one idempotent command for a headless Firefox desktop
   (Xvfb + Openbox + DBus + Firefox ESR + x11vnc + noVNC).
   Subcommands: `start stop restart status url open fit zoom res reset logs`.
-- `scripts/exposure-audit.sh` — what listens outside loopback, what Docker publishes,
+- `scripts/remote-access/exposure-audit.sh` — what listens outside loopback, what Docker publishes,
   what Serve and Funnel currently expose.
 
 ## Reading order
 
-New to this: [docs/01](docs/01-network-model.md) explains why ports fail, then
-[docs/02](docs/02-tailscale-access.md) and [docs/03](docs/03-browser-access.md) give
-the two working patterns. In a hurry and something is down: go straight to
-[docs/05](docs/05-troubleshooting.md).
+New to this: [network-model.md](network-model.md) explains why ports fail, then [tailscale-access.md](tailscale-access.md) and [browser-access.md](browser-access.md) give the two working patterns. In a hurry and something is down: go straight to [troubleshooting.md](troubleshooting.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](../../LICENSE).

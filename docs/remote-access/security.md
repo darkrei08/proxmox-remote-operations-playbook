@@ -91,7 +91,7 @@ tailscale funnel status
 docker ps --format '{{.Names}}\t{{.Ports}}'
 ```
 
-`scripts/exposure-audit.sh` runs all four and flags the differences.
+`scripts/remote-access/exposure-audit.sh` runs all four and flags the differences.
 
 A clean host shows: services on `127.0.0.1`, `tailscaled` on the tailnet address, Docker
 publishing on loopback, and Funnel empty.

@@ -93,7 +93,7 @@ Advantage: minimal preparation. Limit: manual clicks and drive-letter/version-sp
 
 ### Method B: autounattend with PnpCustomizationsWinPE
 
-For repeatable unattended builds, add `Microsoft-Windows-PnpCustomizationsWinPE` to `windowsPE`. Use [templates/autounattend-virtio.xml](../templates/autounattend-virtio.xml) as the starting point.
+For repeatable unattended builds, add `Microsoft-Windows-PnpCustomizationsWinPE` to `windowsPE`. Use [templates/autounattend-virtio.xml](../../templates/autounattend-virtio.xml) as the starting point.
 
 Important: `D:` is a placeholder. WinPE may assign a different letter. If the path is wrong, Setup fails before first boot.
 
@@ -133,7 +133,7 @@ E:\virtio-win-guest-tools.exe /s /qn /norestart
 
 It includes VirtIO drivers, SPICE components, and QEMU Guest Agent. On virtio-win 0.1.302 the MSI is under `guest-agent\qemu-ga-x86_64.msi`; older repackaged ISOs may expose it under `qga`.
 
-For an existing VM that cannot accept typed commands, build a tiny helper ISO containing [scripts/install-virtio-win.cmd](../scripts/install-virtio-win.cmd) and run it from that CD. The helper detects the VirtIO drive and runs the silent installer.
+For an existing VM that cannot accept typed commands, build a tiny helper ISO containing [scripts/proxmox/install-virtio-win.cmd](../../scripts/proxmox/install-virtio-win.cmd) and run it from that CD. The helper detects the VirtIO drive and runs the silent installer.
 
 ## 5. Switch NIC to VirtIO
 
@@ -165,7 +165,7 @@ See [optimization-matrix.md](optimization-matrix.md) for the decision rules.
 
 ## 7. Verify
 
-Run [scripts/verify-windows-vm.sh](../scripts/verify-windows-vm.sh) from the Proxmox host, or use:
+Run [scripts/proxmox/verify-windows-vm.sh](../../scripts/proxmox/verify-windows-vm.sh) from the Proxmox host, or use:
 
 ```bash
 qm guest exec "$VMID" -- powershell -NoProfile -Command "Get-NetAdapter | Select-Object Name,InterfaceDescription,Status | Format-Table -AutoSize"

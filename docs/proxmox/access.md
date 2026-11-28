@@ -27,9 +27,11 @@ pve-aoostart0
 pve-manager/9.3.1/4cbab754a7da645d
 ```
 
+The same trusted workstation path is used by BrowserOS, the data-search stack, and Pi agents. Agents must report the exact commands run and what changed; host-level access is limited to the named test infrastructure.
+
 ## BrowserOS, data-search stack, and Pi agents
 
-These consumers may execute Proxmox operations through the trusted workstation SSH key or agent. Use `BatchMode=yes` and `IdentitiesOnly=yes`. Do not place private keys inside BrowserOS profiles, Docker containers, crawler caches, or committed files.
+These consumers may execute Proxmox operations through the trusted workstation SSH key or agent. Use `BatchMode=yes` and `IdentitiesOnly=yes`. Do not place private keys inside BrowserOS profiles, Docker containers, crawler caches, or committed files. Browser profiles contain cookies and sessions; treat them as credential material.
 
 Read-only examples:
 
@@ -77,10 +79,10 @@ ssh root@192.168.87.21 'for id in 130 133 134; do pct exec "$id" -- stat -c "%a 
 
 ## Proxmox host key installation
 
-The reusable installer is [`scripts/install-proxmox-public-key.sh`](../scripts/install-proxmox-public-key.sh).
+The reusable installer is [`scripts/proxmox/install-proxmox-public-key.sh`](../../scripts/proxmox/install-proxmox-public-key.sh).
 
 ```bash
-/root/git/personale/proxmox-ssh-access-matrix/scripts/install-proxmox-public-key.sh \
+scripts/proxmox/install-proxmox-public-key.sh \
   /root/.ssh/herdr-home.pub
 ```
 

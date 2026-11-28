@@ -6,12 +6,12 @@ Two working patterns. Pick by who needs the pixels.
   container, noVNC published on loopback. You can watch and drive it, and an agent
   drives the same window over CDP or MCP. Login state persists in a volume.
 - **Pattern B, browser on the host, legacy.** Xvfb plus Firefox plus x11vnc plus
-  noVNC, driven by `scripts/webgui`. Roughly a third of the memory, no Docker, but the
+  noVNC, driven by `scripts/remote-access/webgui`. Roughly a third of the memory, no Docker, but the
   agent has no clean programmatic handle on it. Use it when the host has no Docker or
   memory is the binding constraint, not as a default.
 
 Both end the same way: something listens on `127.0.0.1`, and Tailscale Serve publishes
-it. See [docs/01](01-network-model.md) if that sentence does not yet make sense.
+it. See [network-model.md](network-model.md) if that sentence does not yet make sense.
 
 ## Pattern A: a browser shared with the agent
 
@@ -34,7 +34,7 @@ services:
     ports:
       # noVNC for humans. Loopback only: Serve publishes it to the tailnet.
       - "127.0.0.1:7080:6080"
-      # Agent endpoint. Never publish this anywhere else. See docs/06.
+      # Agent endpoint. Never publish this anywhere else. See security.md.
       - "127.0.0.1:9010:9010"
     volumes:
       - ./data/browser:/data
@@ -94,11 +94,11 @@ chmod 600 /root/.vnc/passwd
 
 ### The script
 
-`scripts/webgui` starts, stops and inspects the whole stack and is idempotent: it
+`scripts/remote-access/webgui` starts, stops and inspects the whole stack and is idempotent: it
 detects what is already running and starts only what is missing.
 
 ```bash
-install -m 755 scripts/webgui /usr/local/bin/webgui
+install -m 755 scripts/remote-access/webgui /usr/local/bin/webgui
 bash -n /usr/local/bin/webgui && echo INTEGRO
 webgui restart
 webgui status
@@ -129,7 +129,7 @@ gate  in ascolto su 6080
 
 `GATE NESSUN LISTENER` means the web gateway is down even when every other line says
 `ok`. The three ways that check used to lie are documented in
-[docs/05](05-troubleshooting.md#a-process-check-says-ok-and-the-page-does-not-load).
+[troubleshooting.md](troubleshooting.md#a-process-check-says-ok-and-the-page-does-not-load).
 
 ### Commands
 

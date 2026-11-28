@@ -1,8 +1,8 @@
 # Proxmox SSH Access Matrix
 
-This repository is the source of truth for direct SSH access to the Proxmox host `pve-aoostart0` (`192.168.87.21`) and its test guests. It is optimized for BrowserOS neo, the local data-search stack, and Pi agents that need repeatable commands without guessing host addresses, key handling, or Proxmox-managed file permissions.
+This document is the source-of-truth entry point for direct SSH access to the Proxmox host `pve-aoostart0` (`192.168.87.21`) and its test guests. It is optimized for BrowserOS neo, the local data-search stack, and Pi agents that need repeatable commands without guessing host addresses, key handling, or Proxmox-managed file permissions.
 
-Private keys, passwords, tokens, and ISO images stay outside Git. The repository stores procedures, public fingerprints, and safe scripts only.
+Private keys, passwords, tokens, and ISO images stay outside Git. This repository stores procedures, public fingerprints, and safe scripts only.
 
 ## Authorized consumers
 
@@ -25,9 +25,9 @@ Addresses are DHCP observations, not reservations. Recheck with `pct exec <VMID>
 
 ## Quick path
 
-1. Read [`docs/access.md`](docs/access.md) before adding SSH access.
-2. Read [`docs/test-matrix.md`](docs/test-matrix.md) before running a test.
-3. Read [`docs/windows.md`](docs/windows.md) before touching the Windows VM.
+1. Read [SSH access](access.md) before adding SSH access.
+2. Read [test-matrix.md](test-matrix.md) before running a test.
+3. Read [windows.md](windows.md) before touching the Windows VM.
 4. Keep guests on `vmbr0`, isolated from production.
 5. Never commit private keys or credentials.
 
@@ -37,14 +37,8 @@ Addresses are DHCP observations, not reservations. Recheck with `pct exec <VMID>
 - Protected containers: CT `128` and `129`; do not touch them.
 - Test guests use VMIDs `130`, `133`, `134`, and `136`.
 - VM 135 was deleted with `--purge` after verification; no backup or snapshot was created.
-- Windows build and tuning details live in `proxmox-vm-ssh-agent-guide`.
+- Windows build and tuning details live in [Windows operations](../windows/README.md).
 
-## Related repositories
+## Consolidated repository
 
-```text
-/root/git/personale/proxmox-ssh-access-matrix   (this repository)
-https://github.com/darkrei08/proxmox-ssh-access-matrix
-
-/root/git/personale/proxmox-vm-ssh-agent-guide
-https://github.com/darkrei08/proxmox-vm-ssh-agent-guide
-```
+This access matrix is part of the consolidated playbook. The source repository history remains available in the target repository's Git history; the standalone source repository is not modified by this consolidation.

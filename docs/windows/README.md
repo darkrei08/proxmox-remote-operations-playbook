@@ -20,20 +20,20 @@ Validated reference environment:
 3. Inject VirtIO storage/network drivers with DISM or autounattend before Windows first boot.
 4. Install Windows, then run `virtio-win-guest-tools.exe /s /qn /norestart` for the full driver set and QEMU Guest Agent.
 5. Switch the NIC from e1000 to VirtIO while preserving the MAC, enable `discard=on`, and verify balloon statistics.
-6. Use the checklists in [optimization-matrix.md](docs/optimization-matrix.md) before applying advanced tuning.
+6. Use the checklists in [optimization-matrix.md](optimization-matrix.md) before applying advanced tuning.
 
 ## Decision table
 
 | Need | Use |
 |---|---|
-| Repeatable template build | [golden-path.md](docs/golden-path.md), DISM offline injection |
+| Repeatable template build | [golden-path.md](golden-path.md), DISM offline injection |
 | Single VM from ISO | Windows Setup “Load driver”, then guest-tools installer |
-| Existing Windows VM with no VirtIO drivers | [scripts/install-virtio-win.cmd](scripts/install-virtio-win.cmd) helper ISO |
-| Unattended Windows setup | [templates/autounattend-virtio.xml](templates/autounattend-virtio.xml) |
-| Understand RAM “saturation” | [optimization-matrix.md](docs/optimization-matrix.md) |
-| Understand KVM/VirtIO/QXL/virtio-gpu/VFIO | [graphics-acceleration.md](docs/graphics-acceleration.md) |
-| Verify claims and provenance | [evidence.md](docs/evidence.md) |
-| SSH access for agents and BrowserOS | [ssh-agent-access.md](docs/ssh-agent-access.md) |
+| Existing Windows VM with no VirtIO drivers | [scripts/proxmox/install-virtio-win.cmd](../../scripts/proxmox/install-virtio-win.cmd) helper ISO |
+| Unattended Windows setup | [templates/autounattend-virtio.xml](../../templates/autounattend-virtio.xml) |
+| Understand RAM “saturation” | [optimization-matrix.md](optimization-matrix.md) |
+| Understand KVM/VirtIO/QXL/virtio-gpu/VFIO | [graphics-acceleration.md](graphics-acceleration.md) |
+| Verify claims and provenance | [evidence.md](evidence.md) |
+| SSH access for agents and BrowserOS | [Proxmox SSH access](../proxmox/access.md) |
 
 ## Checklist
 
@@ -49,20 +49,19 @@ Validated reference environment:
 
 ## Next step
 
-Start with [golden-path.md](docs/golden-path.md) for the build sequence, then use [known-limits.md](docs/known-limits.md) before changing a production or template VM.
+Start with [golden-path.md](golden-path.md) for the build sequence, then use [known-limits.md](known-limits.md) before changing a production or template VM.
 
 ## Repository map
 
 ```text
-README.md
-docs/
+docs/windows/README.md
+docs/windows/
   golden-path.md
   optimization-matrix.md
   graphics-acceleration.md
   evidence.md
   known-limits.md
-  ssh-agent-access.md
-scripts/
+scripts/proxmox/
   create-windows-vm.sh
   install-virtio-win.cmd
   verify-windows-vm.sh

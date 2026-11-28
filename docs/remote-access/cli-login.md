@@ -23,7 +23,7 @@ it is device flow; if it opens a localhost URL with a `redirect_uri` pointing at
 
 The most general fix, and the only one that works from a phone. Use a browser that lives
 on a machine you can reach: a containerized one with noVNC (see
-[docs/03](03-browser-access.md)), or a desktop you already have.
+[browser-access.md](browser-access.md)), or a desktop you already have.
 
 A container browser has one constraint that decides everything: its `127.0.0.1` is not
 the host's. A CLI that listens on `127.0.0.1:8085` for its callback will never receive

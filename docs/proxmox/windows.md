@@ -52,7 +52,7 @@ This is expected free-page reporting, not host RAM growth.
 - This is a test guest, not a production or compliance baseline.
 - No snapshot or backup exists for VM 135 or VM 136.
 - CPU pinning, NUMA, hugepages, VFIO, and boot-disk bus migration were not applied.
-- Windows build and tuning details are in `proxmox-vm-ssh-agent-guide`.
+- Windows build and tuning details are in [Windows operations](../windows/README.md).
 
 ## Acceptance checks still pending
 
