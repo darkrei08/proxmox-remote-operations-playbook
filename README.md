@@ -1,6 +1,6 @@
-# Windows VM on Proxmox VE: reproducible build and tuning guide
+# Proxmox VM and SSH agent access guide
 
-This guide turns the evidence gathered on `pve-aoostart0` into a reusable build path for Windows VMs on Proxmox VE. It covers ISO provenance, VirtIO driver installation, post-install optimization, graphics acceleration scope, and the limits that were actually verified. It is written for repeatable test machines, not as a compliance baseline.
+This guide turns the evidence gathered on `pve-aoostart0` into a reusable build path for Windows VMs on Proxmox VE and documents the SSH access used by BrowserOS, the data-search stack, and Pi agents. It covers ISO provenance, VirtIO driver installation, post-install optimization, graphics acceleration scope, and the limits that were actually verified. It is written for repeatable test machines, not as a compliance baseline.
 
 Validated reference environment:
 
@@ -33,6 +33,7 @@ Validated reference environment:
 | Understand RAM “saturation” | [optimization-matrix.md](docs/optimization-matrix.md) |
 | Understand KVM/VirtIO/QXL/virtio-gpu/VFIO | [graphics-acceleration.md](docs/graphics-acceleration.md) |
 | Verify claims and provenance | [evidence.md](docs/evidence.md) |
+| SSH access for agents and BrowserOS | [ssh-agent-access.md](docs/ssh-agent-access.md) |
 
 ## Checklist
 
@@ -44,6 +45,7 @@ Validated reference environment:
 - [ ] `discard=on` set only on supported thin storage.
 - [ ] No CPU pinning, NUMA, or hugepages applied without measurement.
 - [ ] Graphics acceleration documented as guest-agnostic, not Windows-only.
+- [ ] SSH access verified with fingerprint `SHA256:02ediBG3o2i8gImcH6kRC8hPpSRwHiuBg6N0kohnw/k`.
 
 ## Next step
 
@@ -59,6 +61,7 @@ docs/
   graphics-acceleration.md
   evidence.md
   known-limits.md
+  ssh-agent-access.md
 scripts/
   create-windows-vm.sh
   install-virtio-win.cmd
