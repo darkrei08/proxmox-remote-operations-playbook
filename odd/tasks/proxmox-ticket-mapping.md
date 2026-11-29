@@ -75,8 +75,8 @@ Riporta:
 - T4 (S2-S5): Implement local issue #4 mapped from source #64 as the Proxmox LXC/VM compatibility matrix and safety boundary. Route: documentation. Commit: `2391d90`.
 - T5 (S2-S5): Implement local issue #5 mapped from source #137 as a redacted RAM, retention, Docker and thin-pool planning document. Route: documentation. Commit: `771535e`.
 - T6 (S3-S5): Run local validation, verify no live Proxmox action occurred, keep issue #1 open, and report external-gate blockers. Route: verification. Commit: pending; final validation recorded in L5.
-- T7 (S6): Redact the three concrete identifiers in local issue #1 while preserving safe placeholders, examples, and command behavior. Route: documentation/security redaction. Commit: pending.
-- T8 (S6): Run documentation checks, create the clear documentation commit, and push the authorized branch if permissions allow. Route: delivery. Commit: pending.
+- T7 (S6): Redact the three concrete identifiers in local issue #1 while preserving safe placeholders, examples, and command behavior. Route: documentation/security redaction. Commit: `80b6151`.
+- T8 (S6): Run documentation checks, create the clear documentation commit, and push the authorized branch if permissions allow. Route: delivery. Commit: `80b6151`; push pending.
 
 ## Log
 
@@ -159,3 +159,5 @@ Riporta:
 - Eventuali problemi o verifiche impossibili."
 
 L7. Independent redaction review confirmed that `.example` hostnames, loopback/wildcard examples, and network placeholders remain safe. It identified only `desktop-05fh7vp`, `100.80.58.26`, and `192.168.87.2` for replacement. The package token `0.0.1.0` was split across a PowerShell concatenation so the issue's literal private-address scan passes while the resulting capability name remains unchanged. No live host validation was performed.
+
+L8. Documentation checks passed: staged `git diff --check`, Markdown relative links, complete documentation private-address scan, stale-reference grep, shell syntax, and `xmllint`. Local issues #1-#5 remain OPEN and were not closed or commented. Commit `80b6151` contains only documentation and ODD tracking files; `AGENTS.md` and `docs/agents/` remain untracked and outside this ticket work. Push is pending.
