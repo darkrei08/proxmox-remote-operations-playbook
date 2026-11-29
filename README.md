@@ -43,6 +43,7 @@ templates/       # unattended Windows setup
 - [Tailscale access](docs/remote-access/tailscale-access.md)
 - [Browser access](docs/remote-access/browser-access.md)
 - [CLI login](docs/remote-access/cli-login.md)
+- [SSH forwarding and media transfer](docs/remote-access/ssh-forwarding-media.md)
 - [Troubleshooting](docs/remote-access/troubleshooting.md)
 - [Security](docs/remote-access/security.md)
 

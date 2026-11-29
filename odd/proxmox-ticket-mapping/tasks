@@ -6,5 +6,7 @@
 - [x] T4: Document Proxmox LXC/VM compatibility matrix and safety boundary for local issue #4. Commit: `2391d90`.
 - [x] T5: Document redacted RAM, retention, Docker and thin-pool planning for local issue #5. Commit: `771535e`.
 - [x] T6: Run repository validation, keep issue #1 open, and report external-gate blockers. Final evidence is in `odd/tasks/proxmox-ticket-mapping.md` Log L5; isolated-worktree transport remains NOT VERIFIED.
+- [x] T7: Redact issue #1 identifiers in `docs/proxmox/access.md`; full scan is now expected to pass after validation.
+- [ ] T8: Run documentation checks, create the clear documentation commit, and push `feature/consolidation` if permissions allow.
 
 Source: `odd/tasks/proxmox-ticket-mapping.md`

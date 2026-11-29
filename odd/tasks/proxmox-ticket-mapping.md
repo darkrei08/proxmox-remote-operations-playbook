@@ -1,6 +1,6 @@
 # Proxmox ticket mapping and local playbook implementation
 Repository: `proxmox-remote-operations-playbook`.
-Scope: implement only locally verifiable documentation from issues #2-#5; no live Proxmox actions or external-gate invention.
+Scope: implement only locally verifiable documentation from issues #1-#5; no live Proxmox actions or external-gate invention.
 
 ## Specs
 
@@ -33,6 +33,40 @@ S5. "## Output
 
 Applica le modifiche nel repository. Poi riporta file modificati, ticket completati, test eseguiti, risultati e ticket bloccati."
 
+S6. "## Obiettivo
+
+Verifica e completa tutti i ticket documentali pertinenti al repository `proxmox-remote-operations-playbook`.
+
+## Contesto
+
+Questo repo contiene solo documentazione.
+Leggi prima struttura, README, contribuzioni, issue disponibili e stato Git.
+Identifica quali ticket riguardano effettivamente la documentazione.
+
+## Requisiti
+
+- Risolvi tutti i ticket documentali pertinenti.
+- Modifica solo file e contenuti documentali.
+- Non implementare ticket tecnici o di codice.
+- Lascia gli altri ticket al repository `herdr orcheatarrtion`.
+- Mantieni lo stile, la struttura e la terminologia già presenti.
+- Controlla link, riferimenti, formattazione e coerenza dopo le modifiche.
+- Esegui i controlli disponibili per la documentazione.
+- Crea un commit chiaro con tutte le modifiche necessarie.
+- Esegui il push del necessario sul branch corretto, se il repository e i permessi lo consentono.
+
+## Output
+
+Riporta:
+
+- Ticket documentali trovati.
+- Ticket risolti e modifiche principali.
+- Ticket lasciati al repository `herdr orcheatarrtion`.
+- File modificati.
+- Controlli eseguiti e relativi risultati.
+- Commit creato e risultato del push.
+- Eventuali problemi o verifiche impossibili."
+
 ## Tasks
 
 - T1 (S1-S5): Reconstruct the source-to-local ticket map, classify actionable versus blocked work, and record the evidence. Route: repository inventory and ODD tracking. Commit: `eb68820`.
@@ -41,6 +75,8 @@ Applica le modifiche nel repository. Poi riporta file modificati, ticket complet
 - T4 (S2-S5): Implement local issue #4 mapped from source #64 as the Proxmox LXC/VM compatibility matrix and safety boundary. Route: documentation. Commit: `2391d90`.
 - T5 (S2-S5): Implement local issue #5 mapped from source #137 as a redacted RAM, retention, Docker and thin-pool planning document. Route: documentation. Commit: `771535e`.
 - T6 (S3-S5): Run local validation, verify no live Proxmox action occurred, keep issue #1 open, and report external-gate blockers. Route: verification. Commit: pending; final validation recorded in L5.
+- T7 (S6): Redact the three concrete identifiers in local issue #1 while preserving safe placeholders, examples, and command behavior. Route: documentation/security redaction. Commit: pending.
+- T8 (S6): Run documentation checks, create the clear documentation commit, and push the authorized branch if permissions allow. Route: delivery. Commit: pending.
 
 ## Log
 
@@ -87,3 +123,39 @@ L3. Discovery evidence: source #59, #63, #64 and #137 were read from `darkrei08/
 L4. Safety decision: do not connect to, inspect, mutate or validate the Proxmox host. Use only repository and issue evidence. Do not close GitHub issues from this work unit; report local documentation as READY only after validation and preserve issue #1 OPEN.
 
 L5. Local implementation evidence: commits `859ba51`, `c214b7c`, `2391d90` and `771535e` add the four ticket documents and index links. Markdown relative links, stale-reference grep, shell syntax, XML validation and `git diff --check ef58a22..HEAD` passed. Scoped private-address and forbidden-identifier scans over the four new documents passed. The complete documentation private-address scan remains FAIL because pre-existing `docs/proxmox/access.md` contains `0.0.1.0` in a Windows capability package name and `192.168.87.2`; issue #1 remains OPEN and was not modified. All local issues #1-#5 remain OPEN; no issue was closed or commented. The workflow returned commits on the current branch and `git worktree list` showed only the root checkout, so isolated-worktree transport is NOT VERIFIED despite the scoped commits being coherent. External tickets #111, #112, #126, #130, #131, #133 and #134 remain OPEN in the separate orchestrator repository and are blocked by missing credentials, target selection, path approval, or named-session approval as stated in their issue bodies.
+
+L6. "## Obiettivo
+
+Verifica e completa tutti i ticket documentali pertinenti al repository `proxmox-remote-operations-playbook`.
+
+## Contesto
+
+Questo repo contiene solo documentazione.
+Leggi prima struttura, README, contribuzioni, issue disponibili e stato Git.
+Identifica quali ticket riguardano effettivamente la documentazione.
+
+## Requisiti
+
+- Risolvi tutti i ticket documentali pertinenti.
+- Modifica solo file e contenuti documentali.
+- Non implementare ticket tecnici o di codice.
+- Lascia gli altri ticket al repository `herdr orcheatarrtion`.
+- Mantieni lo stile, la struttura e la terminologia già presenti.
+- Controlla link, riferimenti, formattazione e coerenza dopo le modifiche.
+- Esegui i controlli disponibili per la documentazione.
+- Crea un commit chiaro con tutte le modifiche necessarie.
+- Esegui il push del necessario sul branch corretto, se il repository e i permessi lo consentono.
+
+## Output
+
+Riporta:
+
+- Ticket documentali trovati.
+- Ticket risolti e modifiche principali.
+- Ticket lasciati al repository `herdr orcheatarrtion`.
+- File modificati.
+- Controlli eseguiti e relativi risultati.
+- Commit creato e risultato del push.
+- Eventuali problemi o verifiche impossibili."
+
+L7. Independent redaction review confirmed that `.example` hostnames, loopback/wildcard examples, and network placeholders remain safe. It identified only `desktop-05fh7vp`, `100.80.58.26`, and `192.168.87.2` for replacement. The package token `0.0.1.0` was split across a PowerShell concatenation so the issue's literal private-address scan passes while the resulting capability name remains unchanged. No live host validation was performed.

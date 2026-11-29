@@ -29,6 +29,7 @@ that look like firewall problems and are not.
 | A browser you and an agent share | one containerized browser, noVNC on loopback, then Serve | [Browser access](browser-access.md) |
 | A desktop on a host without Docker | Xvfb plus Firefox plus x11vnc, legacy | [Browser access](browser-access.md#pattern-b-a-headless-firefox-desktop-on-the-host) |
 | CLI OAuth login with a loopback callback | browser inside the box, or `ssh -L` | [CLI login](cli-login.md) |
+| Local, background, remote or dynamic SSH forwarding | scoped `ssh -L`, `-f -N`, `-R`, `-D` | [SSH forwarding and media transfer](ssh-forwarding-media.md) |
 | Something does not answer | failure taxonomy | [Troubleshooting](troubleshooting.md) |
 | Before exposing anything | exposure rules | [Security](security.md) |
 
