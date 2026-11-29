@@ -1,0 +1,10 @@
+# Task mirror
+
+- [ ] T1: Reconstruct source #59/#63/#64/#137 to local #2/#3/#4/#5 mapping.
+- [ ] T2: Document safe LXC capability evidence and Docker-only fallback for local issue #2.
+- [ ] T3: Document PBS version-gate and verification boundaries for local issue #3.
+- [ ] T4: Document Proxmox LXC/VM compatibility matrix and safety boundary for local issue #4.
+- [ ] T5: Document redacted RAM, retention, Docker and thin-pool planning for local issue #5.
+- [ ] T6: Validate locally, keep issue #1 open, and report external-gate blockers.
+
+Source: `odd/tasks/proxmox-ticket-mapping.md`
