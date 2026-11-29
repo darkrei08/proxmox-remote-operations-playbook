@@ -7,7 +7,7 @@
 - [x] T5: Document redacted RAM, retention, Docker and thin-pool planning for local issue #5. Commit: `771535e`.
 - [x] T6: Run repository validation, keep issue #1 open, and report external-gate blockers. Final evidence is in `odd/tasks/proxmox-ticket-mapping.md` Log L5; isolated-worktree transport remains NOT VERIFIED.
 - [x] T7: Redact issue #1 identifiers in `docs/proxmox/access.md`. Commit: `80b6151`.
-- [x] T8: Run documentation checks, commit ODD evidence, and push `feature/consolidation`. Commits: `80b6151`, `eda0426`; push verified.
-- [ ] T9: Comment and close local GitHub issues #1-#5 after final acceptance checks.
+- [x] T8: Run documentation checks, commit ODD evidence, and push `feature/consolidation`. Commits: `80b6151`, `eda0426`, `87f7501`; push verified.
+- [x] T9: Comment and close local GitHub issues #1-#5 after final acceptance checks. All five are CLOSED.
 
 Source: `odd/tasks/proxmox-ticket-mapping.md`
