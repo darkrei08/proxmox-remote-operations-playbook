@@ -28,8 +28,22 @@ Addresses are DHCP observations, not reservations. Recheck with `pct exec <VMID>
 1. Read [SSH access](access.md) before adding SSH access.
 2. Read [test-matrix.md](test-matrix.md) before running a test.
 3. Read [windows.md](windows.md) before touching the Windows VM.
-4. Keep guests on `vmbr0`, isolated from production.
-5. Never commit private keys or credentials.
+4. Read [compatibility-matrix.md](compatibility-matrix.md) before claiming an LXC or VM route works.
+5. Keep guests on `vmbr0`, isolated from production.
+6. Never commit private keys or credentials.
+
+## Ticket-derived guidance
+
+The Proxmox tickets mapped from P-Erdr (source issues #59, #63, #64, #137) are delivered here as local issues #2-#5. The operational detail stays in this directory:
+
+| Document | Scope | Source ticket |
+|---|---|---|
+| [lxc-capability.md](lxc-capability.md) | Safe LXC capability evidence and the Docker-only fallback | [#59](https://github.com/darkrei08/pi-herdr-orchestration/issues/59) |
+| [pbs-verification.md](pbs-verification.md) | PBS version gate and backup verification | [#63](https://github.com/darkrei08/pi-herdr-orchestration/issues/63) |
+| [compatibility-matrix.md](compatibility-matrix.md) | LXC/VM compatibility matrix and safety boundary | [#64](https://github.com/darkrei08/pi-herdr-orchestration/issues/64) |
+| [retention-plan.md](retention-plan.md) | Redacted RAM, retention, Docker and thin-pool planning | [#137](https://github.com/darkrei08/pi-herdr-orchestration/issues/137) |
+
+A row without recorded evidence stays `NOT RUN` or `BLOCKED`. None of these documents authorizes a live Proxmox action; the mapped tickets did not include one.
 
 ## Boundaries
 
