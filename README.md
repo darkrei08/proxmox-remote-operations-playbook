@@ -59,7 +59,7 @@ templates/       # unattended Windows setup
 
 ## Source and history notes
 
-This repository is the canonical documentation repository for the Proxmox playbook. It consolidates the histories and verified content from `proxmox-vm-ssh-agent-guide`, `remote-access-playbook`, and `proxmox-ssh-access-matrix`; the source checkouts remain separate as read-only provenance and are not alternate documentation destinations.
+This repository is the canonical documentation repository for the Proxmox playbook. It consolidates the histories and verified content from `proxmox-vm-ssh-agent-guide`, `remote-access-playbook`, and `proxmox-ssh-access-matrix`. Their local documentation copies were removed after integration; imported Git history remains available here.
 
 The duplicated SSH access runbook was merged into [Proxmox SSH access](docs/proxmox/access.md). Its agent-specific constraints remain there; the standalone duplicate is intentionally not part of the final tree. The remote host Firefox/Xvfb path remains documented as a legacy, Docker-free and memory-constrained option.
 

@@ -56,4 +56,4 @@ A row without recorded evidence stays `NOT RUN` or `BLOCKED`. None of these docu
 
 ## Consolidated repository
 
-This access matrix is part of the consolidated playbook. The source repository history remains available in the target repository's Git history; the standalone source repository is not modified by this consolidation.
+This access matrix is the canonical Proxmox access document in the consolidated playbook. The imported source history remains available in this repository; no standalone local copy is retained.

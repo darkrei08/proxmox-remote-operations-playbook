@@ -15,7 +15,7 @@ This directory is the canonical documentation surface for the consolidated Proxm
 - Add new Proxmox operational documentation under `docs/proxmox/`.
 - Keep one focused Markdown document per subject and link it from the domain README.
 - Keep executable automation under the repository's Ansible, `scripts/`, `templates/`, and role paths; explain it from the relevant domain page.
-- The historical source repositories are provenance only. Do not create a second active documentation copy there.
+- The source repositories were integrated and their local documentation copies were removed. Imported Git history is retained here; do not recreate a second active copy.
 
 ## Evidence labels
 
