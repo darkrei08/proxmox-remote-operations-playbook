@@ -14,10 +14,10 @@ Feature tracking for the authorized guide automation scaffold and documentation 
 
 ## Tasks
 
-- T1 (S1-S4): Implement the guide automation scaffold and guide documentation. Route: delegated bounded writer. Commit: pending.
-- T2 (S5): Add the documentation repository evidence page and navigation link. Route: lead. Commit: pending.
-- T3 (S6): Run the prescribed audits and fix findings. Route: lead plus writer handoff as needed. Commit: pending.
-- T4 (S7): Commit, merge, push, remove worktrees/branches, and verify cleanup. Route: lead. Commit: pending.
+- T1 (S1-S4): Implement the guide automation scaffold and guide documentation. Route: delegated bounded writer. Commit: `ec75a5d`.
+- T2 (S5): Add the documentation repository evidence page and navigation link. Route: lead. Commit: `f98d59e`.
+- T3 (S6): Run the prescribed audits and fix findings. Route: lead plus writer handoff as needed. Commit: `f98d59e` (audit record included).
+- T4 (S7): Commit, merge, push, remove worktrees/branches, and verify cleanup. Route: lead. Commit: `f98d59e` plus guide commit `ec75a5d`; delivery pending.
 
 ## Log
 
