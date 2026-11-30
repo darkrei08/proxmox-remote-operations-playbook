@@ -1,0 +1,9 @@
+---
+- name: Show the LXC automation boundary without contacting Proxmox
+  ansible.builtin.debug:
+    msg:
+      role: pve_lxc
+      node: "{{ proxmox_node }}"
+      vmid: "{{ proxmox_vmid }}"
+      storage: "{{ proxmox_storage }}"
+      mode: scaffold_only

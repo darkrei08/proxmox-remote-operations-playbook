@@ -1,0 +1,9 @@
+# Debian installer preseed scaffold; provide site-specific values privately.
+d-i debian-installer/locale string {{ debian_locale | default('en_US.UTF-8') }}
+d-i keyboard-configuration/xkb-keymap select {{ debian_keymap | default('us') }}
+d-i netcfg/hostname string {{ guest_hostname | default('guest-placeholder') }}
+d-i passwd/user-fullname string {{ guest_username | default('automation') }}
+d-i passwd/username string {{ guest_username | default('automation') }}
+d-i passwd/user-password-crypted password {{ debian_password_hash | default('$6$replace-with-hash') }}
+d-i partman/confirm boolean true
+d-i finish-install/reboot_in_progress note

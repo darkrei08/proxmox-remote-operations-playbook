@@ -1,6 +1,6 @@
 # Proxmox SSH Access Matrix
 
-This document is the source-of-truth entry point for direct SSH access to the Proxmox host `pve-aoostart0` (`192.168.87.21`) and its test guests. It is optimized for BrowserOS neo, the local data-search stack, and Pi agents that need repeatable commands without guessing host addresses, key handling, or Proxmox-managed file permissions.
+This document is the source-of-truth entry point for direct SSH access to the Proxmox host `pve.example` and its test guests. It is optimized for BrowserOS neo, the local data-search stack, and Pi agents that need repeatable commands without guessing host addresses, key handling, or Proxmox-managed file permissions.
 
 Private keys, passwords, tokens, and ISO images stay outside Git. This repository stores procedures, public fingerprints, and safe scripts only.
 
@@ -16,10 +16,10 @@ Private keys, passwords, tokens, and ISO images stay outside Git. This repositor
 
 | VMID | Hostname | OS | Observed address | Size | State |
 |---:|---|---|---|---|---|
-| 130 | `setup-ai-debian-test` | Debian 13 | `192.168.87.13` | 2 vCPU, 2 GiB, 16 GiB | running |
-| 133 | `setup-ai-arch-test` | Arch Linux | `192.168.87.14` | 2 vCPU, 2 GiB, 16 GiB | running |
-| 134 | `setup-ai-fedora-test` | Fedora 44 | `192.168.87.20` | 2 vCPU, 2 GiB, 16 GiB | running |
-| 136 | `setup-ai-windows-winutil` | Windows 11 Pro | DHCP, check before use | 4 vCPU, 8 GiB, 64 GiB | running |
+| 130 | `debian-test.example` | Debian 13 | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
+| 133 | `arch-test.example` | Arch Linux | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
+| 134 | `fedora-test.example` | Fedora 44 | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
+| 136 | `windows-test.example` | Windows 11 Pro | DHCP, check before use | 4 vCPU, 8 GiB, 64 GiB | running |
 
 Addresses are DHCP observations, not reservations. Recheck with `pct exec <VMID> -- ip -4 -o addr show dev eth0` for LXC or `qm guest exec <VMID> -- ipconfig` for Windows.
 
@@ -29,12 +29,26 @@ Addresses are DHCP observations, not reservations. Recheck with `pct exec <VMID>
 2. Read [test-matrix.md](test-matrix.md) before running a test.
 3. Read [windows.md](windows.md) before touching the Windows VM.
 4. Read [Ansible automation evidence](ansible-automation.md) before using the scaffold.
-5. Keep guests on `vmbr0`, isolated from production.
-5. Never commit private keys or credentials.
+5. Read [compatibility-matrix.md](compatibility-matrix.md) before claiming an LXC or VM route works.
+6. Keep guests on `vmbr0`, isolated from production.
+7. Never commit private keys or credentials.
+
+## Ticket-derived guidance
+
+The Proxmox tickets mapped from P-Erdr (source issues #59, #63, #64, #137) are delivered here as local issues #2-#5. The operational detail stays in this directory:
+
+| Document | Scope | Source ticket |
+|---|---|---|
+| [lxc-capability.md](lxc-capability.md) | Safe LXC capability evidence and the Docker-only fallback | [#59](https://github.com/darkrei08/pi-herdr-orchestration/issues/59) |
+| [pbs-verification.md](pbs-verification.md) | PBS version gate and backup verification | [#63](https://github.com/darkrei08/pi-herdr-orchestration/issues/63) |
+| [compatibility-matrix.md](compatibility-matrix.md) | LXC/VM compatibility matrix and safety boundary | [#64](https://github.com/darkrei08/pi-herdr-orchestration/issues/64) |
+| [retention-plan.md](retention-plan.md) | Redacted RAM, retention, Docker and thin-pool planning | [#137](https://github.com/darkrei08/pi-herdr-orchestration/issues/137) |
+
+A row without recorded evidence stays `NOT RUN` or `BLOCKED`. None of these documents authorizes a live Proxmox action; the mapped tickets did not include one.
 
 ## Boundaries
 
-- Proxmox node: `pve-aoostart0` (`192.168.87.21`).
+- Proxmox node: `pve.example`.
 - Protected containers: CT `128` and `129`; do not touch them.
 - Test guests use VMIDs `130`, `133`, `134`, and `136`.
 - VM 135 was deleted with `--purge` after verification; no backup or snapshot was created.

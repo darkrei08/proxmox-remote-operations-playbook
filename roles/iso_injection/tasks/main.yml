@@ -1,0 +1,8 @@
+---
+- name: Describe offline ISO injection inputs without mounting media
+  ansible.builtin.debug:
+    msg:
+      role: iso_injection
+      iso: "{{ proxmox_iso_path }}"
+      virtio_iso: "{{ proxmox_virtio_iso_path }}"
+      mode: scaffold_only

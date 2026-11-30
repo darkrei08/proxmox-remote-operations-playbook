@@ -1,0 +1,12 @@
+---
+# Placeholders only. Keep credentials in an untracked vars file or a vault.
+proxmox_api_host: "proxmox.example.invalid"
+proxmox_api_user: "automation@pve"
+proxmox_api_token_id: "replace-with-token-id"
+proxmox_api_token_secret: "replace-with-token-secret"
+proxmox_node: "replace-with-node"
+proxmox_storage: "replace-with-storage"
+proxmox_bridge: "replace-with-bridge"
+proxmox_vmid: "replace-with-vmid"
+proxmox_iso_path: "replace-with-storage:iso/installer.iso"
+proxmox_virtio_iso_path: "replace-with-storage:iso/virtio-win.iso"

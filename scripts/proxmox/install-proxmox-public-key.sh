@@ -5,7 +5,7 @@ usage() {
   printf 'Usage: %s [PUBLIC_KEY_FILE]\n' "$0"
   printf '\nInstalls the ED25519 public key from PUBLIC_KEY_FILE on root@PROXMOX_HOST.\n'
   printf 'Default key file: %s\n' "$HOME/.ssh/herdr-home.pub"
-  printf 'Override the host with PROXMOX_HOST=192.168.87.21.\n'
+  printf 'Override the host with PROXMOX_HOST=pve.example.\n'
 }
 
 die() {
@@ -26,7 +26,7 @@ if [ "$#" -gt 1 ]; then
 fi
 
 KEY_FILE=${1:-"$HOME/.ssh/herdr-home.pub"}
-PROXMOX_HOST=${PROXMOX_HOST:-192.168.87.21}
+PROXMOX_HOST=${PROXMOX_HOST:-pve.example}
 
 [ -r "$KEY_FILE" ] || die "public key file is not readable: $KEY_FILE"
 command -v awk >/dev/null || die "required command not found: awk"

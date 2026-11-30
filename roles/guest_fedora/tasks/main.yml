@@ -1,0 +1,7 @@
+---
+- name: Describe Fedora guest provisioning inputs
+  ansible.builtin.debug:
+    msg:
+      role: guest_fedora
+      template: ks.cfg.j2
+      mode: scaffold_only

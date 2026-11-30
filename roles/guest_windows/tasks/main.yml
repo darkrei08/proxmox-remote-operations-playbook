@@ -1,0 +1,7 @@
+---
+- name: Describe Windows guest provisioning inputs
+  ansible.builtin.debug:
+    msg:
+      role: guest_windows
+      template: autounattend.xml.j2
+      mode: scaffold_only

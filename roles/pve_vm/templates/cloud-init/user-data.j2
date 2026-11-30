@@ -1,0 +1,13 @@
+#cloud-config
+hostname: {{ guest_hostname | default('guest-placeholder') }}
+manage_etc_hosts: true
+users:
+  - name: {{ guest_username | default('automation') }}
+    groups: [adm, sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - {{ guest_ssh_public_key | default('ssh-ed25519 AAAA... replace-me') }}
+
+# Keep credentials out of this tracked template.

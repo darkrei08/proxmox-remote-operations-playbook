@@ -1,0 +1,7 @@
+---
+- name: Describe Debian guest provisioning inputs
+  ansible.builtin.debug:
+    msg:
+      role: guest_debian
+      template: preseed.cfg.j2
+      mode: scaffold_only

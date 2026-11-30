@@ -1,10 +1,10 @@
 # Ansible automation evidence
 
-This page records the placeholder-only Ansible scaffold added to the companion `proxmox-vm-ssh-agent-guide` repository and the verification boundary for this documentation update. The scaffold is documentation and local syntax material only. It does not deploy guests, mutate a Proxmox host, or call the Proxmox API.
+This page records the placeholder-only Ansible scaffold consolidated into this repository and its verification boundary. The scaffold is documentation and local syntax material only. It does not deploy guests, mutate a Proxmox host, or call the Proxmox API.
 
 ## Automation files
 
-The guide worktree contains:
+The consolidated playbook contains:
 
 - `requirements.yml` with `community.proxmox` pinned to `2.1.0`.
 - `ansible.cfg`, `inventory/proxmox.ini`, and `group_vars/proxmox.yml` with controller targets and non-secret placeholders.
@@ -12,7 +12,7 @@ The guide worktree contains:
 - Roles: `pve_vm`, `pve_lxc`, `guest_debian`, `guest_fedora`, `guest_arch`, `guest_windows`, and `iso_injection`.
 - Templates for cloud-init NoCloud `user-data` and `meta-data`, Windows `autounattend`, Debian preseed, and Fedora Kickstart.
 - `scripts/inject-virtio-drivers.ps1` for WIM VirtIO driver injection.
-- `docs/ansible-automation.md` describing usage, variables, safety boundaries, and verification status.
+- This page, `docs/proxmox/ansible-automation.md`, describing usage, variables, safety boundaries, and verification status.
 
 All credentials, VMIDs, storage names, bridge names, API tokens, and ISO paths are placeholders. Secrets are not stored in Git.
 
@@ -36,10 +36,10 @@ The audit record below is limited to local repository and parser checks. No Prox
 
 ## Supplied evidence
 
-File aggiornati:
+Contenuti consolidati:
 
-- Guida: README.md, docs/ssh-agent-access.md.
-- SSH matrix: README.md, docs/access.md, docs/test-matrix.md, docs/windows.md, .gitignore, scripts/install-proxmox-public-key.sh.
+- VM guide: `docs/windows/`, `templates/`, `scripts/proxmox/`, and the Ansible scaffold at repository root.
+- SSH matrix: `docs/proxmox/`, `scripts/proxmox/install-proxmox-public-key.sh`, and the related test matrix.
 
 Non verificato: Ansible multi-host, deploy reale, setup-ai dentro Windows, Task Manager breakdown, VFIO passthrough.
 

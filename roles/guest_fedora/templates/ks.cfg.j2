@@ -1,0 +1,14 @@
+# Fedora Kickstart scaffold; keep secrets in an untracked vars file or vault.
+lang {{ fedora_language | default('en_US.UTF-8') }}
+keyboard {{ fedora_keymap | default('us') }}
+timezone {{ fedora_timezone | default('UTC') }} --utc
+network --bootproto=dhcp --device=link --activate --hostname={{ guest_hostname | default('guest-placeholder') }}
+rootpw --lock
+user --name={{ guest_username | default('automation') }} --groups=wheel --password={{ fedora_password_hash | default('replace-with-hash') }} --iscrypted
+clearpart --none --initlabel
+%packages
+@^minimal-environment
+%end
+%post
+# Add site-specific provisioning in a private overlay.
+%end

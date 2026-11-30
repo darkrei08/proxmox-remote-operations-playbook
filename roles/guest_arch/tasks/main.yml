@@ -1,0 +1,6 @@
+---
+- name: Describe Arch guest provisioning inputs
+  ansible.builtin.debug:
+    msg:
+      role: guest_arch
+      mode: scaffold_only

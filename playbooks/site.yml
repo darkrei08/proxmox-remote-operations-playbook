@@ -1,0 +1,13 @@
+---
+- name: Proxmox VM automation scaffold
+  hosts: controller
+  gather_facts: false
+  connection: local
+  roles:
+    - pve_vm
+    - pve_lxc
+    - guest_debian
+    - guest_fedora
+    - guest_arch
+    - guest_windows
+    - iso_injection

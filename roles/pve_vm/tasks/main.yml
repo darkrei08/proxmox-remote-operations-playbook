@@ -1,0 +1,11 @@
+---
+- name: Show the VM automation inputs without contacting Proxmox
+  ansible.builtin.debug:
+    msg:
+      role: pve_vm
+      node: "{{ proxmox_node }}"
+      vmid: "{{ proxmox_vmid }}"
+      storage: "{{ proxmox_storage }}"
+      bridge: "{{ proxmox_bridge }}"
+      iso: "{{ proxmox_iso_path }}"
+      mode: scaffold_only

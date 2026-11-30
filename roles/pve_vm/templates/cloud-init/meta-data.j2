@@ -1,0 +1,2 @@
+instance-id: {{ proxmox_vmid | default('replace-vmid') }}
+local-hostname: {{ guest_hostname | default('guest-placeholder') }}

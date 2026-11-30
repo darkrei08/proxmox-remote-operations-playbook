@@ -1,6 +1,6 @@
 # Proxmox VM and SSH agent access guide
 
-This guide turns the evidence gathered on `pve-aoostart0` into a reusable build path for Windows VMs on Proxmox VE and documents the SSH access used by BrowserOS, the data-search stack, and Pi agents. It covers ISO provenance, VirtIO driver installation, post-install optimization, graphics acceleration scope, and the limits that were actually verified. It is written for repeatable test machines, not as a compliance baseline.
+This guide turns the evidence gathered on `pve.example` into a reusable build path for Windows VMs on Proxmox VE and documents the SSH access used by BrowserOS, the data-search stack, and Pi agents. It covers ISO provenance, VirtIO driver installation, post-install optimization, graphics acceleration scope, and the limits that were actually verified. It is written for repeatable test machines, not as a compliance baseline.
 
 Validated reference environment:
 

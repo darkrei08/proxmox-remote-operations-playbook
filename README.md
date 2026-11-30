@@ -9,9 +9,12 @@ README.md
 LICENSE
 .gitignore
 docs/
-  proxmox/       # host access, guest inventory, and test matrix
+  proxmox/       # host access, automation evidence, guest inventory, and test matrix
   windows/       # Windows VM build, tuning, graphics, evidence, and limits
   remote-access/ # Tailscale, browser, CLI login, troubleshooting, and security
+inventory/        # placeholder-only Ansible inventory
+playbooks/        # controller-local Ansible playbooks
+roles/            # placeholder-only Proxmox and guest roles
 scripts/
   proxmox/       # VM creation, verification, VirtIO setup, and SSH key install
   remote-access/ # exposure audit and legacy host browser stack
@@ -20,10 +23,17 @@ templates/       # unattended Windows setup
 
 ## Navigation
 
+- [Documentation index](docs/README.md)
+
 ### Proxmox operations
 
 - [Proxmox operations README](docs/proxmox/README.md)
 - [SSH access](docs/proxmox/access.md)
+- [Ansible automation evidence](docs/proxmox/ansible-automation.md)
+- [LXC capability](docs/proxmox/lxc-capability.md)
+- [PBS verification](docs/proxmox/pbs-verification.md)
+- [Compatibility matrix](docs/proxmox/compatibility-matrix.md)
+- [Retention plan](docs/proxmox/retention-plan.md)
 - [Test matrix](docs/proxmox/test-matrix.md)
 - [Windows test VM](docs/proxmox/windows.md)
 
@@ -43,12 +53,13 @@ templates/       # unattended Windows setup
 - [Tailscale access](docs/remote-access/tailscale-access.md)
 - [Browser access](docs/remote-access/browser-access.md)
 - [CLI login](docs/remote-access/cli-login.md)
+- [SSH forwarding and media transfer](docs/remote-access/ssh-forwarding-media.md)
 - [Troubleshooting](docs/remote-access/troubleshooting.md)
 - [Security](docs/remote-access/security.md)
 
 ## Source and history notes
 
-This repository was built locally from the histories of `proxmox-vm-ssh-agent-guide`, `remote-access-playbook`, and `proxmox-ssh-access-matrix`. Each source history was imported as a separate non-squashed Git subtree before consolidation. The source repositories, branches, and remotes remain separate and unchanged.
+This repository is the canonical documentation repository for the Proxmox playbook. It consolidates the histories and verified content from `proxmox-vm-ssh-agent-guide`, `remote-access-playbook`, and `proxmox-ssh-access-matrix`; the source checkouts remain separate as read-only provenance and are not alternate documentation destinations.
 
 The duplicated SSH access runbook was merged into [Proxmox SSH access](docs/proxmox/access.md). Its agent-specific constraints remain there; the standalone duplicate is intentionally not part of the final tree. The remote host Firefox/Xvfb path remains documented as a legacy, Docker-free and memory-constrained option.
 
@@ -73,7 +84,7 @@ print('PASS: Markdown relative links')
 PY
 
 grep -RInE 'proxmox-vm-ssh-agent-guide|proxmox-ssh-access-matrix|remote-access-playbook|infra-test-matrix|/root/git/personale/' docs scripts templates
-# The source names above are intentionally retained only in this README's history note.
+# Any match outside this README's history note is a stale-reference finding.
 
 git diff --check
 bash -n scripts/proxmox/*.sh scripts/remote-access/*
