@@ -1,6 +1,6 @@
 # Documentation index
 
-This directory is the canonical documentation surface for the consolidated Proxmox playbook. Use the domain README before opening a detailed procedure.
+This directory is the canonical documentation surface for the consolidated Proxmox playbook. Use the domain README before opening a detailed procedure. Contribution rules are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Domains
 

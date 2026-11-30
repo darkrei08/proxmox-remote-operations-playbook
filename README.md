@@ -24,6 +24,7 @@ templates/       # unattended Windows setup
 ## Navigation
 
 - [Documentation index](docs/README.md)
+- [Contribution guide](CONTRIBUTING.md)
 
 ### Proxmox operations
 
