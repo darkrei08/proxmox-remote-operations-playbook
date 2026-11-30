@@ -1,0 +1,8 @@
+# Proxmox Ansible automation and evidence
+
+- T1 [delegated]: guide Ansible scaffold and guide documentation, per `/tmp/proxmox-woktree-directive.md`.
+- T2 [lead]: documentation evidence page and README link.
+- T3 [lead]: audits and corrections.
+- T4 [lead]: commit, merge, push, cleanup, and verification.
+
+Boundary: only the two `woktree` worktrees are writable; the primary doc checkout and SSH matrix repo are read-only.

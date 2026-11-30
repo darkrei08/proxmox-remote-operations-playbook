@@ -28,7 +28,8 @@ Addresses are DHCP observations, not reservations. Recheck with `pct exec <VMID>
 1. Read [SSH access](access.md) before adding SSH access.
 2. Read [test-matrix.md](test-matrix.md) before running a test.
 3. Read [windows.md](windows.md) before touching the Windows VM.
-4. Keep guests on `vmbr0`, isolated from production.
+4. Read [Ansible automation evidence](ansible-automation.md) before using the scaffold.
+5. Keep guests on `vmbr0`, isolated from production.
 5. Never commit private keys or credentials.
 
 ## Boundaries
