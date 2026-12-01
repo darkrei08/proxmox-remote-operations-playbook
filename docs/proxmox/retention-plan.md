@@ -223,6 +223,8 @@ source a remote telemetry function from the Community Scripts core and call
 not audited, so it is `NOT VERIFIED`. This applies to all five Community Scripts
 entries below.
 
+Refresh 2026-12-01: Community Scripts latest indexed release 2026-11-27, Proxmox VE 9.3 released 2026-11-25. Source rows below unchanged, all mutations stay BLOCKED.
+
 | Candidate | Observed source behavior | Safety boundary |
 |---|---|---|
 | [`clean-lxcs.sh`](https://github.com/community-scripts/ProxmoxVE/blob/main/tools/pve/clean-lxcs.sh) | Iterates all LXCs, starts stopped non-template containers, deletes files under `/var/cache`, `/var/log`, and `/tmp` on Debian-family guests, runs `apt -y --purge autoremove`, `apt -y autoclean`, `apt update`, then shuts the container down again. Alpine and Red Hat branches differ | `DO NOT RUN` on `<CT_ID>` or any guest with retained evidence, active logs, or service state. Deletes tmpfs and ext4 data, can remove packages, and perturbs container lifecycle |

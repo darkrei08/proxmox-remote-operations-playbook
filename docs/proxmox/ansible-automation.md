@@ -34,6 +34,8 @@ The audit record below is limited to local repository and parser checks. No Prox
 - PowerShell AST syntax check with `pwsh` for `scripts/inject-virtio-drivers.ps1`: PASS.
 - Documentation link check for `docs/proxmox/README.md`: PASS.
 
+Refresh 2026-12-01: `ansible-playbook`, `ansible-lint`, `yamllint` still unavailable, nothing installed. PyYAML parse ok, `bash -n` pass, `pwsh` present. Rows stay NOT RUN.
+
 ## Supplied evidence
 
 Contenuti consolidati:

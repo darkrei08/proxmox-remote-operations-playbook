@@ -40,6 +40,8 @@ The source issue recorded the following state before any installation:
 - Result: PBS could not be installed on the PVE 9.3 node with the official script. No datastore, PBS storage, backup schedule, exclusion set, or test backup existed.
 - Decision: no bypass was applied. The version check was not edited, and no manual LXC or unofficial package path was substituted.
 
+Refresh 2026-12-01: PVE 9.3 released 2026-11-25, current download 9.3-1, no 9.4 found. Pin 5515363c and 9.0-9.2 gate remain historical. No live install authorized, rows stay NOT RUN.
+
 ## Read-only verification that passed
 
 These checks were read-only. They are recorded from the source issue, not re-run for this mapping.
