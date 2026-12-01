@@ -55,6 +55,7 @@ templates/       # unattended Windows setup
 - [Browser access](docs/remote-access/browser-access.md)
 - [CLI login](docs/remote-access/cli-login.md)
 - [SSH forwarding and media transfer](docs/remote-access/ssh-forwarding-media.md)
+- [Windows guest ports](docs/remote-access/windows-guest-ports.md)
 - [Troubleshooting](docs/remote-access/troubleshooting.md)
 - [Security](docs/remote-access/security.md)
 

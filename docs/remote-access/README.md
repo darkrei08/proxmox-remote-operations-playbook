@@ -30,6 +30,7 @@ that look like firewall problems and are not.
 | A desktop on a host without Docker | Xvfb plus Firefox plus x11vnc, legacy | [Browser access](browser-access.md#pattern-b-a-headless-firefox-desktop-on-the-host) |
 | CLI OAuth login with a loopback callback | browser inside the box, or `ssh -L` | [CLI login](cli-login.md) |
 | Local, background, remote or dynamic SSH forwarding | scoped `ssh -L`, `-f -N`, `-R`, `-D` | [SSH forwarding and media transfer](ssh-forwarding-media.md) |
+| Windows VM SSH, WinRM, or RDP | guest service, firewall, Proxmox, and bridge checks | [Windows guest ports](windows-guest-ports.md) |
 | Something does not answer | failure taxonomy | [Troubleshooting](troubleshooting.md) |
 | Before exposing anything | exposure rules | [Security](security.md) |
 
@@ -75,7 +76,7 @@ dead. `Could not connect` means nothing listens on any address.
 
 ## Reading order
 
-New to this: [network-model.md](network-model.md) explains why ports fail, then [tailscale-access.md](tailscale-access.md) and [browser-access.md](browser-access.md) give the two working patterns. In a hurry and something is down: go straight to [troubleshooting.md](troubleshooting.md).
+New to this: [network-model.md](network-model.md) explains why ports fail, then [windows-guest-ports.md](windows-guest-ports.md) covers Windows guest services and [tailscale-access.md](tailscale-access.md) plus [browser-access.md](browser-access.md) cover the two working patterns. In a hurry and something is down: go straight to [troubleshooting.md](troubleshooting.md).
 
 ## License
 

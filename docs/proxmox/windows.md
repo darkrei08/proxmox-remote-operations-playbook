@@ -20,6 +20,8 @@ The VM was installed from the WinUtil-modified ISO `TrueNAS-NFS:iso/win11-modifi
 
 ## Access
 
+For guest service and port setup across Windows, Proxmox, and the bridge, see [Windows guest remote-access ports](../remote-access/windows-guest-ports.md). This runbook is redacted and does not assume a fixed guest address.
+
 The operator's physical Windows workstation is separate from VM `136`. It is reached over Tailscale with a dedicated inbound key pair generated on the trusted Linux host, not with the Proxmox workstation key. The workstation also has its own outbound ED25519 key for connections from Windows to Linux hosts. See [Windows workstation SSH key](access.md#windows-workstation-ssh-key) for both key roles, Windows OpenSSH setup, `authorized_keys` placement, and the verified reachability state. Private keys stay outside Git and outside the VM.
 
 Use the Proxmox host first, then the guest agent:
