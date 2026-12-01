@@ -206,3 +206,133 @@ Never run `cat` on `~/.ssh/id_ed25519` or any other private-key file.
 ## Local SSH config
 
 Keep host-specific aliases in the operator's `~/.ssh/config`, outside Git. Use `Host pve` for `root@pve.example` only if the operator has verified the host key fingerprint.
+
+## SSH recovery runbook
+
+This is a documentation-only recovery procedure. The commands below are examples for a separately approved operations task; this documentation change did not execute them against Proxmox or a guest.
+
+### Historical evidence
+
+- A non-destructive TCP probe to the redacted Proxmox address on port 22 returned `Connection refused` (`nc` exit `1`).
+- A direct SSH attempt also failed at the TCP layer, before authentication.
+- Those observations do not prove the current service, firewall, host identity, or guest state.
+- Prefer `qm guest exec` for one-off guest inspection before enabling direct Windows SSH.
+
+### Decision boundary
+
+| Need | Use | Do not use |
+|---|---|---|
+| Reach the Proxmox host shell now | Authenticated Proxmox web console (Node → Shell), IPMI/KVM, or physical console | An unsupported REST endpoint that claims to run arbitrary host commands |
+| Diagnose SSH reachability | `nc`, `ssh -vvv`, then `systemctl`, `ss`, `pve-firewall status` from a host shell | Key rotation as the first response to `Connection refused` |
+| Install a root public key | `scripts/proxmox/install-proxmox-public-key.sh` after service recovery | Ad-hoc multiline `PUB` commands or pasted private keys |
+| Run one command in VM 136 | `qm guest exec` through QEMU Guest Agent | Direct SSH until Windows `sshd` is proven running |
+| Direct SSH into Windows guest | Windows OpenSSH Server plus the correct `authorized_keys` path and ACL | Guest Agent as a substitute for `sshd` |
+
+### Step-by-step recovery
+
+1. **Confirm the transport failure.** Replace `<PVE_HOST>` with the host value already documented in this repository.
+
+   ```bash
+   nc -vz <PVE_HOST> 22
+   ssh -vvv -o ConnectTimeout=5 root@<PVE_HOST>
+   ```
+
+   `Connection refused` is a transport/service state, not a key rejection. A `Permission denied` result would mean `sshd` is listening and key installation becomes relevant. The repository's [remote-access troubleshooting](../remote-access/troubleshooting.md) uses the same distinction and checks the listener before changing credentials.
+
+2. **Enter the host through an approved console.** Use the authenticated Proxmox web console (Node → Shell) or IPMI/KVM. The web shell uses `termproxy` or the older `vncshell` WebSocket flow and requires `Sys.Console`; it is not a generic API command endpoint. The [Proxmox VE Administration Guide](https://pve.proxmox.com/pve-docs/pve-admin-guide.pdf) is the canonical reference for the console and firewall UI; its PDF fetch is recorded as unavailable in the source ledger.
+
+3. **Inspect SSH on the host.**
+
+   The following host changes are examples for an approved operations task. Confirm the management source, console access, and rollback path before applying them.
+
+   ```bash
+   systemctl status ssh
+   systemctl is-enabled ssh
+   ss -ltnp | grep -E ':(22|2222)\b'
+   journalctl -u ssh --no-pager -n 100
+   sshd -t
+   pve-firewall status
+   ```
+
+   If `sshd` is absent or stopped, install/enable it; if a non-default port is present, update the client config rather than assuming port 22.
+
+   ```bash
+   apt update
+   apt install -y openssh-server
+   systemctl enable --now ssh
+   ```
+
+   If Proxmox firewall is enabled, add an explicit management-source rule in `/etc/pve/nodes/<NODE>/host.fw`, then reload the firewall. Restrict the source to the operator host, never `0.0.0.0/0`.
+
+4. **Install the root public key with the repository script.**
+
+   ```bash
+   PROXMOX_HOST=<PVE_HOST> scripts/proxmox/install-proxmox-public-key.sh <PUBLIC_KEY_FILE>
+   ```
+
+   The script validates the key with `ssh-keygen -lf -`, uses `BatchMode=yes`, `IdentitiesOnly=yes`, and `ConnectTimeout=10`, and accepts the canonical Proxmox `authorized_keys` backend. Do not unlink `/root/.ssh/authorized_keys` or `chmod` the symlink. Expected result: `key_status=present` or `key_status=added`.
+
+5. **Verify non-destructively from the Linux host.**
+
+   ```bash
+   ssh -i <PRIVATE_KEY_FILE> \
+     -o BatchMode=yes \
+     -o IdentitiesOnly=yes \
+     -o ConnectTimeout=10 \
+     root@<PVE_HOST> 'hostname; pveversion | head -1; qm status 136'
+   ```
+
+   Record the exact command, exit code, hostname, and version. Do not mark SSH as fixed from a key-install message alone.
+
+6. **Reach the Windows guest through QEMU Guest Agent first.**
+
+   ```bash
+   ssh root@<PVE_HOST> 'qm agent 136 ping'
+   ssh root@<PVE_HOST> "qm guest exec 136 --synchronous 1 --timeout 60 -- \
+     'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' \
+     -NoProfile -NonInteractive -Command 'Write-Output OK'"
+   ```
+
+   `qm guest exec` executes via the guest agent and does not require Windows `sshd`. The command semantics are defined in [Proxmox `qm(1)`](https://pve.proxmox.com/pve-docs/qm.1.html) and its [generated synopsis](https://raw.githubusercontent.com/proxmox/pve-docs/master/generated/qm.1-synopsis.adoc); the ping and enablement check are documented in [QEMU Guest Agent](https://pve.proxmox.com/wiki/Qemu-guest-agent). If `qm agent 136 ping` fails, enable and start the guest agent before using this path.
+
+7. **Add direct Windows SSH only if required.** In elevated Windows PowerShell, install and start the server, then place the public key in the correct file. Microsoft documents the service and firewall setup in [Get started with OpenSSH Server for Windows](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) and the path/ACL rules in [OpenSSH Server configuration](https://learn.microsoft.com/en-us/windows-server/administration/OpenSSH/openssh-server-configuration):
+
+   ```powershell
+   Add-WindowsCapability -Online -Name ('OpenSSH.Server~~~~0.0.1.' + '0')
+   Start-Service sshd
+   Set-Service -Name sshd -StartupType Automatic
+   Get-Service sshd
+   Get-NetTCPConnection -LocalPort 22 -State Listen
+   ```
+
+   Standard users use `%USERPROFILE%\.ssh\authorized_keys`. Users in the local Administrators group use `C:\ProgramData\ssh\administrators_authorized_keys`, restricted to `SYSTEM` and `BUILTIN\Administrators`. Verify the account group before choosing the path; do not infer the file location from a successful service start.
+
+8. **Verify Windows SSH from Linux.**
+
+   ```bash
+   ssh -i <WINDOWS_PRIVATE_KEY_FILE> \
+     -o BatchMode=yes \
+     -o IdentitiesOnly=yes \
+     -o ConnectTimeout=10 \
+     <windows-user>@<WINDOWS_GUEST> 'whoami; hostname'
+   ```
+
+   If only the Proxmox host can route to the guest, use it as a jump host with `ssh -J root@<PVE_HOST> ...` after host SSH is restored.
+
+### Risks and checkpoints
+
+- Enabling root SSH increases exposure. If root SSH is approved, require key-only login and a source-restricted firewall rule.
+- Never paste private keys into chat, Git, BrowserOS profiles, crawler containers, or Proxmox tickets.
+- Do not disable UAC or Windows security controls to shorten the setup; accept the specific authorized prompt instead.
+- `qm guest exec` output is Base64 when fetched through the API; decode only bounded output.
+- A wrapped or multiline public key must be rejected, not repaired by guesswork.
+- Checkpoint after step 3: service and listening port observed. After step 4: installer reports `present`/`added`. After step 5: remote command returns real host output. After step 6: guest agent ping succeeds. After step 8: `whoami` returns the expected account.
+
+### Source references
+
+- [Proxmox `qm(1)`](https://pve.proxmox.com/pve-docs/qm.1.html) for guest-agent execution and status checks.
+- [Proxmox QEMU Guest Agent](https://pve.proxmox.com/wiki/Qemu-guest-agent) for agent enablement and `qm agent <vmid> ping`.
+- [Microsoft OpenSSH Server installation](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) for service and firewall setup.
+- [Microsoft OpenSSH Server configuration](https://learn.microsoft.com/en-us/windows-server/administration/OpenSSH/openssh-server-configuration) for key paths and ACLs.
+
+Not verified in this session: current `sshd` state on Proxmox, current firewall rules, host-key fingerprint beyond the value already recorded above, QEMU Guest Agent state in VM 136, Windows `sshd` state in VM 136, and whether the web console/Node Shell session is still authenticated.
