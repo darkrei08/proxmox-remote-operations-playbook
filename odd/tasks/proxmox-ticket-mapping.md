@@ -74,7 +74,7 @@ Riporta:
 - T3 (S2-S5): Implement local issue #3 mapped from source #63 as PBS version-gate and verification documentation, preserving blocked/verified distinctions. Route: documentation. Commit: `c214b7c`.
 - T4 (S2-S5): Implement local issue #4 mapped from source #64 as the Proxmox LXC/VM compatibility matrix and safety boundary. Route: documentation. Commit: `2391d90`.
 - T5 (S2-S5): Implement local issue #5 mapped from source #137 as a redacted RAM, retention, Docker and thin-pool planning document. Route: documentation. Commit: `771535e`.
-- T6 (S3-S5): Run local validation, verify no live Proxmox action occurred, keep issue #1 open, and report external-gate blockers. Route: verification. Commit: pending; final validation recorded in L5.
+- T6 (S3-S5): Run local validation, verify no live Proxmox action occurred, keep issue #1 open, and report external-gate blockers. Route: verification. Validation recorded in L5 and finalized in L8 (commits `80b6151`, `eda0426`, `87f7501`).
 - T7 (S6): Redact the three concrete identifiers in local issue #1 while preserving safe placeholders, examples, and command behavior. Route: documentation/security redaction. Commit: `80b6151`.
 - T8 (S6): Run documentation checks, create the clear documentation commit, and push the authorized branch if permissions allow. Route: delivery. Commits: `80b6151`, `eda0426`, `87f7501`; push verified.
 - T9 (S6): Comment and close local GitHub issues #1-#5 after final acceptance checks. Closed with evidence comments after commit `87f7501`.
@@ -164,3 +164,5 @@ L7. Independent redaction review confirmed that `.example` hostnames, loopback/w
 L8. Documentation checks passed: staged `git diff --check`, Markdown relative links, complete documentation private-address scan, stale-reference grep, shell syntax, and `xmllint`. Before issue closure, local issues #1-#5 are OPEN and have no comments from this work unit. Commits `80b6151`, `eda0426`, and `87f7501` contain only documentation and ODD tracking files; `AGENTS.md` and `docs/agents/` remain untracked and outside this ticket work. Push is verified because `origin/feature/consolidation` equals `87f7501`.
 
 L9. Final acceptance completed: issues #1-#5 were commented with their implementation and validation evidence, then closed as completed in `darkrei08/proxmox-remote-operations-playbook`. Direct verification returned `CLOSED` for all five issues. No other repository was modified.
+
+L10. Reconciliation 2026-12-01: re-verified `gh issue list --state open` (empty) and the five CLOSED issues; the OPEN statements in L3/L5 are superseded by L8/L9. External tickets #111, #112, #126, #130, #131, #133, #134 belong to the separate orchestrator repository and are out of scope here (deduplicated, not local work). No live Proxmox action was taken in this work unit.
