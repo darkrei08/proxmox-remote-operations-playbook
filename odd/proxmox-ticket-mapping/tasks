@@ -5,7 +5,7 @@
 - [x] T3: Document PBS version-gate and verification boundaries for local issue #3. Commit: `c214b7c`.
 - [x] T4: Document Proxmox LXC/VM compatibility matrix and safety boundary for local issue #4. Commit: `2391d90`.
 - [x] T5: Document redacted RAM, retention, Docker and thin-pool planning for local issue #5. Commit: `771535e`.
-- [x] T6: Run repository validation, keep issue #1 open, and report external-gate blockers. Final evidence is in `odd/tasks/proxmox-ticket-mapping.md` Log L5; isolated-worktree transport remains NOT VERIFIED.
+- [x] T6: Run repository validation, reconcile issue states, and report external-gate blockers. Final evidence is in `odd/tasks/proxmox-ticket-mapping.md` Logs L8-L11; isolated-worktree transport remains a historical NOT VERIFIED boundary.
 - [x] T7: Redact issue #1 identifiers in `docs/proxmox/access.md`. Commit: `80b6151`.
 - [x] T8: Run documentation checks, commit ODD evidence, and push `feature/consolidation`. Commits: `80b6151`, `eda0426`, `87f7501`; push verified.
 - [x] T9: Comment and close local GitHub issues #1-#5 after final acceptance checks. All five are CLOSED.
