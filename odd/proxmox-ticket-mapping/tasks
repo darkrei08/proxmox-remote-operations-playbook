@@ -15,5 +15,6 @@
 - [x] T13: Execute the documented Docker fallback because the approved Proxmox host was unavailable. Debian, Arch, and Fedora pinned-image runs against the local 4.0.7 tarball exited 0 with `modules_failed=0` and `steps_failed=0`, but remain `FAIL` because `gentle-ai` logged `installer_missing`; npm registry propagation and real LXC verification remain open.
 - [x] T14: Reconcile the published 4.0.8 artifact with the authorized real Proxmox LXC matrix. Debian 13, Arch Linux, and Fedora 44 passed the five package checks with `modules_failed=0` and `steps_failed=0`; Arch required temporary static networking, and all disposable guests and storage volumes were removed and verified absent.
 - [x] T15: Execute the published 4.0.8 Windows checks through the existing Proxmox test VM. Runtime, install, list, syntax, and dry-run passed; `npm test` failed with the published Windows `.cmd` launcher stub's `spawn EINVAL`, so the Windows row remains `FAIL` and the existing VM was retained.
+- [x] T16: Prove the Windows launcher failure with a bounded guest-agent reproduction. Direct `spawnSync` of a temporary `.cmd` returned `EINVAL`; `shell: true` passed and printed `stub-ok`; temporary evidence files were removed and verified absent.
 
 Source: `odd/tasks/proxmox-ticket-mapping.md`
