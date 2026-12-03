@@ -79,19 +79,21 @@ These are container fallback results, not Proxmox LXC compatibility results. The
 
 ## Windows status
 
-| Guest | Runtime | Package tests | Installer audit | Notes |
+| Guest | Runtime | Package tests | Installer audit | Status and evidence |
 |---|---|---|---|---|
-| Windows 11 Pro / VM 136 | not installed | NOT RUN | NOT RUN | VirtIO drivers, qemu-ga, VirtIO NIC, and `discard=on` verified; setup-ai audit still pending |
+| Windows 11 Pro test VM | Node 26.13.1, PowerShell 7.6.10 | FAIL: `node --check` passed, but `npm.cmd test` failed in `tests/launcher-flags.test.mjs` with `spawn EINVAL` | PASS: npm registry returned 4.0.8, global install succeeded, `--list` passed, and `--dry-run --all --verbose` exited 0 with `matrix_row=PASS` | The published 4.0.8 Windows launcher test creates a `.cmd` PowerShell stub and invokes it through `spawnSync` without a shell, producing `spawn EINVAL` on Windows. The installer dry-run itself completed with no module failures. The existing test VM was retained; no destroy or cleanup was requested. |
 
-Windows acceptance commands after installation:
+The guest-agent run used `npm.cmd` and `setup-ai.cmd` because the PowerShell execution policy blocks `npm.ps1`; no execution-policy change was made.
+
+Windows acceptance commands:
 
 ```powershell
 node --version
 pwsh --version
-npm view @darkrei08/setup-ai@4.0.8 version
-npm install --global @darkrei08/setup-ai@4.0.8
-setup-ai --list
-setup-ai --dry-run --all --verbose
+npm.cmd view @darkrei08/setup-ai@4.0.8 version
+npm.cmd install --global @darkrei08/setup-ai@4.0.8
+setup-ai.cmd --list
+setup-ai.cmd --dry-run --all --verbose
 ```
 
 ## Safety boundaries
