@@ -10,5 +10,6 @@
 - [x] T8: Run documentation checks, commit ODD evidence, and push `feature/consolidation`. Commits: `80b6151`, `eda0426`, `87f7501`; push verified.
 - [x] T9: Comment and close local GitHub issues #1-#5 after final acceptance checks. All five are CLOSED.
 - [x] T10: Reconcile the later authorized disposable-LXC compatibility run. Debian, Arch, and Fedora latest rows are `FAIL` because non-NVM dry-run errors remain; cleanup was verified. Detailed redacted evidence is in `docs/proxmox/test-matrix.md` and Log L12.
+- [x] T11: Trace and correct the published setup-ai dry-run read-back defects in the separate source repository. Local commit `4193299` makes the dry-run plan complete without false installer/package errors; focused validation passed. The fix is not published, so T10 compatibility rows remain `FAIL` pending a new artifact run.
 
 Source: `odd/tasks/proxmox-ticket-mapping.md`
