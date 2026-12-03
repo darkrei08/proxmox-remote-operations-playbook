@@ -58,13 +58,17 @@ This is expected free-page reporting, not host RAM growth.
 - CPU pinning, NUMA, hugepages, VFIO, and boot-disk bus migration were not applied.
 - Windows build and tuning details are in [Windows operations](../windows/README.md).
 
-## Acceptance checks still pending
+## Latest setup-ai 4.0.8 acceptance result
+
+Runtime, registry lookup, global install, module listing, Node syntax, and the full dry-run passed on the existing Windows test VM. `npm.cmd test` remains `FAIL`: `tests/launcher-flags.test.mjs` receives `spawn EINVAL` when it invokes its Windows `.cmd` stub through `spawnSync` without a shell. The VM was retained; no destroy or cleanup was requested. See [test-matrix.md](test-matrix.md) for the complete evidence.
+
+The guest-agent run used command shims because the PowerShell execution policy blocks `npm.ps1`:
 
 ```powershell
 node --version
 pwsh --version
-npm view @darkrei08/setup-ai@4.0.8 version
-npm install --global @darkrei08/setup-ai@4.0.8
-setup-ai --list
-setup-ai --dry-run --all --verbose
+npm.cmd view @darkrei08/setup-ai@4.0.8 version
+npm.cmd install --global @darkrei08/setup-ai@4.0.8
+setup-ai.cmd --list
+setup-ai.cmd --dry-run --all --verbose
 ```
