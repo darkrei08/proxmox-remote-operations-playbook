@@ -84,6 +84,8 @@ The 4.0.9 publication was accepted by the trusted workflow and later became visi
 
 The 4.0.10 source correction adds guarded official `uv` provisioning for the optional graphify and LLMLingua modules. It was committed as `c4af375`, released as `84f1d31`, merged to source `main` as `efbf475`, and tagged `v4.0.10`. Trusted workflow `47124996308` passed the release and npm publish jobs. At the time of this documentation update, the npm registry still returned `404` for `@darkrei08/setup-ai@4.0.10` and `latest` remained `4.0.9`; the publish log says npm is processing the package. A manual retry, workflow `47126035601`, correctly failed with npm `409 Cannot publish over previously staged version "4.0.10"`, confirming that the version is staged but not yet registry-visible. Therefore no 4.0.10 effective-install result is claimed yet.
 
+A separate local source-equivalent probe exercised the changed Bash path with a temporary `HOME` and a `PATH` that hid the host `uv`: `HOME=<temporary> PATH=/usr/bin:/bin:/usr/local/bin CI=1 bash setup-ai.sh --only graphify --yes --verbose`. It installed official `uv` 0.13.12, installed `graphifyy[mcp]` 0.9.125 with `mcp`, verified `graphify` and `graphify-mcp`, and ended with `outcome=success`, `modules_failed=0`, and `steps_failed=0`. This is source evidence only, not a published 4.0.10 compatibility result.
+
 Focused source validation passed (`bash -n`, Node syntax, `npm test`, PowerShell parse, and full dry-run with `exit=0`, `modules_failed=0`, `steps_failed=0`). The final disposable-LXC matrix below validates the published artifact, not the local source tree. The earlier 4.0.7 candidate never became the verified registry artifact and is retained only as historical fallback evidence.
 
 ## Docker fallback execution
