@@ -8,7 +8,7 @@ Local issue: <https://github.com/darkrei08/proxmox-remote-operations-playbook/is
 
 For pre-production validation of commits and tasks, use a disposable LXC or VM guest created on the Proxmox host node and run the checks inside that guest. Do not substitute Docker Compose on the machine that runs Pi when the host-node guest route is available. Fall back to the container route only when the host-node route is unavailable, and state that reason in the evidence.
 
-Every executed row records four facts: guest image, host, checks, cleanup result. A row without all four is `NOT RUN`, not supported.
+Every executed evidence record must capture four facts: guest image, host, checks, and cleanup result. Shared documentation may redact hostnames and guest IDs; that redaction does not turn an executed row into `NOT RUN`. A row without an underlying record containing all four facts is `NOT RUN`, not supported.
 
 ## Placeholders
 
@@ -19,20 +19,20 @@ Every executed row records four facts: guest image, host, checks, cleanup result
 | `<template-or-iso>` | LXC template or VM ISO used for the row |
 | `<vmid>` | Disposable guest ID, outside the protected and existing test range |
 
-No private hostname, storage name, guest ID, or IPv4 address appears in this document. Commands are illustrative patterns and were not executed for this mapping.
+No private hostname, storage name, guest ID, or IPv4 address appears in this document. Commands are illustrative patterns; the latest authorized Docker-free LXC evidence is summarized below and detailed in [test-matrix.md](test-matrix.md).
 
 ## Matrix
 
 | Workload | Route | Guest image placeholder | Status | Required evidence |
 |---|---|---|---|---|
-| Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Debian-family rootfs | NOT RUN | In-guest runtime versions, command and exit code per check, cleanup of `<vmid>` |
-| Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Arch-family rootfs | NOT RUN | Same as above |
-| Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Fedora-family rootfs | NOT RUN | Same as above |
+| Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Debian-family rootfs | FAIL | Latest exact checks ran; non-NVM dry-run errors remained; cleanup verified; see [test-matrix.md](test-matrix.md) |
+| Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Arch-family rootfs | FAIL | Latest exact checks ran; non-NVM dry-run errors remained; cleanup verified; see [test-matrix.md](test-matrix.md) |
+| Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Fedora-family rootfs | FAIL | Latest exact checks ran; non-NVM dry-run errors remained; cleanup verified; see [test-matrix.md](test-matrix.md) |
 | Docker or Podman inside a guest | Privileged LXC or VM with nesting | `<template-or-iso>` on `<storage>` | BLOCKED | Explicit per-action approval; nested LXC/Incus was unavailable in the source session, so this row needs a stated fallback |
 | Windows-only tooling | VM, q35/OVMF | Windows ISO from `<storage>` | NOT RUN | Guest agent state, in-guest runtime versions, cleanup; see [test-matrix.md](test-matrix.md) for the current Windows audit state |
 | Docker Compose fallback | Container on the Pi workstation | Pinned image tags | BLOCKED | Pinned images present locally; the source runner refuses to pull, so absent images leave the row blocked |
 
-`BLOCKED` rows need a decision from the requesting task, not a documentation change. `NOT RUN` rows stay open until someone records the evidence below.
+`BLOCKED` rows need a decision from the requesting task, not a documentation change. `NOT RUN` rows stay open until someone records the evidence below. A `FAIL` row has executable evidence but does not establish compatibility.
 
 ## Read-only validation patterns
 
@@ -67,7 +67,7 @@ Do not assume a fixed IPv4 address. Addresses come from DHCP in the documented t
 
 ## Mutating operations
 
-`pct create`, `pct destroy`, `qm create`, `qm destroy`, `pveam download`, storage allocation, and snapshot or rollback operations change host state. Each one requires an explicit per-action approval in the requesting task, a disposable guest ID, and a recorded cleanup command with its exit code. None was run for this document.
+`pct create`, `pct destroy`, `qm create`, `qm destroy`, `pveam download`, storage allocation, and snapshot or rollback operations change host state. Each one requires an explicit per-action approval in the requesting task, a disposable guest ID, and a recorded cleanup command with its exit code. No mutating operation was run while editing this document; the separately authorized latest run is summarized in [test-matrix.md](test-matrix.md).
 
 ## Row evidence template
 
@@ -83,7 +83,7 @@ Do not assume a fixed IPv4 address. Addresses come from DHCP in the documented t
 
 ## Boundaries
 
-- Live guest provisioning was NOT RUN. No Proxmox host was contacted while writing this document, so every row remains `NOT RUN` or `BLOCKED`.
+- No Proxmox host was contacted while writing this document. The separately authorized latest Docker-free LXC run is `FAIL` for Debian, Arch, and Fedora because non-NVM dry-run errors remained.
 - Use disposable guests only. Protected containers, production guests, and existing test guests are out of scope for matrix work.
 - Keep placeholders in shared docs. Private hostnames, storage names, credentials, and IPv4 addresses do not belong here.
 - Do not enable nesting or privileged mode to make a row pass; if a workload needs it, record the row as `BLOCKED` and ask for a decision.

@@ -9,5 +9,6 @@
 - [x] T7: Redact issue #1 identifiers in `docs/proxmox/access.md`. Commit: `80b6151`.
 - [x] T8: Run documentation checks, commit ODD evidence, and push `feature/consolidation`. Commits: `80b6151`, `eda0426`, `87f7501`; push verified.
 - [x] T9: Comment and close local GitHub issues #1-#5 after final acceptance checks. All five are CLOSED.
+- [x] T10: Reconcile the later authorized disposable-LXC compatibility run. Debian, Arch, and Fedora latest rows are `FAIL` because non-NVM dry-run errors remain; cleanup was verified. Detailed redacted evidence is in `docs/proxmox/test-matrix.md` and Log L12.
 
 Source: `odd/tasks/proxmox-ticket-mapping.md`
