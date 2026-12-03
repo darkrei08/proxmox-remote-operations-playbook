@@ -86,6 +86,8 @@ The 4.0.10 source correction adds guarded official `uv` provisioning for the opt
 
 A separate local source-equivalent probe exercised the changed Bash path with a temporary `HOME` and a `PATH` that hid the host `uv`: `HOME=<temporary> PATH=/usr/bin:/bin:/usr/local/bin CI=1 bash setup-ai.sh --only graphify --yes --verbose`. It installed official `uv` 0.13.12, installed `graphifyy[mcp]` 0.9.125 with `mcp`, verified `graphify` and `graphify-mcp`, and ended with `outcome=success`, `modules_failed=0`, and `steps_failed=0`. This is source evidence only, not a published 4.0.10 compatibility result.
 
+Because npm retained the inaccessible staged 4.0.10 reservation, the same contents were reissued as 4.0.11: source commit `0ed85d0`, merged to `main` as `98a4ad9`, tag `v4.0.11`, and trusted workflow `47130670807` passed. The registry still returned `404` for `@darkrei08/setup-ai@4.0.11` during the first post-publish check, so the effective matrix remains pending registry visibility.
+
 Focused source validation passed (`bash -n`, Node syntax, `npm test`, PowerShell parse, and full dry-run with `exit=0`, `modules_failed=0`, `steps_failed=0`). The final disposable-LXC matrix below validates the published artifact, not the local source tree. The earlier 4.0.7 candidate never became the verified registry artifact and is retained only as historical fallback evidence.
 
 ## Docker fallback execution
