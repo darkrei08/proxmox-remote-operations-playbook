@@ -31,9 +31,9 @@ No private hostname, storage name, guest ID, or IPv4 address appears in this doc
 
 | Workload | Route | Guest image placeholder | Status | Required evidence |
 |---|---|---|---|---|
-| Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Debian-family rootfs | FAIL | Latest exact checks ran; non-NVM dry-run errors remained; cleanup verified; see [test-matrix.md](test-matrix.md) |
-| Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Arch-family rootfs | FAIL | Latest exact checks ran; non-NVM dry-run errors remained; cleanup verified; see [test-matrix.md](test-matrix.md) |
-| Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Fedora-family rootfs | FAIL | Latest exact checks ran; non-NVM dry-run errors remained; cleanup verified; see [test-matrix.md](test-matrix.md) |
+| Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Debian-family rootfs | PASS | Published setup-ai 4.0.8: exact checks exited 0 with `modules_failed=0` and `steps_failed=0`; only the documented missing-NVM warning remained; cleanup verified; see [test-matrix.md](test-matrix.md) |
+| Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Arch-family rootfs | PASS | Published setup-ai 4.0.8: exact checks exited 0 with `modules_failed=0` and `steps_failed=0`; temporary guest network repair was recorded; cleanup verified; see [test-matrix.md](test-matrix.md) |
+| Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Fedora-family rootfs | PASS | Published setup-ai 4.0.8: exact checks exited 0 with `modules_failed=0` and `steps_failed=0`; cleanup verified; see [test-matrix.md](test-matrix.md) |
 | Docker-free CLI and package checks | Local Docker fallback | Pinned Debian, Arch, and Fedora images | FAIL | Proxmox host unavailable from the runner; local 4.0.7 tarball checks exited 0 with `modules_failed=0` and `steps_failed=0`, but `gentle-ai` still logged `installer_missing`; this does not establish LXC compatibility; see [test-matrix.md](test-matrix.md) |
 | Docker or Podman inside a guest | Privileged LXC or VM with nesting | `<template-or-iso>` on `<storage>` | BLOCKED | Explicit per-action approval; nested LXC/Incus was unavailable in the source session, so this row needs a stated fallback |
 | Windows-only tooling | VM, q35/OVMF | Windows ISO from `<storage>` | NOT RUN | Guest agent state, in-guest runtime versions, cleanup; see [test-matrix.md](test-matrix.md) for the current Windows audit state |
@@ -90,7 +90,7 @@ Do not assume a fixed IPv4 address. Addresses come from DHCP in the documented t
 
 ## Boundaries
 
-- No Proxmox host was contacted while writing this document. The separately authorized latest Docker-free LXC run is `FAIL` for Debian, Arch, and Fedora because non-NVM dry-run errors remained.
+- The separately authorized latest Docker-free LXC run used published setup-ai 4.0.8 and passed for Debian, Arch, and Fedora. The exact commands, runtime versions, temporary Arch network repair, and cleanup result are recorded in [test-matrix.md](test-matrix.md).
 - Use disposable guests only. Protected containers, production guests, and existing test guests are out of scope for matrix work.
 - Keep placeholders in shared docs. Private hostnames, storage names, credentials, and IPv4 addresses do not belong here.
 - Do not enable nesting or privileged mode to make a row pass; if a workload needs it, record the row as `BLOCKED` and ask for a decision.
