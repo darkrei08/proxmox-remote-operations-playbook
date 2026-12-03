@@ -40,15 +40,15 @@ The latest run repeated the exact five checks in disposable unprivileged LXC gue
 
 | Guest family | Runtime | Package checks | Installer audit | Status and evidence |
 |---|---|---|---|---|
-| Debian 13 | Node 20.19.2, npm 9.2.0, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | FAIL: non-NVM errors despite exit 0 and `modules_failed=0` | `pi`, `node` (Node 20 is below the required version), `herdr`, `codex`, `antigravity`, and `gentle-ai` |
-| Arch Linux | Node 26.13.1, npm 12.2.3, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | FAIL: non-NVM errors despite exit 0 and `modules_failed=0` | `pi`, `pi-workflows-node`, `herdr`, `codex`, `antigravity`, and `gentle-ai` |
-| Fedora 44 | Node 22.23.1, npm 10.9.8, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | FAIL: non-NVM errors despite exit 0 and `modules_failed=0` | `pi`, `pi-workflows-node`, `herdr`, `codex`, `antigravity`, and `gentle-ai` |
+| Debian 13 | Node 20.19.2, npm 9.2.0, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | FAIL: non-NVM errors despite exit 0 and `modules_failed=0` | Errors remain in the published npm artifact `4.0.6`; local source fix `4193299` is not published. Reported: `pi`, `node` (Node 20 is below the required version), `herdr`, `codex`, `antigravity`, and `gentle-ai`. PASS only after a real Debian LXC run uses the published candidate release, exits 0, and documents `modules_failed=0`. |
+| Arch Linux | Node 26.13.1, npm 12.2.3, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | FAIL: non-NVM errors despite exit 0 and `modules_failed=0` | Errors remain in the published npm artifact `4.0.6`; local source fix `4193299` is not published. Reported: `pi`, `pi-workflows-node`, `herdr`, `codex`, `antigravity`, and `gentle-ai`. PASS only after a real Arch LXC run uses the published candidate release, exits 0, and documents `modules_failed=0`. |
+| Fedora 44 | Node 22.23.1, npm 10.9.8, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | FAIL: non-NVM errors despite exit 0 and `modules_failed=0` | Errors remain in the published npm artifact `4.0.6`; local source fix `4193299` is not published. Reported: `pi`, `pi-workflows-node`, `herdr`, `codex`, `antigravity`, and `gentle-ai`. PASS only after a real Fedora LXC run uses the published candidate release, exits 0, and documents `modules_failed=0`. |
 
 Cleanup was verified after each latest row: the documented destroy-and-purge command exited 0, each disposable guest was absent from the Proxmox inventory, configuration lookup returned the expected absent result, and its matching storage volume was absent. Existing guests were not touched. The latest status supersedes the older `PASS` rows for compatibility decisions; it does not claim that the failing modules have been fixed.
 
 ## Local source correction validation
 
-A local source correction was committed as `4193299` on the separate `setup-ai` repository branch `fix/dry-run-module-plans`. It is not published as a new npm version, so it does not change the matrix rows above.
+A local source correction was committed as `4193299` on the separate `setup-ai` repository branch `fix/dry-run-module-plans`. Candidate release `4.0.7` is pending publication; no `npm publish` or setup-ai push was performed. The candidate is not published, so it does not change the matrix rows above.
 
 Focused validation of that source commit passed:
 
