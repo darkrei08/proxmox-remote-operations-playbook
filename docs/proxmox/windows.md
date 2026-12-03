@@ -63,8 +63,8 @@ This is expected free-page reporting, not host RAM growth.
 ```powershell
 node --version
 pwsh --version
-npm view @darkrei08/setup-ai@4.0.6 version
-npm install --global @darkrei08/setup-ai@4.0.6
+npm view @darkrei08/setup-ai@4.0.8 version
+npm install --global @darkrei08/setup-ai@4.0.8
 setup-ai --list
 setup-ai --dry-run --all --verbose
 ```

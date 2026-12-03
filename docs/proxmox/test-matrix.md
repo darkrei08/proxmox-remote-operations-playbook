@@ -2,13 +2,13 @@
 
 ## Published artifact
 
-The verified artifact is `@darkrei08/setup-ai@4.0.6` from npm:
+The verified artifact is `@darkrei08/setup-ai@4.0.8` from npm:
 
 ```bash
-npm view @darkrei08/setup-ai@4.0.6 version
+npm view @darkrei08/setup-ai@4.0.8 version
 ```
 
-Expected output: `4.0.6`.
+Expected output: `4.0.8`.
 
 ## Guest audit
 
@@ -48,28 +48,22 @@ The latest run repeated the exact five checks in disposable unprivileged LXC gue
 
 | Guest family | Runtime | Package checks | Installer audit | Status and evidence |
 |---|---|---|---|---|
-| Debian 13 | Node 20.19.2, npm 9.2.0, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | FAIL: non-NVM errors despite exit 0 and `modules_failed=0` | Errors remain in the published npm artifact `4.0.6`; local source fix `4193299` is not published. Reported: `pi`, `node` (Node 20 is below the required version), `herdr`, `codex`, `antigravity`, and `gentle-ai`. PASS only after a real Debian LXC run uses the published candidate release, exits 0, and documents `modules_failed=0`. |
-| Arch Linux | Node 26.13.1, npm 12.2.3, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | FAIL: non-NVM errors despite exit 0 and `modules_failed=0` | Errors remain in the published npm artifact `4.0.6`; local source fix `4193299` is not published. Reported: `pi`, `pi-workflows-node`, `herdr`, `codex`, `antigravity`, and `gentle-ai`. PASS only after a real Arch LXC run uses the published candidate release, exits 0, and documents `modules_failed=0`. |
-| Fedora 44 | Node 22.23.1, npm 10.9.8, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | FAIL: non-NVM errors despite exit 0 and `modules_failed=0` | Errors remain in the published npm artifact `4.0.6`; local source fix `4193299` is not published. Reported: `pi`, `pi-workflows-node`, `herdr`, `codex`, `antigravity`, and `gentle-ai`. PASS only after a real Fedora LXC run uses the published candidate release, exits 0, and documents `modules_failed=0`. |
+| Debian 13 | Node 20.19.2, npm 9.2.0, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | PASS: published 4.0.8 dry-run exited 0 with 26 modules, `modules_failed=0`, and `steps_failed=0` | The only warning was the documented missing `/root/.nvm/nvm.sh`; Node 20 was below the requested runtime and the dry-run planned the NVM upgrade. This NVM-only warning is waived by the matrix rule. |
+| Arch Linux | Node 26.13.1, npm 12.2.3, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | PASS: published 4.0.8 dry-run exited 0 with 26 modules, `modules_failed=0`, and `steps_failed=0` | DHCP supplied no guest address, so the disposable guest received temporary static guest networking before the package checks; the private address and gateway are retained only in the operator's execution record. No non-waived installer errors remained. |
+| Fedora 44 | Node 22.23.1, npm 10.9.8, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | PASS: published 4.0.8 dry-run exited 0 with 26 modules, `modules_failed=0`, and `steps_failed=0` | Node 22.23.1 satisfied the package runtime requirement; no non-waived installer errors remained. |
 
-Cleanup was verified after each latest row: the documented destroy-and-purge command exited 0, each disposable guest was absent from the Proxmox inventory, configuration lookup returned the expected absent result, and its matching storage volume was absent. Existing guests were not touched. The latest status supersedes the older `PASS` rows for compatibility decisions; it does not claim that the failing modules have been fixed.
+Cleanup was verified after each latest row: `pct stop` followed by `pct destroy --purge` removed all three disposable guests, each guest was absent from the Proxmox inventory, configuration lookup returned the expected absent result, and each matching storage volume was absent. Existing guests were not touched. The latest published-artifact status supersedes the older `FAIL` rows for compatibility decisions.
 
-## Local source correction validation
+## Source correction and publication
 
-A local source correction was committed as `4193299` on the separate `setup-ai` repository branch `fix/dry-run-module-plans`. Release commit `bc020ff` prepared candidate `4.0.7`; it was merged to setup-ai `dev` (`fd55597`), promoted to `main` (`0dfb2ab`), and tagged `v4.0.7`. The trusted publication workflow `47091784629` passed, but the npm registry still reports latest `4.0.6` and does not yet expose `4.0.7`; registry publication is therefore not verified and the published-artifact matrix remains on `4.0.6`.
-
-Focused validation of that source commit passed:
+The dry-run read-back correction was committed as `fe7dde4` in the separate `setup-ai` repository. Source `dev` contains merge `340f361`, source `main` contains merge `56977d5`, tag `v4.0.8` was pushed, and trusted publication workflow `47094281265` passed. The npm registry now verifies the published artifact:
 
 ```text
-bash setup-ai.sh --dry-run --yes
-exit=0; outcome=dry-run; modules_success=18; modules_failed=0; steps_failed=0
-bash -n setup-ai.sh
-node --check bin/setup-ai.mjs
-npm test
-PowerShell parse check
+npm view @darkrei08/setup-ai@4.0.8 version
+4.0.8
 ```
 
-The corrected dry-run no longer reports false installer/package read-back errors for `pi`, `pi-workflows`, `herdr`, `codex`, or `antigravity`, and treats pre-install Node.js 20 as a pending planned upgrade. The full `--all` run still reports a `gentle-ai` `installer_missing` read-back because that module is outside commit `4193299`; its rows remain `FAIL` under the strict rule. Re-run the disposable-LXC matrix against the verified npm artifact after registry propagation and resolve the remaining `gentle-ai` error before changing any compatibility status to `PASS`.
+Focused source validation passed (`bash -n`, Node syntax, `npm test`, PowerShell parse, and full dry-run with `exit=0`, `modules_failed=0`, `steps_failed=0`). The final disposable-LXC matrix below validates the published artifact, not the local source tree. The earlier 4.0.7 candidate never became the verified registry artifact and is retained only as historical fallback evidence.
 
 ## Docker fallback execution
 
@@ -81,7 +75,7 @@ The approved Proxmox host route was unavailable from this runner: the read-only 
 | Arch | `archlinux@sha256:2c5ac1ad1892a11f26b77c0de62d15556ab4b11e97c166db9706f13e35ab77a7` | Node 26.13.1, npm 12.2.3, Bun 1.4.5 | Syntax, `npm test`, `--list`, full dry-run | Exit 0; `modules_failed=0`; `steps_failed=0`; FAIL because `gentle-ai` logged `installer_missing` |
 | Fedora | `fedora@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e` | Node 22.23.1, npm 10.9.8, Bun 1.4.5 | Syntax, `npm test`, `--list`, full dry-run | Exit 0; `modules_failed=0`; `steps_failed=0`; FAIL because `gentle-ai` logged `installer_missing` |
 
-These are container fallback results, not Proxmox LXC compatibility results. The exact redacted logs are retained outside Git under `/tmp/setup-ai-docker-evidence/`; no disposable Docker containers remain. The npm-based matrix remains pending until `npm view @darkrei08/setup-ai@4.0.7 version` returns `4.0.7`.
+These are container fallback results, not Proxmox LXC compatibility results. The exact redacted logs are retained outside Git under `/tmp/setup-ai-docker-evidence/`; no disposable Docker containers remain. The later real-LXC matrix supersedes this fallback for Debian, Arch, and Fedora compatibility; these Docker rows remain historical container evidence.
 
 ## Windows status
 
@@ -94,8 +88,8 @@ Windows acceptance commands after installation:
 ```powershell
 node --version
 pwsh --version
-npm view @darkrei08/setup-ai@4.0.6 version
-npm install --global @darkrei08/setup-ai@4.0.6
+npm view @darkrei08/setup-ai@4.0.8 version
+npm install --global @darkrei08/setup-ai@4.0.8
 setup-ai --list
 setup-ai --dry-run --all --verbose
 ```
