@@ -2,13 +2,13 @@
 
 ## Published artifact
 
-The verified artifact is `@darkrei08/setup-ai@4.0.8` from npm:
+The verified artifact is `@darkrei08/setup-ai@4.0.9` from npm:
 
 ```bash
-npm view @darkrei08/setup-ai@4.0.8 version
+npm view @darkrei08/setup-ai@4.0.9 version
 ```
 
-Expected output: `4.0.8`.
+Expected output: `4.0.9`.
 
 ## Guest audit
 
@@ -42,7 +42,7 @@ The earlier rows are retained as historical evidence for older disposable guests
 | Arch Linux | Node 26.13.1, Bun, TOON 2.3.0 | PASS | PASS, 26 modules | Historical run; pacman sandbox was disabled and the base system was upgraded |
 | Fedora 44 | Node 22.23.1, Bun, TOON 2.3.0 | PASS | PASS, 26 modules | Historical run; dry-run reported missing `/root/.nvm/nvm.sh` as a non-fatal warning |
 
-## Latest authorized disposable-LXC results
+## Historical package and dry-run-only results (4.0.8)
 
 The latest run repeated the exact five checks in disposable unprivileged LXC guests. Hostnames and guest IDs are intentionally omitted from this shared document.
 
@@ -54,14 +54,33 @@ The latest run repeated the exact five checks in disposable unprivileged LXC gue
 
 Cleanup was verified after each latest row: `pct stop` followed by `pct destroy --purge` removed all three disposable guests, each guest was absent from the Proxmox inventory, configuration lookup returned the expected absent result, and each matching storage volume was absent. Existing guests were not touched. The latest published-artifact status supersedes the older `FAIL` rows for compatibility decisions.
 
+## Published 4.0.9 effective-install validation
+
+A separate operator-authorized run used disposable unprivileged Proxmox LXC guests for Debian 13, Arch Linux, and Fedora 44, then used the retained Windows test VM 136. The published package was installed from npm, package tests and the dry-run passed, and the effective core and `--all` installers were invoked. The effective installer results are `FAIL`, not compatibility passes:
+
+| Guest | Package install, tests, list, dry-run | Effective core install | Effective `--all` install | Result |
+|---|---|---|---|---|
+| Debian 13 (temporary CT) | PASS | FAIL: `dotenv/setup_env.sh` returned 1 after 377 seconds | FAIL: `graphify` stopped because `uv` was not present (exit 127) | FAIL |
+| Arch Linux (temporary CT) | PASS | FAIL: `dotenv/setup_env.sh` returned 1 after 198 seconds | FAIL: `graphify` stopped because `uv` was not present (exit 127) | FAIL |
+| Fedora 44 (temporary CT) | PASS | FAIL: `dotenv/setup_env.sh` returned 1 after 74 seconds | FAIL: `graphify` stopped because `uv` was not present (exit 127) | FAIL |
+| Windows 11 Pro VM 136 | PASS: npm install, TOON prerequisite, `npm test`, `--list`, and dry-run | FAIL: Windows base module requires unavailable `winget` to install `Git.Git` | FAIL: same base-module failure | FAIL |
+
+The Linux package checks included `bash -n`, `node --check`, `npm test`, `--list`, and `--dry-run --all --verbose`. The effective Linux commands were `setup-ai --yes --verbose` and `setup-ai --all --yes --verbose`. The Arch run required the documented guest-local `DisableSandboxFilesystem` and `DisableSandboxSyscalls` settings because the Proxmox LXC kernel lacks Landlock support; this workaround was applied only inside the disposable guest. Temporary CTs 140, 141, and 142 were stopped, purged, and verified absent; their matching LVM volumes were also absent. The Windows VM was retained as the existing test guest.
+
+The detailed unredacted command logs are retained outside Git under `/tmp/setup-ai-409-lxc-140-rerun.log`, `/tmp/setup-ai-409-lxc-141-rerun.log`, `/tmp/setup-ai-409-lxc-142.log`, and `/tmp/setup-ai-409-windows-vm136-effective-rerun.json`.
+
 ## Source correction and publication
 
-The dry-run read-back correction was committed as `fe7dde4` in the separate `setup-ai` repository. Source `dev` contains merge `340f361`, source `main` contains merge `56977d5`, tag `v4.0.8` was pushed, and trusted publication workflow `47094281265` passed. The npm registry now verifies the published artifact:
+The dry-run read-back correction was committed as `fe7dde4` in the separate `setup-ai` repository. Source `dev` contains merge `340f361`, source `main` contains merge `56977d5`, tag `v4.0.8` was pushed, and trusted publication workflow `47094281265` passed. The npm registry now verifies the published artifacts:
 
 ```text
 npm view @darkrei08/setup-ai@4.0.8 version
 4.0.8
+npm view @darkrei08/setup-ai@4.0.9 version
+4.0.9
 ```
+
+The 4.0.9 publication was accepted by the trusted workflow and later became visible in the npm registry. The effective-install validation above is the first recorded run against 4.0.9.
 
 Focused source validation passed (`bash -n`, Node syntax, `npm test`, PowerShell parse, and full dry-run with `exit=0`, `modules_failed=0`, `steps_failed=0`). The final disposable-LXC matrix below validates the published artifact, not the local source tree. The earlier 4.0.7 candidate never became the verified registry artifact and is retained only as historical fallback evidence.
 
@@ -78,6 +97,8 @@ The approved Proxmox host route was unavailable from this runner: the read-only 
 These are container fallback results, not Proxmox LXC compatibility results. The exact redacted logs are retained outside Git under `/tmp/setup-ai-docker-evidence/`; no disposable Docker containers remain. The later real-LXC matrix supersedes this fallback for Debian, Arch, and Fedora compatibility; these Docker rows remain historical container evidence.
 
 ## Windows status
+
+The historical 4.0.8 package-test fixture result remains below for traceability. The 4.0.9 effective-install result is recorded in the published 4.0.9 validation section above.
 
 | Guest | Runtime | Package tests | Installer audit | Status and evidence |
 |---|---|---|---|---|
