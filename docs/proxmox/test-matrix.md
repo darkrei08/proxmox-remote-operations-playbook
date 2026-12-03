@@ -22,15 +22,29 @@ node bin/setup-ai.mjs --list
 node bin/setup-ai.mjs --dry-run --all --verbose
 ```
 
-`--dry-run` is the safe installer audit. It must report `outcome=dry-run`, `modules_failed=0`, and `nothing was installed, nothing was written`.
+`--dry-run` is the safe installer audit. It must report `outcome=dry-run` and `nothing was installed, nothing was written`. A zero exit code or `modules_failed=0` is not sufficient for a `PASS`: this matrix also classifies any non-waived module error as `FAIL`. NVM-only warnings may be waived when explicitly documented.
 
-## Current results
+## Historical results
 
-| Guest | Runtime | Package tests | Installer audit | Notes |
+The earlier rows are retained as historical evidence for older disposable guests. They are not the latest status for the published artifact.
+
+| Guest family | Runtime | Package checks | Installer audit | Notes |
 |---|---|---|---|---|
-| Debian 13 / CT 130 | Node 20.19.2, Bun, TOON 2.3.0 | PASS | PASS, 26 modules | dry-run reports missing `/root/.nvm/nvm.sh` as a non-fatal warning |
-| Arch Linux / CT 133 | Node 26.13.1, Bun, TOON 2.3.0 | PASS | PASS, 26 modules | pacman sandbox disabled and base system upgraded because the snapshot was stale |
-| Fedora 44 / CT 134 | Node 22.23.1, Bun, TOON 2.3.0 | PASS | PASS, 26 modules | dry-run reports missing `/root/.nvm/nvm.sh` as a non-fatal warning |
+| Debian 13 | Node 20.19.2, Bun, TOON 2.3.0 | PASS | PASS, 26 modules | Historical run; dry-run reported missing `/root/.nvm/nvm.sh` as a non-fatal warning |
+| Arch Linux | Node 26.13.1, Bun, TOON 2.3.0 | PASS | PASS, 26 modules | Historical run; pacman sandbox was disabled and the base system was upgraded |
+| Fedora 44 | Node 22.23.1, Bun, TOON 2.3.0 | PASS | PASS, 26 modules | Historical run; dry-run reported missing `/root/.nvm/nvm.sh` as a non-fatal warning |
+
+## Latest authorized disposable-LXC results
+
+The latest run repeated the exact five checks in disposable unprivileged LXC guests. Hostnames and guest IDs are intentionally omitted from this shared document.
+
+| Guest family | Runtime | Package checks | Installer audit | Status and evidence |
+|---|---|---|---|---|
+| Debian 13 | Node 20.19.2, npm 9.2.0, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | FAIL: non-NVM errors despite exit 0 and `modules_failed=0` | `pi`, `node` (Node 20 is below the required version), `herdr`, `codex`, `antigravity`, and `gentle-ai` |
+| Arch Linux | Node 26.13.1, npm 12.2.3, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | FAIL: non-NVM errors despite exit 0 and `modules_failed=0` | `pi`, `pi-workflows-node`, `herdr`, `codex`, `antigravity`, and `gentle-ai` |
+| Fedora 44 | Node 22.23.1, npm 10.9.8, Bun 1.4.5, TOON 2.3.0 | PASS: syntax, `npm test`, and `--list` | FAIL: non-NVM errors despite exit 0 and `modules_failed=0` | `pi`, `pi-workflows-node`, `herdr`, `codex`, `antigravity`, and `gentle-ai` |
+
+Cleanup was verified after each latest row: the documented destroy-and-purge command exited 0, each disposable guest was absent from the Proxmox inventory, configuration lookup returned the expected absent result, and its matching storage volume was absent. Existing guests were not touched. The latest status supersedes the older `PASS` rows for compatibility decisions; it does not claim that the failing modules have been fixed.
 
 ## Windows status
 

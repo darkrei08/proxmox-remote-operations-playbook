@@ -1,6 +1,6 @@
 # Proxmox ticket mapping and local playbook implementation
 Repository: `proxmox-remote-operations-playbook`.
-Scope: implement only locally verifiable documentation from issues #1-#5; no live Proxmox actions or external-gate invention.
+Scope: implement only locally verifiable documentation from issues #1-#5; no live Proxmox actions or external-gate invention. Later separately authorized compatibility evidence is appended in Log L12 and does not change the original issue scope.
 
 ## Specs
 
@@ -166,3 +166,7 @@ L8. Documentation checks passed: staged `git diff --check`, Markdown relative li
 L9. Final acceptance completed: issues #1-#5 were commented with their implementation and validation evidence, then closed as completed in `darkrei08/proxmox-remote-operations-playbook`. Direct verification returned `CLOSED` for all five issues. No other repository was modified.
 
 L10. Reconciliation 2026-12-01: re-verified `gh issue list --state open` (empty) and the five CLOSED issues; the OPEN statements in L3/L5 are superseded by L8/L9. External tickets #111, #112, #126, #130, #131, #133, #134 belong to the separate orchestrator repository and are out of scope here (deduplicated, not local work). No live Proxmox action was taken in this work unit.
+
+L11. Reconciliation 2026-12-02: current read-only GitHub verification confirms local issues #1-#5 are CLOSED; source issues #59, #63, #64, and #137 in `darkrei08/pi-herdr-orchestration` are CLOSED; external tickets #111, #112, #126, #130, #131, #133, and #134 remain OPEN in that separate repository. The active task mirror now points to Logs L8-L11 instead of the superseded L5. No issue state was changed and no live Proxmox action was taken in that historical work unit.
+
+L12. Reconciliation 2026-12-02: a separate operator-authorized disposable-LXC compatibility run completed for Debian 13, Arch Linux, and Fedora 44. The exact syntax, package-test, list, and dry-run checks ran in each guest; package checks passed, cleanup was verified, and no existing guest was touched. The latest dry-run exited 0 with `modules_failed=0` but contained non-NVM errors: Debian reported `pi`, an unsupported Node runtime, `herdr`, `codex`, `antigravity`, and `gentle-ai`; Arch and Fedora reported `pi`, `pi-workflows-node`, `herdr`, `codex`, `antigravity`, and `gentle-ai`. Under the documented classification rule, all three latest rows are `FAIL`, not `PASS`. This entry supersedes the older compatibility status table without rewriting its historical record; the detailed redacted result is in `docs/proxmox/test-matrix.md`.
