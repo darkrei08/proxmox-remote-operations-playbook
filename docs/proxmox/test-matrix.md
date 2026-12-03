@@ -2,13 +2,13 @@
 
 ## Published artifact
 
-The verified artifact is `@darkrei08/setup-ai@4.0.9` from npm:
+The verified artifact is `@darkrei08/setup-ai@4.0.11` from npm:
 
 ```bash
-npm view @darkrei08/setup-ai@4.0.9 version
+npm view @darkrei08/setup-ai@4.0.11 version
 ```
 
-Expected output: `4.0.9`.
+Expected output: `4.0.11`. The 4.0.9 result below remains as history.
 
 ## Guest audit
 
@@ -69,6 +69,28 @@ The Linux package checks included `bash -n`, `node --check`, `npm test`, `--list
 
 The detailed unredacted command logs are retained outside Git under `/tmp/setup-ai-409-lxc-140-rerun.log`, `/tmp/setup-ai-409-lxc-141-rerun.log`, `/tmp/setup-ai-409-lxc-142.log`, and `/tmp/setup-ai-409-windows-vm136-effective-rerun.json`.
 
+## Published 4.0.11 effective-install validation
+
+A full run on 2026-12-03 installed the published `@darkrei08/setup-ai@4.0.11` from npm in disposable unprivileged Proxmox LXC guests and on the retained Windows test VM 136. Package checks passed everywhere; the effective installers failed on every platform, and the `uv` regression that stopped `graphify` under 4.0.9 is fixed:
+
+| Guest | Runtime | Package checks | Effective core install | Effective `--all` install | Result |
+|---|---|---|---|---|---|
+| Debian 13 (temporary CT 143) | Node 20.19.2, npm 9.2.0, Bun 1.4.5, TOON 2.3.0 | PASS: `bash -n`, `node --check`, `npm test`, `--list`, dry-run `outcome=dry-run` with 26 modules, `modules_failed=0`, `steps_planned=41` | FAIL: `dotenv/setup_env.sh` returned 1 after 304 s, ending in `ensure-pi-package-skill: package skill is missing: .../gentle-pi/skills/gentle-ai/SKILL.md` | FAIL after 71 s at the same `dotenv` step; `base`, `node`, `bun`, `toon`, `lea`, `graphify` 0.9.125 with `graphify-mcp`, `llmlingua` 0.2.2 with `torch` 2.6.0+cpu, and `pi` completed first | FAIL |
+| Arch Linux (temporary CT 146) | Node 26.13.1, npm 12.2.3, Bun 1.4.5, TOON 2.3.0 | PASS: same five checks, dry-run 26 modules, `modules_failed=0`, `steps_planned=38` | FAIL: `dotenv/setup_env.sh` returned 1 after 191 s on the same missing `gentle-ai` package skill | FAIL after 65 s at the same `dotenv` step, with `graphify` and `llmlingua` verified first | FAIL |
+| Fedora 44 (temporary CT 147) | Node 22.23.1, npm 10.9.8, Bun 1.4.5, TOON 2.3.0 | PASS: same five checks, dry-run 26 modules, `modules_failed=0`, `steps_planned=38` | FAIL: `dotenv/setup_env.sh` returned 1 after 51 s with `Unsupported Linux distribution: ID=fedora ID_LIKE=unknown` | FAIL after 36 s at the same `dotenv` step, with `graphify` and `llmlingua` verified first | FAIL |
+| Windows 11 Pro VM 136 | Node 26.13.1, npm 11.20.0, PowerShell 7.6.10 | PASS: global install, `npm.cmd test`, `--list`, and dry-run with exit 0, 26 modules, and `nothing was installed, nothing was written` | FAIL: `base` module needs `winget` to install `Git.Git` (3 s) | FAIL at the same `base` module; `--only graphify` also failed because `tree-sitter==0.25.2` needs MSVC 14+, while `--only llmlingua` passed after 309 s with Python 3.12.16, `llmlingua` 0.2.2, and `torch` 2.6.0+cpu | FAIL |
+
+The Linux commands were `setup-ai --yes --verbose` and `setup-ai --all --yes --verbose`; the Windows commands were `setup-ai.cmd --dry-run --all --verbose`, `setup-ai.cmd --only graphify --yes --verbose`, `setup-ai.cmd --only llmlingua --yes --verbose`, `setup-ai.cmd --yes --verbose`, and `setup-ai.cmd --all --yes --verbose`. The Windows launcher prints `DRY RUN: nothing was installed, nothing was written` but no `Run summary` line, so the dry-run row is classified from the exit code and that message.
+
+Two earlier rows in this run were wrongly classified as network `BLOCKED` and have been re-executed as CTs 146 and 147:
+
+- The Arch and Fedora attempts failed on cold-start DNS (`Resolving timed out after 10000 milliseconds`, `Could not resolve host: mirrors.fedoraproject.org`) and then on immediate connection failures to `geo.mirror.pkgbuild.com`, `mirror.rackspace.com`, and `mirror.leaseweb.net`. A sibling LXC on the same bridge reached those three Arch mirrors with HTTP 200 over HTTPS and resolved `mirrors.fedoraproject.org`, and the Proxmox host fetched the Fedora metalink with HTTP 200, so the mirrors were not unreachable. The rerun gates on `getent hosts` plus a TCP 443 connect, retries the package manager, and no longer treats those symptoms as a blocked environment.
+- The Arch base template ships an uninitialized pacman keyring, so the rerun also runs `pacman-key --init` and `pacman-key --populate archlinux` inside the disposable guest. The documented guest-local `DisableSandboxFilesystem` and `DisableSandboxSyscalls` workaround remains, because the Proxmox LXC kernel lacks Landlock support.
+
+Cleanup was verified for every disposable guest: CTs 143, 144, and 145 (the first Arch and Fedora attempts were purged before the rerun), then 146 and 147 after the rerun. Each guest was stopped, destroyed with `--purge`, its configuration lookup returned the expected absent result, and no `vm-<id>-disk` volume remained. Windows VM 136 was retained with the test installation and no stray installer process: the last installer step finished at 16:54 local guest time and a process query afterwards found no `uv`, `python`, `node`, or `setup-ai` process.
+
+The detailed unredacted logs are retained outside Git on the Proxmox host under `/tmp/setup-ai-411-lxc-143-rerun.log`, `/tmp/setup-ai-411-lxc-146.log`, and `/tmp/setup-ai-411-lxc-147.log`, and in the Windows guest under `%TEMP%\setup-ai-411-effective\`.
+
 ## Source correction and publication
 
 The dry-run read-back correction was committed as `fe7dde4` in the separate `setup-ai` repository. Source `dev` contains merge `340f361`, source `main` contains merge `56977d5`, tag `v4.0.8` was pushed, and trusted publication workflow `47094281265` passed. The npm registry now verifies the published artifacts:
@@ -86,7 +108,7 @@ The 4.0.10 source correction adds guarded official `uv` provisioning for the opt
 
 A separate local source-equivalent probe exercised the changed Bash path with a temporary `HOME` and a `PATH` that hid the host `uv`: `HOME=<temporary> PATH=/usr/bin:/bin:/usr/local/bin CI=1 bash setup-ai.sh --only graphify --yes --verbose`. It installed official `uv` 0.13.12, installed `graphifyy[mcp]` 0.9.125 with `mcp`, verified `graphify` and `graphify-mcp`, and ended with `outcome=success`, `modules_failed=0`, and `steps_failed=0`. This is source evidence only, not a published 4.0.10 compatibility result.
 
-Because npm retained the inaccessible staged 4.0.10 reservation, the same contents were reissued as 4.0.11: source commit `0ed85d0`, merged to `main` as `98a4ad9`, tag `v4.0.11`, and trusted workflow `47130670807` passed. The registry still returned `404` for `@darkrei08/setup-ai@4.0.11` during the first post-publish check, so the effective matrix remains pending registry visibility.
+Because npm retained the inaccessible staged 4.0.10 reservation, the same contents were reissued as 4.0.11: source commit `0ed85d0`, merged to `main` as `98a4ad9`, tag `v4.0.11`, and trusted workflow `47130670807` passed. The registry returned `404` for `@darkrei08/setup-ai@4.0.11` during the first post-publish check; it is visible now, so the effective matrix above ran against the published artifact.
 
 Focused source validation passed (`bash -n`, Node syntax, `npm test`, PowerShell parse, and full dry-run with `exit=0`, `modules_failed=0`, `steps_failed=0`). The final disposable-LXC matrix below validates the published artifact, not the local source tree. The earlier 4.0.7 candidate never became the verified registry artifact and is retained only as historical fallback evidence.
 

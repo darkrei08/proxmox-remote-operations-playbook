@@ -91,3 +91,21 @@ setup-ai.cmd --all --yes --verbose
 ```
 
 Result: package and dry-run checks `PASS`; effective installer `FAIL` pending a Windows environment with App Installer/`winget` available. See [test-matrix.md](test-matrix.md) for the cross-platform record.
+
+## Published setup-ai 4.0.11 effective-install result
+
+The same VM 136 was tested through QEMU Guest Agent with the published 4.0.11 package. Runtime: Node 26.13.1, npm 11.20.0, PowerShell 7.6.10.
+
+| Command | Result |
+|---|---|
+| `npm.cmd install --global --no-audit --no-fund @darkrei08/setup-ai@4.0.11` | PASS |
+| `npm.cmd view @darkrei08/setup-ai@4.0.11 version` | PASS: `4.0.11` |
+| `npm.cmd test` | PASS: menu tests, Windows launcher flags, and context tool declarations with TOON/LEA runtime verification |
+| `setup-ai.cmd --list` | PASS |
+| `setup-ai.cmd --dry-run --all --verbose` | PASS: exit 0, 26 modules planned, `DRY RUN: nothing was installed, nothing was written`. The launcher prints no `Run summary` line, so this row is classified from the exit code and that message |
+| `setup-ai.cmd --only graphify --yes --verbose` | FAIL: `tree-sitter==0.25.2` build fails with `Microsoft Visual C++ 14.0 or greater is required` |
+| `setup-ai.cmd --only llmlingua --yes --verbose` | PASS: 309 s, Python 3.12.16 venv with `llmlingua` 0.2.2 and `torch` 2.6.0+cpu verified |
+| `setup-ai.cmd --yes --verbose` | FAIL: `base` module, `winget not available; cannot install 'Git.Git'` (3 s) |
+| `setup-ai.cmd --all --yes --verbose` | FAIL: same `base` module failure (3 s) |
+
+So the 4.0.11 `uv` provisioning fix holds on Windows for `llmlingua`, while `graphify` needs the MSVC build tools and the core and `--all` paths still need `winget`. The VM was retained; the installer finished at 16:54 guest local time and a follow-up process query found no `uv`, `python`, `node`, or `setup-ai` process left running. The guest-side logs are under `%TEMP%\setup-ai-411-effective\`.
