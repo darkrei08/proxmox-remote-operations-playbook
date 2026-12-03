@@ -46,6 +46,23 @@ The latest run repeated the exact five checks in disposable unprivileged LXC gue
 
 Cleanup was verified after each latest row: the documented destroy-and-purge command exited 0, each disposable guest was absent from the Proxmox inventory, configuration lookup returned the expected absent result, and its matching storage volume was absent. Existing guests were not touched. The latest status supersedes the older `PASS` rows for compatibility decisions; it does not claim that the failing modules have been fixed.
 
+## Local source correction validation
+
+A local source correction was committed as `4193299` on the separate `setup-ai` repository branch `fix/dry-run-module-plans`. It is not published as a new npm version, so it does not change the matrix rows above.
+
+Focused validation of that source commit passed:
+
+```text
+bash setup-ai.sh --dry-run --yes
+exit=0; outcome=dry-run; modules_success=18; modules_failed=0; steps_failed=0
+bash -n setup-ai.sh
+node --check bin/setup-ai.mjs
+npm test
+PowerShell parse check
+```
+
+The corrected dry-run no longer reports false installer/package read-back errors for `pi`, `pi-workflows`, `herdr`, `codex`, or `antigravity`, and treats pre-install Node.js 20 as a pending planned upgrade. One expected warning remains for the absent dry-run `pi-extensible-workflows` artifact. Re-run the disposable-LXC matrix against a published release before changing any compatibility status to `PASS`.
+
 ## Windows status
 
 | Guest | Runtime | Package tests | Installer audit | Notes |
