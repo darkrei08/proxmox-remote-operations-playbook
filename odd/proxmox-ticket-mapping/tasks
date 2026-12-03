@@ -12,5 +12,6 @@
 - [x] T10: Reconcile the later authorized disposable-LXC compatibility run. Debian, Arch, and Fedora latest rows are `FAIL` because non-NVM dry-run errors remain; cleanup was verified. Detailed redacted evidence is in `docs/proxmox/test-matrix.md` and Log L12.
 - [x] T11: Trace and correct the published setup-ai dry-run read-back defects in the separate source repository. Local commit `4193299` makes the dry-run plan complete without false installer/package errors; focused validation passed. The fix is not published, so T10 compatibility rows remain `FAIL` pending a new artifact run.
 - [x] T12: Reconcile the release-pending state. Candidate release `4.0.7` is documented only as pending publication; no setup-ai files, publish, or setup-ai push were performed. Debian, Arch, and Fedora remain `FAIL` until matching real-LXC runs against the published candidate record exit 0 and `modules_failed=0`.
+- [x] T13: Execute the documented Docker fallback because the approved Proxmox host was unavailable. Debian, Arch, and Fedora pinned-image runs against the local 4.0.7 tarball exited 0 with `modules_failed=0` and `steps_failed=0`, but remain `FAIL` because `gentle-ai` logged `installer_missing`; npm registry propagation and real LXC verification remain open.
 
 Source: `odd/tasks/proxmox-ticket-mapping.md`

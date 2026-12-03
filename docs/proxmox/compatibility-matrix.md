@@ -10,6 +10,12 @@ For pre-production validation of commits and tasks, use a disposable LXC or VM g
 
 Every executed evidence record must capture four facts: guest image, host, checks, and cleanup result. Shared documentation may redact hostnames and guest IDs; that redaction does not turn an executed row into `NOT RUN`. A row without an underlying record containing all four facts is `NOT RUN`, not supported.
 
+## Fallback when no Proxmox host is available
+
+If no approved Proxmox host is reachable or available for disposable guests, run the same package and installer checks locally in Docker instead of abandoning the test. Use one disposable container per claimed Linux family with pinned image tags, mount the repository or package fixture read-only, and keep any writable install state in a disposable scratch path. Record the fallback reason, image tag, exact command, exit code, proving output, and container cleanup.
+
+The Docker route verifies the installer and package behavior in the named distribution, but it does not prove Proxmox LXC compatibility. Keep the LXC/VM row `NOT RUN` when no host test exists; report the Docker result separately as container evidence. If a later Proxmox host becomes available, repeat the real LXC matrix before changing the host compatibility status.
+
 ## Placeholders
 
 | Placeholder | Meaning |
@@ -28,6 +34,7 @@ No private hostname, storage name, guest ID, or IPv4 address appears in this doc
 | Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Debian-family rootfs | FAIL | Latest exact checks ran; non-NVM dry-run errors remained; cleanup verified; see [test-matrix.md](test-matrix.md) |
 | Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Arch-family rootfs | FAIL | Latest exact checks ran; non-NVM dry-run errors remained; cleanup verified; see [test-matrix.md](test-matrix.md) |
 | Docker-free CLI and package checks | Unprivileged LXC | `<template-or-iso>` on `<storage>`, Fedora-family rootfs | FAIL | Latest exact checks ran; non-NVM dry-run errors remained; cleanup verified; see [test-matrix.md](test-matrix.md) |
+| Docker-free CLI and package checks | Local Docker fallback | Pinned Debian, Arch, and Fedora images | FAIL | Proxmox host unavailable from the runner; local 4.0.7 tarball checks exited 0 with `modules_failed=0` and `steps_failed=0`, but `gentle-ai` still logged `installer_missing`; this does not establish LXC compatibility; see [test-matrix.md](test-matrix.md) |
 | Docker or Podman inside a guest | Privileged LXC or VM with nesting | `<template-or-iso>` on `<storage>` | BLOCKED | Explicit per-action approval; nested LXC/Incus was unavailable in the source session, so this row needs a stated fallback |
 | Windows-only tooling | VM, q35/OVMF | Windows ISO from `<storage>` | NOT RUN | Guest agent state, in-guest runtime versions, cleanup; see [test-matrix.md](test-matrix.md) for the current Windows audit state |
 | Docker Compose fallback | Container on the Pi workstation | Pinned image tags | BLOCKED | Pinned images present locally; the source runner refuses to pull, so absent images leave the row blocked |
