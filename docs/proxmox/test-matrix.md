@@ -30,7 +30,7 @@ node bin/setup-ai.mjs --list
 node bin/setup-ai.mjs --dry-run --all --verbose
 ```
 
-`--dry-run` is the safe installer audit. It must report `outcome=dry-run` and `nothing was installed, nothing was written`. A zero exit code or `modules_failed=0` is not sufficient for a `PASS`: this matrix also classifies any non-waived module error as `FAIL`. NVM-only warnings may be waived when explicitly documented.
+`--dry-run` is the safe installer audit. On Linux it must report `outcome=dry-run` and `nothing was installed, nothing was written`. The Windows launcher emits only `DRY RUN: nothing was installed, nothing was written` and no `Run summary` line, so a Windows dry-run row is classified from exit code 0 plus that message. A zero exit code or `modules_failed=0` is not sufficient for a `PASS`: this matrix also classifies any non-waived module error as `FAIL`. NVM-only warnings may be waived when explicitly documented.
 
 ## Historical results
 
@@ -73,6 +73,10 @@ The detailed unredacted command logs are retained outside Git under `/tmp/setup-
 
 A full run on 2026-12-03 installed the published `@darkrei08/setup-ai@4.0.11` from npm in disposable unprivileged Proxmox LXC guests and on the retained Windows test VM 136. Package checks passed everywhere; the effective installers failed on every platform, and the `uv` regression that stopped `graphify` under 4.0.9 is fixed:
 
+Artifact provenance was verified on the runner before the guest runs, outside the guest matrix: `npm view @darkrei08/setup-ai@4.0.11 version` returned `4.0.11`, the registry tarball `https://registry.npmjs.org/@darkrei08/setup-ai/-/setup-ai-4.0.11.tgz` was 230108 bytes, its SHA-512 `sha512-5zsWnm08NV89Rdo22HOHvTtmygZXmPrUG4gi0R7736xGSuXPZ9CrM+fV///ziyHsFeOgyv5Cl9IeWAXCq6Uo/w==` matched the registry `dist.integrity`, and the unpacked `package.json` reported `4.0.11` with the `astral.sh/uv` provisioning present in `setup-ai.sh`. Guests installed the same version from the registry; they did not verify the digest themselves.
+
+Guest profile: every disposable LXC in this section was created as unprivileged with `--features nesting=1`. The logs do not show that nesting was required for any row, and the profile without nesting was not exercised, so a no-nesting LXC remains unverified for 4.0.11.
+
 | Guest | Runtime | Package checks | Effective core install | Effective `--all` install | Result |
 |---|---|---|---|---|---|
 | Debian 13 (temporary CT 143) | Node 20.19.2, npm 9.2.0, Bun 1.4.5, TOON 2.3.0 | PASS: `bash -n`, `node --check`, `npm test`, `--list`, dry-run `outcome=dry-run` with 26 modules, `modules_failed=0`, `steps_planned=41` | FAIL: `dotenv/setup_env.sh` returned 1 after 304 s, ending in `ensure-pi-package-skill: package skill is missing: .../gentle-pi/skills/gentle-ai/SKILL.md` | FAIL after 71 s at the same `dotenv` step; `base`, `node`, `bun`, `toon`, `lea`, `graphify` 0.9.125 with `graphify-mcp`, `llmlingua` 0.2.2 with `torch` 2.6.0+cpu, and `pi` completed first | FAIL |
@@ -82,10 +86,13 @@ A full run on 2026-12-03 installed the published `@darkrei08/setup-ai@4.0.11` fr
 
 The Linux commands were `setup-ai --yes --verbose` and `setup-ai --all --yes --verbose`; the Windows commands were `setup-ai.cmd --dry-run --all --verbose`, `setup-ai.cmd --only graphify --yes --verbose`, `setup-ai.cmd --only llmlingua --yes --verbose`, `setup-ai.cmd --yes --verbose`, and `setup-ai.cmd --all --yes --verbose`. The Windows launcher prints `DRY RUN: nothing was installed, nothing was written` but no `Run summary` line, so the dry-run row is classified from the exit code and that message.
 
-Two earlier rows in this run were wrongly classified as network `BLOCKED` and have been re-executed as CTs 146 and 147:
+Two earlier attempts in this run were classified `BLOCKED` and are kept here as history. Their evidence stands on its own; the rerun rows above supersede them but do not retroactively explain them:
 
-- The Arch and Fedora attempts failed on cold-start DNS (`Resolving timed out after 10000 milliseconds`, `Could not resolve host: mirrors.fedoraproject.org`) and then on immediate connection failures to `geo.mirror.pkgbuild.com`, `mirror.rackspace.com`, and `mirror.leaseweb.net`. A sibling LXC on the same bridge reached those three Arch mirrors with HTTP 200 over HTTPS and resolved `mirrors.fedoraproject.org`, and the Proxmox host fetched the Fedora metalink with HTTP 200, so the mirrors were not unreachable. The rerun gates on `getent hosts` plus a TCP 443 connect, retries the package manager, and no longer treats those symptoms as a blocked environment.
-- The Arch base template ships an uninitialized pacman keyring, so the rerun also runs `pacman-key --init` and `pacman-key --populate archlinux` inside the disposable guest. The documented guest-local `DisableSandboxFilesystem` and `DisableSandboxSyscalls` workaround remains, because the Proxmox LXC kernel lacks Landlock support.
+- CT 144 (Arch) was recreated across three attempts and never reached a package database: `geo.mirror.pkgbuild.com` timed out resolving after 10 s, `mirror.rackspace.com` timed out resolving after 10 s and in the last attempt failed immediately on port 443, and `mirror.leaseweb.net` failed with `Failed to connect to mirror.leaseweb.net port 443 after 0 ms`.
+- CT 145 (Fedora) failed during DNS resolution: `Could not resolve host: mirrors.fedoraproject.org` for every repository.
+- The immediate cause of those two attempts is not established by their logs. A sibling LXC later reached the three Arch mirrors with HTTP 200 and resolved `mirrors.fedoraproject.org`, and the Proxmox host fetched the Fedora metalink with HTTP 200, which shows the endpoints were reachable at that later moment. That does not by itself prove a cold-start DNS defect in CT 144 and CT 145, so their `BLOCKED` status is retained as historical evidence.
+- The Arch base template ships an uninitialized pacman keyring (`Public keyring not found; have you run 'pacman-key --init'?`, `keyring is not writable`). That appeared in the first attempt of CT 146 after its network gate passed, not in CT 144, and the successful rerun of CT 146 ran `pacman-key --init` and `pacman-key --populate archlinux` inside the disposable guest.
+- The reruns of CT 146 and CT 147 gate on `getent hosts` plus a TCP 443 connect before the package manager, and retry the package manager three times. The documented guest-local `DisableSandboxFilesystem` and `DisableSandboxSyscalls` workaround remains, because the Proxmox LXC kernel lacks Landlock support.
 
 Cleanup was verified for every disposable guest: CTs 143, 144, and 145 (the first Arch and Fedora attempts were purged before the rerun), then 146 and 147 after the rerun. Each guest was stopped, destroyed with `--purge`, its configuration lookup returned the expected absent result, and no `vm-<id>-disk` volume remained. Windows VM 136 was retained with the test installation and no stray installer process: the last installer step finished at 16:54 local guest time and a process query afterwards found no `uv`, `python`, `node`, or `setup-ai` process.
 
