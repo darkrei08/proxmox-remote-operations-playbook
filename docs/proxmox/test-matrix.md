@@ -98,6 +98,17 @@ Cleanup was verified for every disposable guest: CTs 143, 144, and 145 (the firs
 
 The detailed unredacted logs are retained outside Git on the Proxmox host under `/tmp/setup-ai-411-lxc-143-rerun.log`, `/tmp/setup-ai-411-lxc-146.log`, and `/tmp/setup-ai-411-lxc-147.log`, and in the Windows guest under `%TEMP%\setup-ai-411-effective\`.
 
+## Post-fix source-equivalent dotenv validation
+
+The shared-skill ownership fix was validated before publication from the local source-equivalent 4.0.11 tarball. On Proxmox host `192.168.87.21`, disposable unprivileged Debian CT 148 ran:
+
+```bash
+npm install --global --force --no-audit --no-fund /root/setup-ai-4.0.11-fedora.tgz
+setup-ai --only dotenv --yes --verbose
+```
+
+The CT used Node 22.23.5 and npm 12.2.3. Exit code was 0. The proving output recorded `env SETUP_AI_SKIP_SKILLS=1 bash /root/git/personale/dotenv/setup_env.sh` and `outcome=success;modules_success=1;modules_failed=0;steps_failed=0`; no `link-skills` conflict appeared. This is source-equivalent evidence for the unpublished fix, not a published npm compatibility result. CT 148 was stopped, purged, and verified absent, with no remaining `vm-148-disk` volume.
+
 ## Source correction and publication
 
 The dry-run read-back correction was committed as `fe7dde4` in the separate `setup-ai` repository. Source `dev` contains merge `340f361`, source `main` contains merge `56977d5`, tag `v4.0.8` was pushed, and trusted publication workflow `47094281265` passed. The npm registry now verifies the published artifacts:
