@@ -95,5 +95,5 @@ other three disks, with all media counters at `0`.
 | Test | Command | Status |
 |---|---|---|
 | Host monitor, first run | `/usr/local/bin/disk-health.sh` | `PASS` |
-| SMART short self-test per disk | `smartctl -t short /dev/<DEV>` then `smartctl -l selftest /dev/<DEV>` | `NOT RUN` |
+| SMART short self-test per disk | `smartctl -t short /dev/<DEV>` then `smartctl -l selftest /dev/<DEV>` | `PASS` on all four disks, including the suspect one (`Completed without error`) |
 | Bay/LED mapping | plan phase 2 to 4 | `BLOCKED`: needs the operator at the chassis |
