@@ -31,8 +31,9 @@ Addresses are DHCP observations, not reservations. Recheck with `pct exec <VMID>
 4. Read [Ansible automation evidence](ansible-automation.md) before using the scaffold.
 5. Read [compatibility-matrix.md](compatibility-matrix.md) before claiming an LXC or VM route works.
 6. Read [sata-link-recovery-plan.md](sata-link-recovery-plan.md) before any physical disk work on the storage host.
-7. Keep guests on `vmbr0`, isolated from production.
-8. Never commit private keys or credentials.
+7. Read [ata3-monitoring-evidence.md](ata3-monitoring-evidence.md) before trusting guest-side SMART alerts on the storage host.
+8. Keep guests on `vmbr0`, isolated from production.
+9. Never commit private keys or credentials.
 
 ## Ticket-derived guidance
 
@@ -45,6 +46,7 @@ The Proxmox tickets mapped from P-Erdr (source issues #59, #63, #64, #137) are d
 | [compatibility-matrix.md](compatibility-matrix.md) | LXC/VM compatibility matrix and safety boundary | [#64](https://github.com/darkrei08/pi-herdr-orchestration/issues/64) |
 | [retention-plan.md](retention-plan.md) | Redacted RAM, retention, Docker and thin-pool planning | [#137](https://github.com/darkrei08/pi-herdr-orchestration/issues/137) |
 | [sata-link-recovery-plan.md](sata-link-recovery-plan.md) | `ata3` 1.5 Gbps downshift: bay mapping, pool export gate, guest config invariants, bay/cable/drive isolation and acceptance criteria | none: not ticket-derived |
+| [ata3-monitoring-evidence.md](ata3-monitoring-evidence.md) | `ata3` evidence: confirmed host observations, guest-side SMART gap, pool state and the host monitor | none: not ticket-derived |
 
 A row without recorded evidence stays `NOT RUN` or `BLOCKED`. The last row is not ticket-derived: it comes from read-only host measurements, so it has no imported source issue. None of these documents authorizes a live Proxmox action; the mapped tickets did not include one.
 
