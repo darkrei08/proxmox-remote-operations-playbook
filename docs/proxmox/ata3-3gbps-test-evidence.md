@@ -66,6 +66,8 @@ Rischio: un link marginale a 3.0 Gbps può resettarsi di più, e un reset sotto 
 
 ## Prossimi passi
 
+Issue esterna aperta con le evidenze: <https://github.com/realworldtec/Aoostar-WTR/issues/1> (repo della community che documenta lo stesso chassis; collegati anche <https://github.com/OdinsEntropy/aoostar-wtr-pro-5825u-sata-passthrough-fix> e <https://github.com/mariolibro/aoostar-wtr-pro-fan-driver>).
+
 1. Al prossimo accesso fisico: reseat dei connettori, poi scambio cavo/baia/disco con un disco noto-buono, una baia alla volta.
 2. Se lo scambio è inconcludente: ticket AOOSTAR con versione CPU/BIOS, estratto dmesg, delta CRC e foto del backplane.
 
