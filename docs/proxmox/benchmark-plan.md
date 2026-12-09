@@ -15,6 +15,24 @@ guests. Every optimization ticket on the map is judged against this plan.
    because it is a best practice.
 6. **Quiet host for I/O numbers.** No agent burst, no backup, no `apt` during the run;
    the host load is recorded with the result.
+7. **Warm up, then repeat.** Discard one warm-up run, then take at least 3 measured runs
+   per scenario and per configuration. Report median and spread; a single run is an
+   anecdote.
+8. **Abort beats completion.** A run stops at the first abort threshold (below), and an
+   aborted run is recorded as aborted, never averaged into a result.
+
+## Isolation and abort
+
+- Isolation: a dedicated dataset or directory, a fixed agent task set, and no other
+  agent, backup, `apt` or snapshot during the window. Record who else used the host
+  (`/proc/loadavg`, active sessions) with each run.
+- Host state per run: PVE version, kernel, running guests and their memory, swap used,
+  thin-pool data and metadata percent, uptime.
+- Abort a run immediately if: `MemAvailable < 4 GiB`, memory PSI `full avg10 >= 10`,
+  thin pool data `>= 90%` or metadata `>= 70%`, `dmesg` shows an OOM or an I/O error, or
+  a guest stops responding. Mark the run `ABORTED (<reason>)`.
+- These thresholds are deliberately stricter than the admission policy's Stop line:
+  the benchmark stops before the host is in trouble, not at the same moment.
 
 ## Scenarios
 
@@ -67,6 +85,9 @@ green unit test is not a benchmark result.
 
 - S8 (backup) writes to the same single NVMe: run it in the scheduled window, not
   during S2/S3.
-- S5 must be killed cleanly if the admission policy enters Stop.
+- S5: the admission policy never kills anything. The benchmark stops *launching* new
+  test agents when the policy enters Stop, and the operator may cancel the benchmark's
+  own test agents when the run ends. That is a benchmark teardown, logged as such, not
+  a policy action.
 - The degraded HDD passed to TrueNAS can abort long runs: record the failure, do not
   hide it.
