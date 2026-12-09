@@ -67,6 +67,12 @@ Charted from a read-only audit of the WTR Pro node under map
 Nothing in this section has been applied to the host. Every proposal carries its
 baseline and rollback value and needs its own approved unit.
 
+## Software adoption
+
+| Document | Scope |
+|---|---|
+| [software-adoption-policy.md](software-adoption-policy.md) | License classes, pre-adoption checklist, register format, and the MinIO case study |
+
 ## Boundaries
 
 - Proxmox node: `pve.example`.
