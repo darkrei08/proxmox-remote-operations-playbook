@@ -4,9 +4,14 @@ Read-only inventory of the AOOSTAR WTR Pro node `pve.example`, reconciled agains
 older documents in this directory. Nothing here authorizes a live change: every
 recommendation is a proposal with a rollback value.
 
-Measurements were collected over SSH in four read-only batches. Each figure below was
-produced by a command on the running host; anything that could not be measured is
-marked `NOT VERIFIED` rather than guessed.
+Measurements were collected over SSH in four read-only batches against the live host.
+Each figure below was produced by a command on the running host; anything that could
+not be measured is marked `NOT VERIFIED` rather than guessed.
+
+Every measurement carries its source command, the batch timestamp, and its exit code
+in the raw batch output attached to the map ticket. A command that failed is reported
+as failed, never as an empty result. Redaction is limited to private addresses,
+hostnames and credentials: no measurement is removed to make the picture cleaner.
 
 ## Platform
 
@@ -24,14 +29,34 @@ marked `NOT VERIFIED` rather than guessed.
 
 ## Storage
 
-- One 1 TB NVMe holds everything: the `pve` VG on `/dev/nvme0n1p3` is 952.87 GiB with
-  about 8 GiB free. Thin-pool exhaustion would be a host-wide outage.
+- One 1 TB NVMe holds everything. Three different figures are often conflated and
+  must be read separately:
+  - **VG free extents**: VG `pve` is 952.87 GiB with 8.00 GiB free (2049 extents).
+    This is the headroom for new LVs, snapshots, or growing a thin pool.
+  - **Thin-pool data**: pool `data` is 816.21 GiB, 75.02% used, so roughly 204 GiB is
+    still unprovisioned inside the pool. Guest writes consume this space first, and a
+    pool at 100% data rejects writes host-wide even while VG extents remain.
+  - **Thin-pool metadata**: 2.66% used. Metadata exhaustion is a separate failure
+    mode with its own alarm; 2.66% is comfortable today.
+  Individual thin volumes are also near their own size limit (several guests above
+  97%), which is a guest-filesystem problem, not a pool problem.
 - No ZFS pool on the host. `zfs-zed` runs anyway, the host ARC sits at about 49 MiB,
   and the module default `c_max` is 65 GB with nothing to cache.
 - 4x 14 TB HDDs are passed through to VM 101 (TrueNAS) as `scsi1-4`.
-- TrueNAS serves NFS back to the other guests: storage for the guests depends on a
-  guest that lives on the same physical disk it exports. This is a circular
-  dependency, not only a performance question.
+- TrueNAS serves NFS back to the host and to its guests. Verified from the running
+  host:
+  - VM 101 (`truenas`) is defined on this host with four physical HDDs passed through
+    (`scsi1-4`) and a 64 GiB cache volume on `local-lvm`.
+  - The host mounts NFS from that VM: `/mnt/pve/TrueNAS-NFS`, `/mnt/pve/PBS-NFS`,
+    `/mnt/NAS` and its sub-datasets.
+  - `/etc/pve/storage.cfg` declares the NAS export for `images, rootdir, snippets,
+    iso, backup, vztmpl`, and a second NFS-backed datastore for PBS.
+  - CT 108 (`pbs`) bind-mounts the PBS NFS path; CT 120 and CT 121 mount NAS paths.
+  So the NAS VM, the NFS server and the storage those guests depend on are behind the
+  same host, and the HDDs exported are the ones passed through to that same VM. A NAS
+  outage or a host reboot takes the NFS storage down with it. Because the export is
+  declared with `backup` content, a vzdump job aimed at it would also write the NAS
+  VM's own backup onto storage the NAS serves.
 
 ## Memory and pressure
 
@@ -49,9 +74,12 @@ marked `NOT VERIFIED` rather than guessed.
 | PSI CPU (since boot) | some 1.5% | CPU is not the bottleneck |
 | OOM kills (14 days) | none | pressure is absorbed by swap, for now |
 
-`overcommit_memory=1` with a full swap file is the highest-risk combination on this
+`overcommit_memory=1` with a full swap device is the highest-risk combination on this
 host: the kernel will hand out memory it cannot back, and the failure mode is an OOM
-kill of an arbitrary process rather than a refused allocation.
+kill rather than a refused allocation. The victim is not arbitrary: the kernel scores
+each task from its memory footprint and `oom_score_adj`, so the kill tends to land on
+the largest-RSS task (a `kvm` guest or a Pi agent) or on a service that raised its own
+score. The point is that the host no longer chooses when it fails; the kernel does.
 
 ### Double-counting correction
 
@@ -69,11 +97,27 @@ cgroup totals overstated usage.
 
 ## Hardware faults
 
-- One HDD passed to TrueNAS reports 7570 UDMA CRC errors, a SATA link at 1.5 Gb/s,
-  and interrupted extended self-tests. ATA bus ICRC errors appear in `dmesg` in
-  bursts. Cause is likely cable, backplane, or that disk; not yet isolated.
+- One of the four HDDs passed to TrueNAS (block device, see Device ownership) reports
+  7570 UDMA CRC errors, a SATA link at 1.5 Gb/s, and interrupted extended self-tests.
+  ATA bus ICRC errors appear in `dmesg` in bursts. Cause is likely cable, backplane, or
+  that disk; not yet isolated.
 - Physical disk replacement is out of scope for this map; it is tracked as a
   hardware item.
+
+## Device ownership
+
+Read from `/etc/pve/*/*.conf` and `/sys/bus/pci/devices/*/driver`:
+
+- No PCI passthrough (`hostpci`) in any guest config. Every PCI device is bound to a
+  host driver: NVMe to `nvme`, both NICs to `igc`, the iGPU to `amdgpu`, both SATA
+  controllers to `ahci`, USB controllers to `xhci_hcd`.
+- TrueNAS VM 101 receives four 14 TB SATA HDDs as block devices by
+  `/dev/disk/by-id/ata-ST14000NM001G-*`, while the host AHCI controller keeps owning
+  the disks. The host can read their SMART data; the guest sees them as virtio-scsi.
+- `/dev/ttyUSB0` and `/dev/ttyUSB1` are bind-mounted into six containers
+  (108, 112, 126, 127, 128, 131).
+- The iGPU stays on the host (`amdgpu`), so no guest gets it. Giving it to a guest is a
+  separate passthrough change with its own risk.
 
 ## Network
 
@@ -105,8 +149,11 @@ cgroup totals overstated usage.
 
 | Claim in this directory | Current observation | Verdict |
 |---|---|---|
-| Guest list limited to the test guests in `README.md` | 12 guests run, including production NAS and containers | stale, needs a refresh |
-| Retention and Docker planning in `retention-plan.md` | usage measured again in this audit | superseded by measurement |
+| Guest list limited to the test guests in `README.md` | 12 guests run, including production NAS and containers | superseded by this audit; the old document is kept as history |
+| Retention and Docker planning in `retention-plan.md` | usage measured again in this audit | superseded by measurement; not deleted |
+
+Older documents are corrected by adding a superseding note, not by rewriting or
+removing the original evidence.
 
 Issue references in these documents are corrected by the map ticket
 [H00: Live host inventory and historical evidence reconciliation](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/20).
