@@ -8,8 +8,8 @@ Read-only inventory of the Docker host that runs the self-hosted application sta
 
 ## Scope and method
 
-- Host: one Docker host, the Proxmox LXC guest `<docker-host>` (the guest documented in
-  [README.md](README.md)).
+- Host: one Docker host, the Proxmox LXC guest `<docker-host>` on the node documented in
+  [README.md](README.md).
 - Access: read-only commands over SSH: `docker ps`, `docker inspect`, `docker stats`,
   `docker system df`, `docker network ls`, plus reads of Compose files, `traefik.yaml` and
   `daemon.json`. No container was started, stopped, recreated, pruned or removed, and no
