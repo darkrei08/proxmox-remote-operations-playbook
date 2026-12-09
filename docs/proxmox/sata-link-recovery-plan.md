@@ -151,6 +151,24 @@ provable only with the chassis open: trace each bay connector to its mainboard
 port. Photograph the bays and label each cable before unplugging anything. No
 amount of `smartctl`, `sg_ses` or `hdparm` output substitutes for that.
 
+## SATA LPM state measured on 2026-12-09
+
+- Before the change only the port carrying the suspect disk read
+  `max_performance`; the other three read `med_power_with_dipm`, and the kernel
+  parameter `ahci.mobile_lpm_policy` was at its default `-1`.
+- All four ports now read `max_performance`. The previous setting was runtime-only
+  and would have been lost on the next reboot, so it is persisted by
+  `sata-lpm-max.service` (oneshot, enabled): the kernel option
+  `ahci.mobile_lpm_policy=1` is ignored on ports that advertise hot-plug or eSATA
+  (early return in `ahci_update_initial_lpm_policy`), while a runtime write to
+  `link_power_management_policy` is accepted. This unit was added outside the
+  scope of this plan.
+- The suspect disk still negotiated 1.5 Gb/s and its `UDMA_CRC_Error_Count` moved
+  from 7485 to 7570, so LPM was not the remaining cause.
+- Bay order on the WTR PRO: bay 1 is the bottom bay and bay 4 the top; `sdX`
+  letters follow the SATA ports, not the bays, so every step stays keyed by
+  serial.
+
 ## Procedure
 
 ### Phase 0: prepare (before touching hardware)
