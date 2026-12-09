@@ -68,3 +68,13 @@ Rischio: un link marginale a 3.0 Gbps può resettarsi di più, e un reset sotto 
 
 1. Al prossimo accesso fisico: reseat dei connettori, poi scambio cavo/baia/disco con un disco noto-buono, una baia alla volta.
 2. Se lo scambio è inconcludente: ticket AOOSTAR con versione CPU/BIOS, estratto dmesg, delta CRC e foto del backplane.
+
+## Ricerca online (workflow A3, run `9544ed58`, 2026-12-09)
+
+- `sata_spd_limit` è un attributo libata **in sola lettura**: non esiste un metodo store upstream, coerente con il `Permission denied` misurato qui. Il valore è letto solo alla configurazione/reset del link.
+- Per cambiare la velocità: parametro di boot `libata.force=<port>:<gen>` (es. `3:3.0`), oppure un revalidate a runtime (`delete` del device + `scan` dell'host), che è un reset del link con I/O fermo per alcuni secondi. Il token della porta va verificato sull'host prima dell'uso.
+- Su link marginale libata degrada a stadi: 3+ errori di bus in 10 min → speed down; 3+ timeout → NCQ disattivato; 8+ in 5 min → PIO; poi hard reset e link down. A valle: errori I/O nel guest e, senza ridondanza, possibile sospensione del pool ZFS.
+- Mitigazioni hardware in ordine: sostituire il cavo, riposizionare il connettore del backplane, controllare temperatura di PSU e controller, aggiornare i firmware, e in ultima istanza un HBA esterno.
+- Per ridurre il raggio d'azione durante un test: `noncq`, `queue_depth` 16, timeout SCSI 60 s, LPM `max_performance`.
+
+Fonti principali: <https://docs.kernel.org/driver-api/libata.html>, <https://github.com/torvalds/linux/blob/master/drivers/ata/libata-sata.c>, <https://kernel.org/doc/html/v6.15/admin-guide/kernel-parameters.html>, <https://openzfs.github.io/openzfs-docs/Basic%20Concepts/Operations/Troubleshooting.html>.
