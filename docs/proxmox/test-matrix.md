@@ -100,7 +100,7 @@ The detailed unredacted logs are retained outside Git on the Proxmox host under 
 
 ## Post-fix source-equivalent dotenv validation
 
-The shared-skill ownership fix was validated before publication from the local source-equivalent 4.0.11 tarball. On Proxmox host `192.168.87.21`, disposable unprivileged Debian CT 148 ran:
+The shared-skill ownership fix was validated before publication from the local source-equivalent 4.0.11 tarball. On Proxmox host `<proxmox-host>`, disposable unprivileged Debian CT 148 ran:
 
 ```bash
 npm install --global --force --no-audit --no-fund /root/setup-ai-4.0.11-fedora.tgz
