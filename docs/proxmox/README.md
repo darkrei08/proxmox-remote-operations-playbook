@@ -45,6 +45,7 @@ The Proxmox tickets mapped from P-Erdr (source issues #59, #63, #64, #137) are d
 | [pbs-verification.md](pbs-verification.md) | PBS version gate and backup verification | [#63](https://github.com/darkrei08/pi-herdr-orchestration/issues/63) |
 | [compatibility-matrix.md](compatibility-matrix.md) | LXC/VM compatibility matrix and safety boundary | [#64](https://github.com/darkrei08/pi-herdr-orchestration/issues/64) |
 | [retention-plan.md](retention-plan.md) | Redacted RAM, retention, Docker and thin-pool planning | [#137](https://github.com/darkrei08/pi-herdr-orchestration/issues/137) |
+| [backup-inventory.md](backup-inventory.md) | Backup inventory, recovery dependency graph, untested restores and single-failure-domain risks | [#46](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/46) |
 | [sata-link-recovery-plan.md](sata-link-recovery-plan.md) | `ata3` 1.5 Gbps downshift: bay mapping, pool export gate, guest config invariants, bay/cable/drive isolation and acceptance criteria | none: not ticket-derived |
 | [ata3-monitoring-evidence.md](ata3-monitoring-evidence.md) | `ata3` evidence: confirmed host observations, guest-side SMART gap, pool state and the host monitor | none: not ticket-derived |
 | [large-guest-backups.md](large-guest-backups.md) | Backing up large or busy guests: measured failure modes, verified `vzdump` options and the practices to apply | none: not ticket-derived |
