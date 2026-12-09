@@ -52,6 +52,21 @@ The Proxmox tickets mapped from P-Erdr (source issues #59, #63, #64, #137) are d
 
 A row without recorded evidence stays `NOT RUN` or `BLOCKED`. The last row is not ticket-derived: it comes from read-only host measurements, so it has no imported source issue. None of these documents authorizes a live Proxmox action; the mapped tickets did not include one.
 
+## Host optimization
+
+Charted from a read-only audit of the WTR Pro node under map
+[#19 Proxmox host optimization and resource management](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/19).
+
+| Document | Scope |
+|---|---|
+| [host-optimization-audit.md](host-optimization-audit.md) | Sanitized live inventory, pressure baselines, reconciliation with older docs |
+| [memory-and-swap-policy.md](memory-and-swap-policy.md) | Memory budget, swap/zswap/zram options, overcommit and KSM proposals |
+| [agent-admission-control.md](agent-admission-control.md) | Pi/Herdr admission policy built on PSI and swap churn |
+| [benchmark-plan.md](benchmark-plan.md) | Scenarios, metrics and procedure that judge every host change |
+
+Nothing in this section has been applied to the host. Every proposal carries its
+baseline and rollback value and needs its own approved unit.
+
 ## Boundaries
 
 - Proxmox node: `pve.example`.
