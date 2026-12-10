@@ -1,0 +1,27 @@
+# Document intelligence
+
+Generic, reusable Paperless-based Document Intelligence Stack for the homelab:
+architecture decisions, capability baselines, hardware profiles, licensing and the
+contracts the downstream projects consume. Decision map: issue #63.
+
+This domain exists because it now has real content, which is the condition
+[repository architecture](../repository-architecture.md) sets for a new directory.
+One focused document per subject, linked from this README.
+
+| Document | Subject |
+|---|---|
+| [Ownership and repository hierarchy](ownership-and-repository-hierarchy.md) | Which repository owns which artifact (WF-01, #64) |
+| [Paperless capability baseline](paperless-capability-baseline.md) | What Paperless-ngx v3.5.1 does natively, and what it does not (WF-02, #65) |
+| [Hardware profiles](hardware-profiles.md) | APT workstation, homelab host and future profiles, with source labels (WF-12, #75) |
+| [Licence register](licence-register.md) | Licence verdict per candidate, code and model weights separately (WF-14, #77) |
+
+Rules inherited from the map, repeated here because they bind every document in this
+directory:
+
+- Local processing is the default. Cloud processing is opt-in, policy-gated and
+  tenant-specific (WF-11 decides the gate).
+- No institutional document, concrete institutional identifier, personal information or
+  credential ever lands in this repository. Synthetic fixtures only.
+- A documented upstream capability is not evidence it was run. Labels are `PASS`,
+  `NOT RUN`, `BLOCKED` and `NOT VERIFIED`, and a claim with no tag, commit or file
+  path is not a claim.
