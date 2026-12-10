@@ -14,6 +14,9 @@ One focused document per subject, linked from this README.
 | [Paperless capability baseline](paperless-capability-baseline.md) | What Paperless-ngx v3.5.1 does natively, and what it does not (WF-02, #65) |
 | [Hardware profiles](hardware-profiles.md) | APT workstation, homelab host and future profiles, with source labels (WF-12, #75) |
 | [Licence register](licence-register.md) | Licence verdict per candidate, code and model weights separately (WF-14, #77) |
+| [Plugin adoption matrix](plugin-adoption-matrix.md) | Which Paperless plugins to adopt, benchmark, defer or reject, and the single-writer rules (WF-03, #66) |
+| [Document ingestion contract](ingestion-contract.md) | The minimal versioned manifest every source must honour, with JSON Schema and examples (WF-04, #67) |
+| [Local inference selection](inference-selection.md) | Runtime and model per hardware profile and task, with the evaluation gate (WF-06, #69) |
 
 Rules inherited from the map, repeated here because they bind every document in this
 directory:

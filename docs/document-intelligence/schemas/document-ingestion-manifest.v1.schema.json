@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:document-ingestion-contract:1",
+  "title": "DocumentIngestionManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "tenant_boundary_class",
+    "source_kind",
+    "source",
+    "content_hash",
+    "storage_roles",
+    "idempotency",
+    "provenance_ref",
+    "failure_state"
+  ],
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+\\.[0-9]+$"
+    },
+    "tenant_boundary_class": {
+      "enum": ["personal", "household", "professional", "institutional", "public"]
+    },
+    "source_kind": {
+      "enum": ["document", "email", "xml", "signed_container", "audio", "video", "image"]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["system", "external_id", "original_filename", "mime_type", "size_bytes"],
+      "properties": {
+        "system": {"type": "string", "minLength": 1},
+        "external_id": {"type": "string", "minLength": 1},
+        "original_filename": {"type": "string", "minLength": 1},
+        "mime_type": {
+          "type": "string",
+          "pattern": "^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$"
+        },
+        "size_bytes": {"type": "integer", "minimum": 0}
+      }
+    },
+    "content_hash": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "value", "basis"],
+      "properties": {
+        "algorithm": {"const": "sha256"},
+        "value": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "basis": {"enum": ["original_file", "normalised_text", "archived_pdfa"]}
+      }
+    },
+    "storage_roles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_drop", "archive_destination", "export_destination"],
+      "properties": {
+        "source_drop": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+        "archive_destination": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+        "export_destination": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"}
+      }
+    },
+    "idempotency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["natural_key", "duplicate_policy"],
+      "properties": {
+        "natural_key": {"type": "string", "minLength": 1},
+        "duplicate_policy": {"enum": ["no_op", "new_version"]},
+        "version_kind": {"enum": ["initial", "revision", "rescan"]},
+        "supersedes_content_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "provenance_ref": {"type": "string", "minLength": 1, "maxLength": 2048},
+    "failure_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": {
+        "state": {"enum": ["pending", "accepted", "quarantined", "rejected"]},
+        "reason_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"}
+      }
+    },
+    "received_at": {"type": "string", "format": "date-time"}
+  },
+  "allOf": [
+    {
+      "if": {
+        "type": "object",
+        "properties": {
+          "failure_state": {
+            "type": "object",
+            "required": ["state"],
+            "properties": {"state": {"enum": ["quarantined", "rejected"]}}
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "failure_state": {"type": "object", "required": ["reason_code"]}
+        }
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "properties": {
+          "idempotency": {
+            "type": "object",
+            "required": ["version_kind"],
+            "properties": {"version_kind": {"enum": ["revision", "rescan"]}}
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "idempotency": {"type": "object", "required": ["supersedes_content_hash"]}
+        }
+      }
+    }
+  ]
+}
