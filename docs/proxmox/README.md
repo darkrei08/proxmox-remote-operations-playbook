@@ -74,6 +74,12 @@ The Docker host and the applications it runs are inventoried in
 [docker-inventory.md](docker-inventory.md): running and dormant Compose projects, network
 exposures, privileges, resource footprint, reclaimable space and unresolved names.
 
+## Docker management
+
+| Document | Scope | Source ticket |
+|---|---|---|
+| [docker-management-platform-decision.md](docker-management-platform-decision.md) | Controller comparison, the keep-Dockhand decision, the BSL boundary and the Komodo exit path | local #45 (HL-20) |
+
 ## Software adoption
 
 | Document | Scope |
