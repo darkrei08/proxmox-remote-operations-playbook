@@ -18,7 +18,7 @@ for d in /dev/sd?; do
     info=$(smartctl -i "$d" 2>/dev/null) || continue
     serial=$(printf '%s\n' "$info" | awk -F: '/^Serial [Nn]umber:/{gsub(/ /,"",$2);print $2}')
     [ -n "$serial" ] || continue
-    attrs=$(smartctl -A "$d" 2>/dev/null)
+    attrs=$(smartctl -A "$d" 2>/dev/null) || continue
     crc=$(printf '%s\n' "$attrs" | awk '$1=="199"{print $10; exit}')
     realloc=$(printf '%s\n' "$attrs" | awk '$1=="5"{print $10; exit}')
     pending=$(printf '%s\n' "$attrs" | awk '$1=="197"{print $10; exit}')
@@ -26,7 +26,8 @@ for d in /dev/sd?; do
     [ -n "$realloc" ] || realloc=0
     [ -n "$pending" ] || pending=0
     f="$STATE/$serial.crc"
-    old=$(cat "$f" 2>/dev/null || echo "$crc")
+    old=$(cat "$f" 2>/dev/null)
+    [ -n "$old" ] || old=$crc
     printf '%s\n' "$crc" > "$f"
     delta=$((crc - old))
     printf '%s %s serial=%s crc=%s(+%s) realloc=%s pending=%s\n' \
