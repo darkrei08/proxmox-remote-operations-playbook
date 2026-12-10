@@ -69,7 +69,7 @@ for md in root.rglob('*.md'):
 print('PASS: Markdown relative links')
 PY
 
-grep -RInE 'proxmox-vm-ssh-agent-guide|proxmox-ssh-access-matrix|remote-access-playbook|infra-test-matrix|<operator-repo-root>/' docs scripts templates
+grep -RInE 'proxmox-vm-ssh-agent-guide|proxmox-ssh-access-matrix|remote-access-playbook|infra-test-matrix' docs scripts templates
 # Any match outside this README's history note is a stale-reference finding.
 
 git diff --check
