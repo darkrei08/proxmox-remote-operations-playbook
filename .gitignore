@@ -17,3 +17,6 @@ artifacts/
 
 # Local semantic index.
 .codegraph/
+
+__pycache__/
+*.pyc
