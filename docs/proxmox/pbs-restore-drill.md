@@ -4,7 +4,9 @@ Status: sections 1-5 are the original **DESIGN ONLY** preparation (nothing
 executed beyond read-only `--help` output and status queries). Gate 2A was
 later authorized and executed as recorded in section 6: one verify job was
 created, no verification run was executed. Section 7 (Gate 2B restore drill)
-remains **WAITING APPROVAL** and has not been executed. Section 8 (A1,
+was **WAITING APPROVAL** and was later executed exactly once under a
+one-time operator approval, with a PASS result (section 10); that approval
+does not carry over to any further restore. Section 8 (A1,
 2026-12-10) records a read-only investigation of the PBS backup job errors
 reported at Gate 2A; it changed nothing on the host. Creating a verify job,
 running verification, restoring a guest, and changing any schedule each need
@@ -958,3 +960,141 @@ remains **NOT RUN** and is **not currently execution-ready**: the PBS
 full-datastore scan forbidden), the memory gate re-sampled below its
 abort threshold minutes later, and the first scheduled run is
 2026-12-13 05:00.
+
+## 10. Gate 2B execution (2026-12-10, one-time)
+
+Gate 2B was executed once under the operator's one-time approval of
+2026-12-10, given after the section 7 approval-request block was
+presented; that block includes the operator confirmation that the source
+guest class is non-critical and stateless, recorded here as part of the
+approval. Only the procedure in section 7 (refresh) was followed:
+hard resource gates, source selection, sentinel capture, timed restore
+to the existing thin target, network isolation before first start,
+disconnected boot checks, and full cleanup. Aggregates only below; no
+identifier resolved at execution time is recorded.
+
+### Hard gates (sampled twice, 10 s apart, immediately before restore)
+
+| Gate | Sample 1 | Sample 2 | Worse actual | Threshold | Result |
+|---|---|---|---|---|---|
+| MemAvailable | 11,893,988 KiB (11.34 GiB) | 12,076,368 KiB (11.52 GiB) | 11.34 GiB | abort below 8 GiB | PASS |
+| Load average (1 min, 16 cores) | 11.93 | 12.55 | 12.55 | abort above 24 | PASS |
+| Thin-pool data | 75.16% | 75.16% | 75.16% | abort at or above 85% | PASS |
+| Active tasks | PVE active backup-class tasks 0; PBS active task list empty (0) | checked after the sample pair | 0 | abort if any backup/prune/GC/verify task active | PASS |
+
+On the installed PBS the listing subcommand is the singular
+`task list` form; with its default (active tasks only) it returned an
+empty list. An earlier sample the same evening also passed all gates
+(MemAvailable about 11.0 GiB worse of its pair, load 12.37 worse,
+pool 75.16%, no active tasks). VG free was 8.00 GiB, so no thick
+target was used.
+
+### Source selection (runtime resolution, aggregates only)
+
+Three container-class series matched the section 7 class (current
+config 1 core / 512 MiB, no passthrough, not protected, excluding the
+protected and infrastructure classes). The smallest by most-recent
+logical snapshot size, then by written data, was chosen:
+
+| Item | Actual |
+|---|---|
+| Series snapshot count | 4 |
+| Snapshot ages (completed days) | 0, 1, 2, 13 |
+| Most recent snapshot date | 2026-12-10 |
+| Most-recent logical snapshot size | 0.636 GiB |
+| Virtual disk size | 2.00 GiB |
+| Written data on source disk | 58.49% (about 1.170 GiB) |
+| Source guest state at selection | running (restore source only) |
+
+### Sentinel
+
+Path class: `/etc/os-release`, a small static package-owned file in
+the source guest, hashed read-only before the restore. The hash value
+was kept only in temporary host-local execution state, never in this
+repository, and that state was deleted during cleanup. Result in the
+drill guest after boot: **MATCH**.
+
+### Restore (timed, thin target only)
+
+| Item | Actual |
+|---|---|
+| Restore start | 2026-12-10T20:12:35+01:00 |
+| Restore end | 2026-12-10T20:12:48+01:00 |
+| `time -p` real | 13.71 s |
+| Exit status | 0 |
+| Target | existing thin-provisioned LVM storage only (verified storage type is the thin class); no thick target |
+
+A fresh unused ID was allocated at execution time and checked for
+collision before use; no allocated value is recorded here.
+
+### Isolation before first boot
+
+- Network devices in restored config: 1 before, **0 after** deletion
+  (deleted before any start; no bridge attached).
+- Disk volumes: 1, on the thin target only; 0 on any other storage.
+- Passthrough-like devices: 0.
+- Autostart: the restored config carried an `onboot` field and that
+  field was deleted. `onboot` is itself the PCT autostart flag (there is
+  no separate autostart setting); after deletion the drill guest had no
+  autostart flag.
+- Caps: restored already at the source caps (1 core, 512 MiB), so no
+  cap change was needed and none exceeded the source.
+
+### Boot and checks (disconnected, no network device)
+
+| Item | Actual / result |
+|---|---|
+| Start command time | 2026-12-10T20:13:08+01:00 |
+| Boot to running | running at first poll, about 10 s after the start call returned (the start call itself took 8.3 s); in-guest read-only checks below then executed successfully, indicating the OS was ready; no console visual check was separately recorded |
+| Sentinel `/etc/os-release` sha256 | MATCH |
+| Root filesystem (`df -h /`) | 2.0G total, 705M used, 1.1G available, 39% used; not read-only per `df` output (`findmnt` was NOT RUN - see NOT RUN list) |
+| Journal (`-b -p err`, last 30 lines) | 10 lines returned; 0 filesystem/I/O error hits; 0 error-word hits |
+| Config comparison vs source | cores, memory, and virtual disk size identical (1, 512 MiB, 2 GiB); deviations are only the removed network device, the target storage, the fresh ID, and the guest name derived from that fresh ID |
+| Checks end | 2026-12-10T20:13:26+01:00 |
+
+Restore-to-checks-end elapsed time was about 51 s (restore 13.71 s,
+boot-to-running about 10 s, remainder isolation and checks). The exact
+cleanup end timestamp was not recorded, so no end-to-end drill wall
+time including cleanup is claimed.
+
+### Cleanup and absence verification
+
+Shutdown completed cleanly (exit 0, guest stopped), then destroy with
+purge and unreferenced-disk removal completed with exit 0. Absence
+was verified on all four checks:
+
+| Check | Result |
+|---|---|
+| Guest absent from config listing | absent |
+| Guest config file absent | absent |
+| Volumes for the drill guest on the target storage | 0 |
+| Logical volumes for the drill guest | 0 |
+| Thin-pool data after cleanup | 75.16% (unchanged) |
+
+Nothing remained for the drill guest; no hand deletion was needed.
+The temporary execution state (including the sentinel hash) was
+removed from the host as part of cleanup.
+
+### Conclusion: PASS
+
+All hard gates passed at execution time, the restore to thin storage
+completed in 13.71 s, the isolated drill guest booted disconnected
+in about 10 s with a writable root filesystem, no filesystem/I/O
+errors in the bounded journal check, and the sentinel hash matched.
+The drill guest and its volumes were fully removed and verified
+absent. This proves one timed disconnected restore-and-boot of a
+small container-class snapshot within the single-host failure domain
+described in section 4; it does not change that domain. No commit was
+made by the executing agent (master integrates).
+
+### Gate 2B NOT RUN (this execution)
+
+- No second restore: the one-time approval covered exactly one drill.
+- No network-attached boot, no bridge, no production-network exposure.
+- No `findmnt` record (rootfs evidence is the `df -h` output above).
+- No console visual OS-ready check (evidence is first-poll running plus
+  successful in-guest read-only checks).
+- No PBS verification run (Gate 2A remains configure-only until the
+  scheduled 2026-12-13 run; verification is not restore proof).
+- No end-to-end wall-time claim including cleanup (cleanup end was not
+  timestamped; recorded windows only).
