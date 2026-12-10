@@ -10,11 +10,16 @@ This directory is the canonical documentation surface for the consolidated Proxm
 | Windows | [docs/windows/README.md](windows/README.md) | VM build, VirtIO, graphics, optimization, evidence, and known limits |
 | Remote access | [docs/remote-access/README.md](remote-access/README.md) | Tailscale, browser access, CLI login, SSH forwarding, troubleshooting, and security |
 
+Repository-level documents:
+
+- [Repository architecture](repository-architecture.md) - decided layout, placement rule for new artifacts, README outline, and the documentation-site verdict.
+- [Agent conventions](agents/) - issue tracker, triage labels, and domain-document conventions for coding agents.
+
 ## Canonical-document rule
 
-- Add new Proxmox operational documentation under `docs/proxmox/`.
+- Choose the location with the placement rule in [repository-architecture.md](repository-architecture.md#where-a-new-artifact-belongs). Proxmox operational documentation belongs under `docs/proxmox/`.
 - Keep one focused Markdown document per subject and link it from the domain README.
-- Keep executable automation under the repository's Ansible, `scripts/`, `templates/`, and role paths; explain it from the relevant domain page.
+- Keep executable automation under the repository's Ansible, `scripts/`, `templates/`, and role paths; explain it from the relevant domain page instead of copying it into a document.
 - The source repositories were integrated and their local documentation copies were removed. Imported Git history is retained here; do not recreate a second active copy.
 
 ## Evidence labels
