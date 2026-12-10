@@ -134,7 +134,7 @@ Object data on `<s3-host>` (Garage/RustFS) is outside <docker-host> and not cove
 
 | Edge | Evidence |
 |---|---|
-| PBS job -> <docker-host> (and 29 other guests) | `jobs.cfg`: enabled, daily 02:00, `storage <pbs-storage>`, snapshot mode, retention daily 7 / weekly 4 / monthly 6 |
+| PBS job -> <docker-host> (28 guests covered in total) | `jobs.cfg`: enabled, daily 02:00, `storage <pbs-storage>`, snapshot mode, retention daily 7 / weekly 4 / monthly 6 |
 | PBS job -> excludes `/var/lib/zot/*` | `jobs.cfg` `exclude-path` |
 | Second vzdump job -> <truenas-storage> | `jobs.cfg` `enabled 0` |
 | `rclone` cron -> Immich / NFS copies | **Broken**: `/opt/stacks/cronmaster/scripts` does not exist and `rclone` is not installed |

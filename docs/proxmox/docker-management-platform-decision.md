@@ -19,8 +19,11 @@ grants for free, but it is the reason for the re-evaluation triggers below.
   (`fnsys/dockhand:latest`, running version 1.0.60), with
   `STACKS_DIR=/opt/stacks` (host `<operator-repo-root>/docker/stacks`) and the
   host Docker socket mounted.
-- No other Docker controller is running. The no-two-controllers rule is
-  satisfied, and this decision keeps it that way.
+- No other Docker controller is running on this host. The no-two-controllers rule
+  is per host and is satisfied here; a separate Dockhand (`dockhand`, `/opt/dockhand`,
+  port 5002) runs on the application-stack Docker host inventoried in
+  [docker-inventory.md](docker-inventory.md). This decision keeps both hosts at one
+  controller each.
 - The deployment is personal (`<operator-repo-root>/...`), so the BSL
   Additional Use Grant covers it.
 
