@@ -807,3 +807,49 @@ guest for a new reason, stop; do not unlock repeatedly.
 - No schedule, retention, prune, GC, verify-job, or notification change.
 - No entry into the NAS guest; scrub state remains `NOT VERIFIED`.
 - No `git push`, merge, or tag.
+
+## 9. Gate 2A re-verification (2026-12-10, later)
+
+Read-only re-verification of the section 6 recorded state, performed
+2026-12-10 19:26-19:28 (+01:00) against the running PBS appliance
+container. No verification was executed, no job was created, modified,
+or removed, and no other file was touched. All values are aggregates;
+no host, guest, storage, or datastore identifier is recorded.
+
+| Item | Expected (section 6) | Observed now | Verdict |
+|---|---|---|---|
+| PBS version | `proxmox-backup-server 4.2.14-1`, running version `4.2.14` | `versions` output identical: 4.2.14-1, running 4.2.14 | MATCH |
+| Verify job | exactly one, `weekly-verify`, `Sun 05:00`, ignore-verified true, outdated-after 30 days, read-threads 1, verify-threads 4 | `verify-job list` shows exactly that one job; `verify-job show weekly-verify` fields identical (ignore-verified 1, outdated-after 30, read-threads 1, verify-threads 4, schedule `Sun 05:00`, store unchanged) | MATCH |
+| Prune job | daily 03:30, keep-daily 7, keep-weekly 4, keep-monthly 6 | one prune job, schedule 03:30, same retentions, not disabled | MATCH |
+| Garbage collection | daily 03:00; last run ended 2026-12-10 about 03:20, OK, about 20 minutes, 0 pending chunks | schedule 03:00; last run ended 2026-12-10 03:20:01, OK, 20m 1s, 0 B pending; next run 2026-12-11 03:00 | MATCH |
+| Backup jobs (`jobs.cfg` schedule fields only) | enabled daily 02:00; disabled daily 07:00 | enabled 1 at 02:00; enabled 0 at 07:00 | MATCH |
+| Datastore | 1 datastore; filesystem about 15.6% used of about 2 TiB, about 317 GiB chunk data | 1 datastore; underlying filesystem 2.0T total, 321G used, 1.7T available, 16% used | MATCH (approximate) |
+| Verify execution | NOT RUN in Gate 2A; first scheduled run 2026-12-13 05:00 | no verify or verify-job task in the bounded task list (limit 200 returned 177 tasks covering 2026-12-05 to 2026-12-10); no task running at check time | MATCH, still NOT RUN |
+| Latest backup run | 2026-12-10 02:00 run ended with "job errors" (1 locked guest, others completed) | PBS-side today-aggregate unchanged: 27 backup tasks, all OK, 02:00:07-02:49:01; no later backup run exists, so the section 6 / A1 parent outcome (job errors, locked guest) remains the latest backup result. Today's prune job (03:30) and garbage collection (03:00-03:20) each ended OK | MATCH |
+
+Resource gates at check time (one-minute actuals, thresholds from
+section 6):
+
+| Gate | Actual | Abort threshold | Result |
+|---|---|---|---|
+| MemAvailable | 8,541,084 KiB (about 8.1 GiB of 62 GiB) at 19:26-19:28; swap 15 GiB used, only 340 KiB free. STALE WITHIN MINUTES: an independent re-sample at 19:29-19:30 read about 6.1-7.5 GiB, below the abort threshold (review run b1184ba9) | abort below 8 GiB | PASS at sample time, FAIL on re-sample - execution readiness must be re-sampled immediately before any run; currently the memory gate would abort |
+| Load average (16 cores) | 23.07 / 22.95 / 23.46 (1/5/15 min) | abort above 24 (cores x 1.5) | PASS, narrow margin; load is high in absolute terms |
+| Thin pool data | 75.16% of 816.21G (section 6: 75.06%) | abort at or above 85% | PASS |
+| Pressure | memory: some avg60 0.02, full avg60 0.02; cpu: some avg10 21.21, avg60 21.44 | (recorded actuals only) | recorded |
+
+A1 findings (cited from the A1 section above, not re-investigated here): the
+02:00 backup "job errors" in the 2026-12-09 and 2026-12-10 runs were one
+guest failing instantly with a stale `backup` lock ("guest is locked
+(backup)", position 26 of 28, at 02:43:32 / 02:43:53 respectively), while
+the other 27 guests completed in both runs. Root cause confirmed by A1:
+a manually started multi-guest backup died mid-guest on 2026-12-08 and
+never released that guest's lock. No lock state was checked or changed
+by this re-verification.
+
+Conclusion: **STILL CONFIGURED, drift NONE** (configuration only). Every
+section 6 field re-checked above is unchanged. Verification execution
+remains **NOT RUN** and is **not currently execution-ready**: the PBS
+4.2.14 scoping constraint stands (no single-snapshot/group scope,
+full-datastore scan forbidden), the memory gate re-sampled below its
+abort threshold minutes later, and the first scheduled run is
+2026-12-13 05:00.
