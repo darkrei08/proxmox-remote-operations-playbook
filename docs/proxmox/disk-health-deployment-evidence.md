@@ -107,6 +107,7 @@ Run in the worktree before and after the host work:
 | `bash scripts/checks/privacy-scan.sh docs/proxmox/disk-health-deployment-evidence.md docs/proxmox/README.md` | `PASS` |
 | Host: `sha256sum /usr/local/bin/disk-health.sh` | Matched the repository artifact (`f4b34983bd07` prefix) |
 | Host: one manual run, exit code | `1` (CRC-growth alert, see above) |
+| Host: second manual run (Gate A re-verification, 2026-12-10 19:12) | `0` (all CRC deltas `+0` vs the baselines updated by the first run; log 13 -> 22 lines; CPU 65 C WARN vs 64 C in the first cycle) |
 | Host: `ls -l` of state directory and log | 4 state files updated, log appended |
 
 ## NOT RUN
@@ -115,7 +116,7 @@ Run in the worktree before and after the host work:
 |---|---|
 | SMART self-test (`smartctl -t short`/`-l selftest`) | Explicitly forbidden by this ticket; read-only checks only |
 | End-to-end alert-send test beyond local syslog | No mail or messaging destination is configured for the collector; the `logger` handoff to the local journal was observed, external delivery stays `NOT VERIFIED` |
-| Second manual cycle | Exactly one controlled cycle was authorized; the updated baselines make the next scheduled run the clean-baseline test |
+| Second manual cycle | Done under the explicit Gate A authorization (2026-12-10): verified on the host at 19:12 with exit `0`, all CRC deltas `+0` against the baselines set by the first run, `smartctl -H` PASSED on all disks, state files updated, no new journal ALERT. Independent read-only verification confirmed checksum, cron, log lines, CRC baselines, and the earlier 17:53 ALERT in the journal. Classification: `DEPLOYED + VERIFIED RUNTIME` |
 | Bay/LED mapping test | `BLOCKED`: needs the operator at the chassis (unchanged hard gate) |
 | Package installs | None needed; all required dependencies were already present |
 | `git push`, merge, or tag | Forbidden by this ticket; the branch stays in `DEVELOPMENT` pending explicit merge authorization |
