@@ -3,8 +3,8 @@
 Read-only inventory of the Docker host that runs the self-hosted application stack.
 
 - Evidence date: 2026-12-10 (host clock).
-- Status labels: `VERIFIED` read from the live host in this pass; `OBSERVED` point-in-time
-  measurement; `NOT VERIFIED` could not be confirmed; `BLOCKED` outside the permitted boundary.
+- Status labels: `PASS` confirmed from the live host in this pass, or a point-in-time
+  measurement where the text says so; `NOT VERIFIED` could not be confirmed; `BLOCKED` outside the permitted boundary.
 
 ## Scope and method
 
@@ -38,18 +38,18 @@ Read-only inventory of the Docker host that runs the self-hosted application sta
 
 | Fact | Value | Status |
 |---|---|---|
-| Docker Engine / API | 29.10.1 / 1.57 | VERIFIED |
-| Docker Compose | v2.40.3 (CLI plugin) | VERIFIED |
-| containerd / runc | 2.4.2 / 1.5.3 | VERIFIED |
-| Storage driver | overlay2 on ext4 | VERIFIED |
-| Docker root | `/var/lib/docker` on the guest root disk | VERIFIED |
-| Logging driver | `journald` (default); Uptime Kuma overrides to `json-file` | VERIFIED |
-| Cgroup | systemd driver, v2 | VERIFIED |
-| Swarm | inactive; no Docker secrets in use | VERIFIED |
-| Systemd units | `containerd.service`, `docker.service`, `docker.socket` enabled and active | VERIFIED |
-| Daemon config | journald logging; internal DNS servers; registry mirror and two insecure HTTP registries (addresses omitted) | VERIFIED |
-| Automatic updates | none configured (no unattended-upgrades, no Watchtower) | VERIFIED |
-| Prune/update timers | none | VERIFIED |
+| Docker Engine / API | 29.10.1 / 1.57 | PASS |
+| Docker Compose | v2.40.3 (CLI plugin) | PASS |
+| containerd / runc | 2.4.2 / 1.5.3 | PASS |
+| Storage driver | overlay2 on ext4 | PASS |
+| Docker root | `/var/lib/docker` on the guest root disk | PASS |
+| Logging driver | `journald` (default); Uptime Kuma overrides to `json-file` | PASS |
+| Cgroup | systemd driver, v2 | PASS |
+| Swarm | inactive; no Docker secrets in use | PASS |
+| Systemd units | `containerd.service`, `docker.service`, `docker.socket` enabled and active | PASS |
+| Daemon config | journald logging; internal DNS servers; registry mirror and two insecure HTTP registries (addresses omitted) | PASS |
+| Automatic updates | none configured (no unattended-upgrades, no Watchtower) | PASS |
+| Prune/update timers | none | PASS |
 
 ## Remembered name resolution
 
@@ -73,7 +73,7 @@ repository text. Nothing is resolved by similarity alone.
 Common facts for all 16 running containers:
 
 - Host: this Docker host (`<docker-host>`).
-- CPU/RAM: `OBSERVED` snapshot from `docker stats`; total about 890 MiB across 16 containers,
+- CPU/RAM: point-in-time snapshot from `docker stats`; total about 890 MiB across 16 containers,
   every container below 2% CPU. Sum of per-container usage, not a precise host total.
 - Resource limits: only `socket-proxy` has a memory limit (64 MiB). No CPU limits anywhere.
 - Owner: not recorded per service; a single homelab operator is the only documented user.
@@ -236,7 +236,7 @@ Common facts for all 16 running containers:
   3000, 50443; the API/dashboard on container port 8080 is published on all interfaces as
   9090 and on loopback as 8080.
 - API exposure: `api.insecure: true` in `traefik.yaml`. The overview API answered without
-  authentication. `VERIFIED`.
+  authentication. `PASS`.
 - Security classification: **high**: it terminates all ingress, holds registry and DNS
   credentials, and exposes an unauthenticated API and dashboard.
 - Recommendation: **keep, then improve** (authenticate the dashboard/API, restrict it to
@@ -292,15 +292,15 @@ remain.
 
 | Item | State | Status |
 |---|---|---|
-| Privileged containers | none | VERIFIED |
-| Seccomp | builtin profile; dind disables it (`label=disable`) | VERIFIED |
-| Docker socket consumers | `dockhand` rw, `forgejo-runner` rw, `traefik` rw, `socket-proxy` ro, `uptime-kuma` ro | VERIFIED |
-| Unauthenticated Docker API | `forgejo-dind` on 2375, all interfaces | VERIFIED |
-| Unauthenticated Traefik API | container 8080 published as 9090 (all interfaces) and 8080 (loopback) | VERIFIED |
-| Containers with published ports | 8 of 16 | VERIFIED |
-| Containers with healthchecks | 8 of 16 | VERIFIED |
-| Containers with memory limits | 1 of 16 (`socket-proxy`) | VERIFIED |
-| Containers with CPU limits | 0 | VERIFIED |
+| Privileged containers | none | PASS |
+| Seccomp | builtin profile; dind disables it (`label=disable`) | PASS |
+| Docker socket consumers | `dockhand` rw, `forgejo-runner` rw, `traefik` rw, `socket-proxy` ro, `uptime-kuma` ro | PASS |
+| Unauthenticated Docker API | `forgejo-dind` on 2375, all interfaces | PASS |
+| Unauthenticated Traefik API | container 8080 published as 9090 (all interfaces) and 8080 (loopback) | PASS |
+| Containers with published ports | 8 of 16 | PASS |
+| Containers with healthchecks | 8 of 16 | PASS |
+| Containers with memory limits | 1 of 16 (`socket-proxy`) | PASS |
+| Containers with CPU limits | 0 | PASS |
 
 Main risks, in order:
 

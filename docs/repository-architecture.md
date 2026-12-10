@@ -2,7 +2,7 @@
 
 **Status:** Decided (HL-01, issue #40). Applied with no file moves: this document, the README outline, and the documentation indexes are the change.
 
-**Evidence:** `VERIFIED` against the tracked tree at the time of the decision. No step here touched a live host, so host evidence labels do not apply.
+**Evidence:** `PASS` against the tracked tree at the time of the decision. No step here touched a live host, so host evidence labels do not apply.
 
 ## Question
 

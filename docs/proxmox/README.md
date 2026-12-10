@@ -50,8 +50,9 @@ The Proxmox tickets mapped from P-Erdr (source issues #59, #63, #64, #137) are d
 | [ata3-monitoring-evidence.md](ata3-monitoring-evidence.md) | `ata3` evidence: confirmed host observations, guest-side SMART gap, pool state and the host monitor | none: not ticket-derived |
 | [large-guest-backups.md](large-guest-backups.md) | Backing up large or busy guests: measured failure modes, verified `vzdump` options and the practices to apply | none: not ticket-derived |
 | [ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md) | `ata3` 3.0 Gbps test: the sysfs speed limit is read-only, 20 GB read at 1.5 Gbps added no errors | none: not ticket-derived |
+| [setup-ai-4.0.11-validation-plan.md](setup-ai-4.0.11-validation-plan.md) | setup-ai 4.0.11 validation plan across disposable Debian 13, Arch and Fedora 44 LXCs and the Windows VM | none: not ticket-derived |
 
-A row without recorded evidence stays `NOT RUN` or `BLOCKED`. The last row is not ticket-derived: it comes from read-only host measurements, so it has no imported source issue. None of these documents authorizes a live Proxmox action; the mapped tickets did not include one.
+A row without recorded evidence stays `NOT RUN` or `BLOCKED`. Rows marked `none: not ticket-derived` come from host measurements and installer validation runs, so they have no imported source issue. None of these documents authorizes a live Proxmox action; the mapped tickets did not include one.
 
 ## Host optimization
 
@@ -74,6 +75,9 @@ The Docker host and the applications it runs are inventoried in
 [docker-inventory.md](docker-inventory.md): running and dormant Compose projects, network
 exposures, privileges, resource footprint, reclaimable space and unresolved names.
 
+The runtime dependency graph between those services, DNS and backup is in
+[service-dependency-graph.md](service-dependency-graph.md).
+
 ## Docker management
 
 | Document | Scope | Source ticket |
@@ -85,6 +89,13 @@ exposures, privileges, resource footprint, reclaimable space and unresolved name
 | Document | Scope |
 |---|---|
 | [software-adoption-policy.md](software-adoption-policy.md) | License classes, pre-adoption checklist, register format, and the MinIO case study |
+
+## Research and repository identity
+
+| Document | Scope |
+|---|---|
+| [upstream-research.md](upstream-research.md) | Comparative index of upstream projects: what they do, licenses, maintenance, patterns worth adopting |
+| [repository-rename-gate.md](repository-rename-gate.md) | Inventory for renaming this repository to `homelab`: everything bound to the old name. Inventory only, the rename was not executed |
 
 ## Boundaries
 

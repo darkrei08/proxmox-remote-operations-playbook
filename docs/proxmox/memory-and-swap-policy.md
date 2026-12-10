@@ -19,8 +19,8 @@ kernel decides the victim by `oom_score`, not the host.
 | Owner | Proposal | Baseline today |
 |---|---|---|
 | Host (kernel, ZFS ARC cap with no pool, services, page cache reserve) | 6 GiB | ARC default `c_max` 65 GB, unmanaged |
-| TrueNAS VM 101 (ARC + services) | 20 GiB fixed, no balloon | 17.4 GiB in its cgroup |
-| Windows VM 136 | 8 GiB, balloon enabled | 6.7 GiB in its cgroup |
+| <truenas-vm> (TrueNAS, ARC + services) | 20 GiB fixed, no balloon | 17.4 GiB in its cgroup |
+| <windows-vm> (Windows) | 8 GiB, balloon enabled | 6.7 GiB in its cgroup |
 | Containers (10 guests) | sum of current configured values, reviewed per guest | 12 guests total |
 | Pi/Herdr agent pool | 8 GiB | unbounded, 15+ processes observed |
 | Reserve for bursts | remainder | none defined |

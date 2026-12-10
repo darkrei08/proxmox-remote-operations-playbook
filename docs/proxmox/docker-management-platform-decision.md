@@ -36,8 +36,8 @@ grants for free, but it is the reason for the re-evaluation triggers below.
 | Portainer CE | `2.45.5` | zlib (open source) |
 | Compose + Git + Ansible | host toolchain | Compose Apache-2.0; Ansible GPL-3.0 |
 
-`NV` means **not verified** from the pinned sources read for this decision. It
-does not mean the feature is absent. Docs sites were not read; the matrix is
+`NOT VERIFIED` means the feature could not be confirmed from the pinned sources read
+for this decision. It does not mean the feature is absent. Docs sites were not read; the matrix is
 built from repository READMEs, LICENSE files, selected Komodo docs, and the
 local host inventory listed under Sources.
 
@@ -47,22 +47,22 @@ local host inventory listed under Sources.
 |---|---|---|---|---|---|---|
 | Dockhand 1.0.60 | Partial: containers visible; stack management is under `STACKS_DIR` [S1][S14] | Yes / agent, TCP or socket [S1] | Host socket in current deployment; agent is the alternative [S1][S14] | 1 container; SQLite or PostgreSQL [S1] | Stacks stay on disk; UI state in its data volume, Restic restore [S1][S14] | Medium: BSL, UI database |
 | Komodo 2.3.4 | Partial: stacks defined in Core, can sync from Git [S5] | Yes, no server limit / Periphery [S3] | Periphery needs the host socket; Core runs centrally [S3][S5] | Core + MongoDB + Periphery per host [S3][S5] | Scheduled database backup and restore [S5] | Medium: Mongo-backed config |
-| Dockge 1.5.0 | Yes, but compose files must move into its stacks dir [S6] | Yes / agents since 1.4.0 [S6] | Host socket via deployment [S6] | Light, 1 container NV exact | Stacks on disk; UI state NV | Low: file-based |
-| Arcane 3.3.0 | NV | Yes / agent compose example [S8] | NV | Server + agent [S8] | NV | NV |
-| Dokploy 0.31.9 | Partial: compose/Swarm supported, organized as projects [S10] | Yes / agent not documented; remote servers and Swarm [S10] | NV | PaaS control plane plus Traefik; exact services NV [S10] | Self-backup to S3 [S10] | High: PaaS model and proprietary dirs |
-| Portainer CE 2.45.5 | Yes for containers and stacks; GitOps is Business Edition [S12] | Yes / agents and edge [S12] | Agent or socket NV exact | Light NV exact | NV | Medium: CE is feature-gated |
+| Dockge 1.5.0 | Yes, but compose files must move into its stacks dir [S6] | Yes / agents since 1.4.0 [S6] | Host socket via deployment [S6] | Light, 1 container; exact footprint NOT VERIFIED | Stacks on disk; UI state NOT VERIFIED | Low: file-based |
+| Arcane 3.3.0 | NOT VERIFIED | Yes / agent compose example [S8] | NOT VERIFIED | Server + agent [S8] | NOT VERIFIED | NOT VERIFIED |
+| Dokploy 0.31.9 | Partial: compose/Swarm supported, organized as projects [S10] | Yes / agent not documented; remote servers and Swarm [S10] | NOT VERIFIED | PaaS control plane plus Traefik; exact services NOT VERIFIED [S10] | Self-backup to S3 [S10] | High: PaaS model and proprietary dirs |
+| Portainer CE 2.45.5 | Yes for containers and stacks; GitOps is Business Edition [S12] | Yes / agents and edge [S12] | Agent or socket mode: NOT VERIFIED | Light footprint: NOT VERIFIED | NOT VERIFIED | Medium: CE is feature-gated |
 | Compose + Git + Ansible | Full: already file-based [S14] | Ansible over SSH, no Docker controller | None exposed by a web UI | None extra | Full: Git plus files | None |
 
 ## Matrix 2: workflow
 
 | Candidate | Git deploy / GitOps / webhooks | Rollback | Image updates | Vulnerability scan | Secrets | API / CLI | Ansible and Pi fit | Backup of management state |
 |---|---|---|---|---|---|---|---|---|
-| Dockhand 1.0.60 | Yes; Git integration, webhooks and auto-sync [S1] | NV | Yes; schedules [S1] | Yes; Grype and Trivy [S1] | Stack secrets and env; encryption NV | API routes exist; public API/CLI NV | Can pull Git stacks; Ansible module NV | Restic backup, restore, check, prune [S1] |
-| Komodo 2.3.4 | Yes; resource sync from Git, sync webhook [S5] | NV | Yes; auto-update [S5] | NV | Variables and env; secret handling NV | Yes; API and CLI [S3][S5] | Strong API/CLI; Periphery deployable by Ansible | Scheduled database backup and restore [S5] |
+| Dockhand 1.0.60 | Yes; Git integration, webhooks and auto-sync [S1] | NOT VERIFIED | Yes; schedules [S1] | Yes; Grype and Trivy [S1] | Stack secrets and env; encryption NOT VERIFIED | API routes exist; public API/CLI NOT VERIFIED | Can pull Git stacks; Ansible module NOT VERIFIED | Restic backup, restore, check, prune [S1] |
+| Komodo 2.3.4 | Yes; resource sync from Git, sync webhook [S5] | NOT VERIFIED | Yes; auto-update [S5] | NOT VERIFIED | Variables and env; secret handling NOT VERIFIED | Yes; API and CLI [S3][S5] | Strong API/CLI; Periphery deployable by Ansible | Scheduled database backup and restore [S5] |
 | Dockge 1.5.0 | No; file-based [S6] | Manual file revert only | Yes [S6] | No documented | Compose env only | No documented | Excellent; plain files on disk | File-level only |
-| Arcane 3.3.0 | NV | NV | NV | NV | NV | NV | NV | NV |
-| Dokploy 0.31.9 | Yes; auto-deploy on push, preview deployments [S10] | Yes [S10] | Auto-deploy; image watch NV | NV | Encrypted env; Vault, Infisical, AWS and others [S10] | Yes; REST/OpenAPI, CLI, SDK, MCP [S10] | Strong via API and MCP | Yes; S3 backups including itself [S10] |
-| Portainer CE 2.45.5 | GitOps is Business Edition [S12] | NV | NV | NV | NV | API exists; CE scope NV | API usable NV | NV |
+| Arcane 3.3.0 | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED |
+| Dokploy 0.31.9 | Yes; auto-deploy on push, preview deployments [S10] | Yes [S10] | Auto-deploy; image watch NOT VERIFIED | NOT VERIFIED | Encrypted env; Vault, Infisical, AWS and others [S10] | Yes; REST/OpenAPI, CLI, SDK, MCP [S10] | Strong via API and MCP | Yes; S3 backups including itself [S10] |
+| Portainer CE 2.45.5 | GitOps is Business Edition [S12] | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | NOT VERIFIED | API exists; CE scope NOT VERIFIED | API usable NOT VERIFIED | NOT VERIFIED |
 | Compose + Git + Ansible | Yes; Git is the workflow | `git revert` and redeploy | `compose pull` via Ansible | External Trivy or Grype task | Ansible Vault or env files | Yes; Docker CLI and Ansible | Native | Git plus host backup |
 
 ## Matrix 3: identity, license and governance
@@ -72,9 +72,9 @@ local host inventory listed under Sources.
 | Dockhand 1.0.60 | Local users and OIDC [S1] | Yes [S1] | Optional, Enterprise [S1] | BSL 1.1 [S2] | Free personal homelab; paid for organization production; SaaS needs a separate agreement [S2] | RBAC [S1] | Vendor-led: Finsys |
 | Komodo 2.3.4 | Local and OIDC [S5] | Yes [S5] | Yes [S5] | GPL-3.0 [S4] | None | None known | Vendor-led: Mogh Tech |
 | Dockge 1.5.0 | Local only; no SSO documented [S6] | No documented | No documented | MIT [S7] | None | None | Louis Lam |
-| Arcane 3.3.0 | Local; OIDC docs NV [S8] | NV | NV | BSD-3-Clause [S9] | None | None known | Kyle Mendell and community |
+| Arcane 3.3.0 | Local; OIDC docs NOT VERIFIED [S8] | NOT VERIFIED | NOT VERIFIED | BSD-3-Clause [S9] | None | None known | Kyle Mendell and community |
 | Dokploy 0.31.9 | 2FA and passkeys [S10] | Enterprise only [S10] | Basic roles; custom roles Enterprise [S10] | Apache-2.0 except `/proprietary` under DSAL 1.0 [S11] | Production use of proprietary parts needs an agreement [S11] | SSO, SCIM, custom roles [S10] | Vendor-led: Dokploy Technology Inc. |
-| Portainer CE 2.45.5 | Local NV exact | Business Edition [S12] | Business Edition [S12] | zlib [S13] | CE free, homelab-oriented; BE subscription [S12] | RBAC, GitOps, edge, audit, SSO [S12] | Vendor-led: Portainer.io |
+| Portainer CE 2.45.5 | Local; exact mode NOT VERIFIED | Business Edition [S12] | Business Edition [S12] | zlib [S13] | CE free, homelab-oriented; BE subscription [S12] | RBAC, GitOps, edge, audit, SSO [S12] | Vendor-led: Portainer.io |
 | Compose + Git + Ansible | SSH and OS | OS/PAM, not an app | OS/SSH | N/A for the stack | None | None | Docker and Red Hat communities |
 
 ## License statements
@@ -146,11 +146,11 @@ when any of these becomes true:
 
 ## Open questions
 
-- Dockhand public API/CLI and built-in rollback: NV.
-- Arcane Git deployment, RBAC, backup and vulnerability scanning: NV.
-- Komodo rollback and vulnerability scanning: NV.
-- Portainer CE backup and exact agent/socket modes: NV.
-- Exact footprint of Arcane, Dokploy and Portainer: NV.
+- Dockhand public API/CLI and built-in rollback: NOT VERIFIED.
+- Arcane Git deployment, RBAC, backup and vulnerability scanning: NOT VERIFIED.
+- Komodo rollback and vulnerability scanning: NOT VERIFIED.
+- Portainer CE backup and exact agent/socket modes: NOT VERIFIED.
+- Exact footprint of Arcane, Dokploy and Portainer: NOT VERIFIED.
 
 ## Sources
 

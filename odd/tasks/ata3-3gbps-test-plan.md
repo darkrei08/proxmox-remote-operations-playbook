@@ -1,7 +1,7 @@
 # Piano del run: test a 3.0 Gbps su `ata3`
 
 Status: piano operativo di un run singolo, 2026-12-09. Nessuna modifica permanente.
-Contesto: `ata3` = `/dev/sdc` (host2). CRC 7570, PHY ICRC 3206, `R_ERR` device→host 3239, non-data 1829. Link limitato a 1.5 Gbps. Una lettura di 20 GB a 1.5 Gbps non ha aggiunto errori.
+Contesto: `ata3` = `/dev/<DEV>` (host2). CRC 7570, PHY ICRC 3206, `R_ERR` device→host 3239, non-data 1829. Link limitato a 1.5 Gbps. Una lettura di 20 GB a 1.5 Gbps non ha aggiunto errori.
 
 ## Obiettivo
 
@@ -25,7 +25,7 @@ Portare `ata3` a 3.0 Gbps (cambio runtime, reversibile), verificare se i CRC ric
 | A1 orchestratore (test) | mappa `ata3` → link sysfs, lettura limit, set 3.0 Gbps, bracketing contatori, `dd` 20 GB `iflag=direct` con `ionice -c3`, decisione e eventuale ripristino | si ripristina sempre 1.5 Gbps e si riporta |
 | A2 verifier (workflow, sola lettura) | rilegge `sata_spd`, `sata_spd_limit`, CRC e contatori PHY, confronta con i valori dichiarati | si annota come non verificato |
 | A3 researcher (workflow) | ricerca online di mitigazioni alternative: cavo/backplane/controller, quirk libata, casi WTR Pro | si documenta la lacuna |
-| A4 documentation | documento italiano di evidenza nel repo `proxmox` con delta contatori, procedura e verdetto | titolo `UNVERIFIED` finché mancano i dati |
+| A4 documentation | documento italiano di evidenza nel repo `proxmox` con delta contatori, procedura e verdetto | titolo `NOT VERIFIED` finché mancano i dati |
 | A5 issue | ricerca repo con `gh search repos`, redazione issue inglese, creazione solo su repo univoco | si riporta il candidato e ci si ferma |
 | A6 PR | branch dedicato, commit del documento, push, PR collegata alla issue | si riporta il blocco |
 
@@ -41,7 +41,7 @@ Portare `ata3` a 3.0 Gbps (cambio runtime, reversibile), verificare se i CRC ric
 
 ## Vincoli operativi
 
-- Solo letture e test non distruttivi su `/dev/sdc`: nessuna scrittura sul disco.
+- Solo letture e test non distruttivi su `/dev/<DEV>`: nessuna scrittura sul disco.
 - Nessun altro agente tocca il disco durante la misura.
 - Nessun riavvio, nessuna persistenza del cambio a caldo.
 - Documentazione e report in italiano; la issue pubblica in inglese.

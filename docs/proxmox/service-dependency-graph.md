@@ -5,13 +5,13 @@ Scope and method: read-only inspection of the Docker host `<docker-host>` on
 PVE `<proxmox-host>`, cross-checked against live Traefik configuration, DNS queries,
 TCP probes, and PBS/cron configuration. No container or guest was started, stopped,
 or changed. Only <docker-host> was entered; claims about other hosts are marked
-`UNVERIFIED` unless a probe from <docker-host> proves them.
+`NOT VERIFIED` unless a probe from <docker-host> proves them.
 
 Inputs: issue #44 plus HL-10 (`docs/proxmox/docker-inventory.md` on `dev`) and the
 backup inventory (`docs/proxmox/backup-inventory.md` on `dev`).
 
-Edge notation: `A -> B [evidence]`. `VERIFIED` means observed live from <docker-host>.
-`UNVERIFIED` means inferred from configuration or naming only.
+Edge notation: `A -> B [evidence]`. `PASS` means observed live from <docker-host>.
+`NOT VERIFIED` means inferred from configuration or naming only.
 
 ## 1. Address map
 
@@ -51,13 +51,13 @@ Sources: `docker ps` on <docker-host> and HL-10. All run from `/opt` Compose pro
 | `slink` | `slink` | Image sharing | `proxy` network, local volumes |
 | `socket-proxy` | `socket-proxy` | Docker socket proxy, published on `:2375` | Docker socket |
 | `nexterm` | `nexterm` | SSH/RDP web client | `socket-proxy-net` |
-| `uptime-kuma` | `uptime-kuma` | Uptime monitoring, `:4001` | Outbound checks `UNVERIFIED` |
-| `isponsorblocktv` | `isponsorblocktv` | SponsorBlock for YouTube TV | YouTube TV on LAN `UNVERIFIED` |
+| `uptime-kuma` | `uptime-kuma` | Uptime monitoring, `:4001` | Outbound checks `NOT VERIFIED` |
+| `isponsorblocktv` | `isponsorblocktv` | SponsorBlock for YouTube TV | YouTube TV on LAN `NOT VERIFIED` |
 
 Dormant: 25 stopped containers in 15 projects (HL-10 §Dormant stacks), including
 `monitor` (7), `changedetection` (4), `lagident` (2), `adguardhome-sync`,
 `doh-server` files without a container, `traefik-manager`, `nextexplorer`,
-`subtrackr`. Their runtime edges are `UNVERIFIED` because they were not started.
+`subtrackr`. Their runtime edges are `NOT VERIFIED` because they were not started.
 
 ## 3. Dependency edges
 
@@ -67,7 +67,7 @@ Dormant: 25 stopped containers in 15 projects (HL-10 §Dormant stacks), includin
 |---|---|---|
 | `forgejo -> forgejo-db` | hard | Compose `depends_on` in `/opt/stacks/forgejo/docker-compose.yml` |
 | `forgejo-runner -> forgejo` | hard | Compose `depends_on`; runner executes Forgejo CI |
-| `forgejo-runner -> forgejo-dind` | hard | Same project; Docker-in-Docker for jobs `UNVERIFIED` exact wiring |
+| `forgejo-runner -> forgejo-dind` | hard | Same project; Docker-in-Docker for jobs `NOT VERIFIED` exact wiring |
 | `rsshub -> rsshub-redis-1` | hard | Same Compose project; RSSHub cache |
 | `rsshub -> rsshub-browserless-1`, `rsshub-real-browser-1` | soft | Same project; browser-backed routes only |
 | `dockhand -> Docker API` | hard | It is a Docker management UI; `socket-proxy` publishes `:2375` |
@@ -86,22 +86,22 @@ Traefik is the front door. <docker-host> publishes `:80` and `:443`; the API is 
 | `<dns-primary>` | `pihole1`, `pihole-ts` | Resolver answers. `-ts` needs Tailscale, absent |
 | `<dns-secondary>` | `pihole2` | DNS timeout, TCP/53 closed -> **dead** |
 | `<adguard-1>`, `<adguard-2>` | `adguard1`, `adguard2` | TCP/443 closed, HTTP 000 -> **unreachable** |
-| `<media-host>` | `sonarr`, `radarr`, `prowlarr`, `bazarr`, `jackett`, `qbitorrent`, `flaresolverr`, `profilarr`, `huntarr`, `jellyserr`, `km-arr`, `nextexplorer-arr`, `trailarr`, `autolimit`, `jellyfin` | Route present; liveness `UNVERIFIED` |
+| `<media-host>` | `sonarr`, `radarr`, `prowlarr`, `bazarr`, `jackett`, `qbitorrent`, `flaresolverr`, `profilarr`, `huntarr`, `jellyserr`, `km-arr`, `nextexplorer-arr`, `trailarr`, `autolimit`, `jellyfin` | Route present; liveness `NOT VERIFIED` |
 | `<s3-host>` | `garage-api:3900`, `garage-web:3909`, `rsfs-api:9000`, `rustfs-web:9001` | Route present; two object stores on one host |
-| `<immich-host>` | `immich` | `UNVERIFIED` |
-| `<linkwarden-host>` | `linkwarden` | `UNVERIFIED` |
-| `<rss-host>` | `rss` | `UNVERIFIED` |
-| `<metube-host>` | `metube` | `UNVERIFIED` |
-| `<registry-insecure>` | `frontail` | `UNVERIFIED` |
-| `<truenas>` | `truenas` | `UNVERIFIED` |
-| `<teams-cloud-host>` | `teams-cloud` | `UNVERIFIED` |
-| `<homepage-host>` | `homepage` | `UNVERIFIED` |
-| `<uptime-kuma-remote>` | `up-kuma:3001` | Duplicate of local `uptime-kuma`; canonical one `UNVERIFIED` |
-| `<vaultwarden-host>` | `vault_warden` | `UNVERIFIED` |
+| `<immich-host>` | `immich` | `NOT VERIFIED` |
+| `<linkwarden-host>` | `linkwarden` | `NOT VERIFIED` |
+| `<rss-host>` | `rss` | `NOT VERIFIED` |
+| `<metube-host>` | `metube` | `NOT VERIFIED` |
+| `<registry-insecure>` | `frontail` | `NOT VERIFIED` |
+| `<truenas>` | `truenas` | `NOT VERIFIED` |
+| `<teams-cloud-host>` | `teams-cloud` | `NOT VERIFIED` |
+| `<homepage-host>` | `homepage` | `NOT VERIFIED` |
+| `<uptime-kuma-remote>` | `up-kuma:3001` | Duplicate of local `uptime-kuma`; canonical one `NOT VERIFIED` |
+| `<vaultwarden-host>` | `vault_warden` | `NOT VERIFIED` |
 | `<opncloud-host>` | `coll`, `opncloud` (both `:9200`) | Same backend, two names |
-| `<aphs-host>` | `aphs` | `UNVERIFIED` |
-| `<radicale-host>` | `radicale-caldav` | `UNVERIFIED` |
-| `<degoog-host>` | `degoog` | `UNVERIFIED` |
+| `<aphs-host>` | `aphs` | `NOT VERIFIED` |
+| `<radicale-host>` | `radicale-caldav` | `NOT VERIFIED` |
+| `<degoog-host>` | `degoog` | `NOT VERIFIED` |
 | `127.0.0.1:9090` | `cockpit` | **Misrouted**: loopback inside the Traefik container; `:9090` on <docker-host> is Traefik's published port, not a Cockpit listener |
 | internal | `api`, `dashboard`, `debug`, `prometheus`, `noop` | Traefik internals |
 
@@ -128,7 +128,7 @@ so `<dns-primary>` is a single point of failure for name resolution on the Docke
 | Disabled vzdump job -> `<truenas-storage>` | `jobs.cfg`, `enabled 0`; 24.6 TiB, 1.15% used |
 
 Object data on `<s3-host>` (Garage/RustFS) is outside <docker-host> and not covered by the
-<docker-host> backup; its own coverage is `UNVERIFIED`.
+<docker-host> backup; its own coverage is `NOT VERIFIED`.
 
 ### 3.5 Backup to data
 
@@ -188,7 +188,7 @@ Tailscale is **not** load-bearing in this boundary: it is not running.
 
 - Only <docker-host> was entered. `<media-host>`, `<s3-host>`, `<dns-primary>/<dns-secondary>/<adguard-1>/<adguard-2>`, and the others were
   probed from <docker-host> or read from Traefik configuration; their internal state is
-  `UNVERIFIED`.
+  `NOT VERIFIED`.
 - Dormant stacks were not started, so their edges are unknown.
 - `rclone` configuration was not read (it can contain credentials) and the binary is
   not installed, so remote destinations could not be listed.
@@ -197,8 +197,8 @@ Tailscale is **not** load-bearing in this boundary: it is not running.
 Refresh:
 
 ```bash
-ssh root@<proxmox-host> 'pct exec 112 -- docker ps --format "{{.Names}}\t{{.Label \"com.docker.compose.project\"}}"'
-ssh root@<proxmox-host> 'pct exec 112 -- python3 -c "import json,urllib.request; print(json.load(urllib.request.urlopen(\"http://127.0.0.1:8080/api/http/routers\")))"'
+ssh root@<proxmox-host> 'pct exec <docker-host-ct> -- docker ps --format "{{.Names}}\t{{.Label \"com.docker.compose.project\"}}"'
+ssh root@<proxmox-host> 'pct exec <docker-host-ct> -- python3 -c "import json,urllib.request; print(json.load(urllib.request.urlopen(\"http://127.0.0.1:8080/api/http/routers\")))"'
 ssh root@<proxmox-host> 'cat /etc/pve/jobs.cfg; pvesm status'
-ssh root@<proxmox-host> 'pct exec 112 -- sh -c "cat /etc/resolv.conf /etc/docker/daemon.json; crontab -l"'
+ssh root@<proxmox-host> 'pct exec <docker-host-ct> -- sh -c "cat /etc/resolv.conf /etc/docker/daemon.json; crontab -l"'
 ```

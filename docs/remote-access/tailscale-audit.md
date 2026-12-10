@@ -164,7 +164,7 @@ ping herdr        -> direct via <herdr-host>:41641, 2 ms
 ping Windows peer -> DERP(bom), 295-584 ms, direct not established
 ```
 
-The DERP map contains 29 regions, including two self-hosted regions labeled `vps-privata` and `vps-privata2` (Mia VPS Relay). Their usable latency is unverified.
+The DERP map contains 29 regions, including two self-hosted regions labeled `<derp-region-1>` and `<derp-region-2>` (self-hosted relay). Their usable latency is unverified.
 
 ### 3.6 Effective access policy
 

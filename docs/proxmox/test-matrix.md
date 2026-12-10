@@ -100,14 +100,14 @@ The detailed unredacted logs are retained outside Git on the Proxmox host under 
 
 ## Post-fix source-equivalent dotenv validation
 
-The shared-skill ownership fix was validated before publication from the local source-equivalent 4.0.11 tarball. On Proxmox host `<proxmox-host>`, disposable unprivileged Debian CT 148 ran:
+The shared-skill ownership fix was validated before publication from the local source-equivalent 4.0.11 tarball. On Proxmox host `<proxmox-host>`, a disposable unprivileged Debian container ran:
 
 ```bash
 npm install --global --force --no-audit --no-fund /root/setup-ai-4.0.11-fedora.tgz
 setup-ai --only dotenv --yes --verbose
 ```
 
-The CT used Node 22.23.5 and npm 12.2.3. Exit code was 0. The proving output recorded `env SETUP_AI_SKIP_SKILLS=1 bash <local-checkout>/dotenv/setup_env.sh` and `outcome=success;modules_success=1;modules_failed=0;steps_failed=0`; no `link-skills` conflict appeared. This is source-equivalent evidence for the unpublished fix, not a published npm compatibility result. CT 148 was stopped, purged, and verified absent, with no remaining `vm-148-disk` volume.
+The container used Node 22.23.5 and npm 12.2.3. Exit code was 0. The proving output recorded `env SETUP_AI_SKIP_SKILLS=1 bash <local-checkout>/dotenv/setup_env.sh` and `outcome=success;modules_success=1;modules_failed=0;steps_failed=0`; no `link-skills` conflict appeared. This is source-equivalent evidence for the unpublished fix, not a published npm compatibility result. The container was stopped, purged, and verified absent, with no remaining `vm-<id>-disk` volume.
 
 ## Source correction and publication
 

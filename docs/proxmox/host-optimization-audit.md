@@ -25,7 +25,7 @@ hostnames and credentials: no measurement is removed to make the picture cleaner
 | Kernel installed, not booted | `7.0.14-32` |
 | Kernel retained | `6.8.12-43`, `6.8.12-25`, `6.8.12-23` |
 | Uptime at audit | about 14 days |
-| Guests | 12 running: VM 101 (TrueNAS), VM 136 (Windows), 10 containers |
+| Guests | 12 running: <truenas-vm> (TrueNAS), <windows-vm> (Windows), 10 containers |
 
 ## Storage
 
@@ -42,16 +42,16 @@ hostnames and credentials: no measurement is removed to make the picture cleaner
   97%), which is a guest-filesystem problem, not a pool problem.
 - No ZFS pool on the host. `zfs-zed` runs anyway, the host ARC sits at about 49 MiB,
   and the module default `c_max` is 65 GB with nothing to cache.
-- 4x 14 TB HDDs are passed through to VM 101 (TrueNAS) as `scsi1-4`.
+- 4x 14 TB HDDs are passed through to <truenas-vm> (TrueNAS) as `scsi1-4`.
 - TrueNAS serves NFS back to the host and to its guests. Verified from the running
   host:
-  - VM 101 (`truenas`) is defined on this host with four physical HDDs passed through
-    (`scsi1-4`) and a 64 GiB cache volume on `local-lvm`.
-  - The host mounts NFS from that VM: `/mnt/pve/TrueNAS-NFS`, `/mnt/pve/PBS-NFS`,
-    `/mnt/NAS` and its sub-datasets.
+  - <truenas-vm> (`truenas`) is defined on this host with four physical HDDs passed through
+    (`scsi1-4`) and a 64 GiB cache volume on `<local-storage>`.
+  - The host mounts NFS from that VM: `/mnt/pve/<truenas-storage>`, `/mnt/pve/<pbs-storage>`,
+    `/mnt/<nas-storage>` and its sub-datasets.
   - `/etc/pve/storage.cfg` declares the NAS export for `images, rootdir, snippets,
     iso, backup, vztmpl`, and a second NFS-backed datastore for PBS.
-  - CT 108 (`pbs`) bind-mounts the PBS NFS path; CT 120 and CT 121 mount NAS paths.
+  - <pbs-ct> (`pbs`) bind-mounts the PBS NFS path; <nas-ct-1> and <nas-ct-2> mount NAS paths.
   So the NAS VM, the NFS server and the storage those guests depend on are behind the
   same host, and the HDDs exported are the ones passed through to that same VM. A NAS
   outage or a host reboot takes the NFS storage down with it. Because the export is
@@ -86,7 +86,7 @@ score. The point is that the host no longer chooses when it fails; the kernel do
 Guest memory is reported three different ways and they must not be added:
 
 - `free -h` "used" already counts guest memory once.
-- Summing per-guest cgroup `memory.current` (VM 101 17.4 GiB, VM 136 6.7 GiB) plus
+- Summing per-guest cgroup `memory.current` (<truenas-vm> 17.4 GiB, <windows-vm> 6.7 GiB) plus
   top-level `kvm` RSS (22.2 GiB and 6.9 GiB) counts the same pages twice.
 - Nested QEMU inside a container is counted once in the container's cgroup and again
   as a `kvm` process.
@@ -111,18 +111,18 @@ Read from `/etc/pve/*/*.conf` and `/sys/bus/pci/devices/*/driver`:
 - No PCI passthrough (`hostpci`) in any guest config. Every PCI device is bound to a
   host driver: NVMe to `nvme`, both NICs to `igc`, the iGPU to `amdgpu`, both SATA
   controllers to `ahci`, USB controllers to `xhci_hcd`.
-- TrueNAS VM 101 receives four 14 TB SATA HDDs as block devices by
+- The TrueNAS VM (<truenas-vm>) receives four 14 TB SATA HDDs as block devices by
   `/dev/disk/by-id/ata-ST14000NM001G-*`, while the host AHCI controller keeps owning
   the disks. The host can read their SMART data; the guest sees them as virtio-scsi.
 - `/dev/ttyUSB0` and `/dev/ttyUSB1` are bind-mounted into six containers
-  (108, 112, 126, 127, 128, 131).
+  (six guests, including <pbs-ct> and <docker-host>).
 - The iGPU stays on the host (`amdgpu`), so no guest gets it. Giving it to a guest is a
   separate passthrough change with its own risk.
 
 ## Network
 
-- One NIC (`eno1`) is up, carrying `vmbr0` and a VLAN 10 bridge. The second port
-  (`enp3s0`) is down.
+- One NIC (`<nic-a>`) is up, carrying `<bridge>` and a VLAN-tagged bridge. The second
+  port (`<nic-b>`) is down.
 - Management, NFS storage, and agent traffic share the same link.
 - The host address is local-only and is deliberately absent from this repository.
 

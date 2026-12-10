@@ -84,9 +84,9 @@ the two-step rename trick is not needed.
 
 ## Evidence
 
-- VERIFIED: name availability (`darkrei08/homelab` returns 404), local
+- PASS: name availability (`darkrei08/homelab` returns 404), local
   topology, tracked text references, Engram project counts, destination
   absence.
-- PROPOSED: the ordered rename plan and the post-check plan.
+- Plan, not executed: the ordered rename plan and the post-check plan.
 - NOT RUN: the rename itself, `git worktree repair`, and any Pi/Engram identity
   migration.

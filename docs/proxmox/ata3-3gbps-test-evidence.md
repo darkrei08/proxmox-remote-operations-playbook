@@ -1,7 +1,7 @@
 # Evidenza: test a 3.0 Gbps su `ata3`
 
 Status: misurato, 2026-12-09. Nessuna modifica permanente, nessun riavvio.
-Piano del run: [ata3-3gbps-test-plan.md](ata3-3gbps-test-plan.md).
+Piano del run: [ata3-3gbps-test-plan.md](../../odd/tasks/ata3-3gbps-test-plan.md).
 
 ## Obiettivo
 
@@ -23,7 +23,7 @@ cat <link>/sata_spd        -> 1.5 Gbps
 cat <link>/sata_spd_limit  -> 1.5 Gbps
 echo "3.0 Gbps" > <link>/sata_spd_limit
   -> bash: .../sata_spd_limit: Permission denied   (set_rc=1)
-ionice -c3 dd if=/dev/sdc of=/dev/null bs=1M count=20000 iflag=direct   (dd_rc=0)
+ionice -c3 dd if=/dev/<DEV> of=/dev/null bs=1M count=20000 iflag=direct   (dd_rc=0)
 ```
 
 Permessi del file: `-r--r--r-- root root` su kernel `7.0.14-30-pve`. L'attributo non è scrivibile, quindi il limite non è alzabile a runtime.
