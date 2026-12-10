@@ -77,6 +77,7 @@ Charted from a read-only audit of the WTR Pro node under map
 | [thin-pool-reconciliation.md](thin-pool-reconciliation.md) | Thin-pool reconciliation (OPS-21, design + measurement only): fresh pool/VG aggregates, reconciliation of the 75% readings against the unreproduced 81.95%, threshold headroom and separate approval gates. No storage change authorized |
 | [benchmark-plan.md](benchmark-plan.md) | Scenarios, metrics and procedure that judge every host change |
 | [optimization-benchmark.md](optimization-benchmark.md) | Coherent before/after design (issue #36, Ticket L): dated A-K baseline table, profiles P0-P4 with safety caps, per-profile metric set, change-at-a-time matrix for Waves D/E/F/G/H/I gated items, execution protocol and status-today split; design only, every arm NOT RUN |
+| [optimization-reconciliation.md](optimization-reconciliation.md) | Waves A-L reconciled against maps #19/#38/#6/#63: authoritative execution table, per-ticket acceptance vs verified state, superseded assumptions, reordered P0-P3 backlog and proposed map comments; read-only, no GitHub write |
 | [community-scripts-audit.md](community-scripts-audit.md) | Community Scripts audit (#29): installed helpers traced to upstream, per-script verdicts, ProxMenux items handed to OPS-17 |
 | [proxmenux-audit.md](proxmenux-audit.md) | ProxMenux audit: installed menu, monitor, bridge tuning, sysctls and log2ram overlay attributed to upstream pins, per-item verdicts, rollback commands not executed |
 
