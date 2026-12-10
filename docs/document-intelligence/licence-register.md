@@ -39,7 +39,7 @@ guessed. Obligation codes: M modification, D distribution, N network use, A attr
 | icereed/paperless-gpt v0.31.0 2026-10 | MIT | yes | ADOPTABLE: PERM | PERM |
 | lucaperl/paperless-local-ai v0.5.2 2026-10 | MIT (GitHub NOASSERTION, text is MIT) | yes | ADOPTABLE: PERM | PERM |
 | flobernd/paperless-paddleocr 0.2.0 2026-11 | MIT | yes | ADOPTABLE: PERM; dependencies NOT VERIFIED | PERM |
-| toweosp/paperlessngx-mail-parser v3.5.0 2026-11 | GPL-3.0* | yes | ADOPTABLE as a service: GPL, separate service only | D: source + licence |
+| toweosp/paperlessngx-mail-parser v3.5.0 2026-11 | GPL-3.0* | yes | ADOPTABLE: GPL; used in-process as a Paperless plugin (source obligation on the combined image, noted in WF-03); a separate-service deployment avoids the obligation | D: source + licence |
 | Exerra/paperless-esig (no release) | none (licence endpoint 404) | no | **BLOCKED**: no licence, no release; all rights reserved | None granted |
 | L3tum/doc-worker (no release) | none (404) | no | **BLOCKED**: no licence, no release | None granted |
 | mwckr/paperless-ai-classifier (no release) | none (404) | no | **BLOCKED**: no licence, no release | None granted |

@@ -94,7 +94,10 @@ here is a defect in this document, not implementer latitude.
   `{stage, input_value_hex, input_basis, tool_name, tool_version, model_file_sha256_or_null,
   config_fingerprint, contract_major}`. Note this one uses the hex *text* of the input hash
   inside CJ-1 (CJ-1 is a text encoding throughout); the raw-bytes rule applies only inside
-  binary framing payloads such as the segment digest.
+  binary framing payloads such as the segment digest. The key formula deliberately contains no
+  boundary/deployment component: cache isolation is enforced by physically separate stores
+  per deployment (WF-13), never by the key. A content-hash hit in another deployment's store
+  is a defect to alert on, not a reuse opportunity.
 
 ## 2. Provenance record
 
