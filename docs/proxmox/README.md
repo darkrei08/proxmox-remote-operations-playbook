@@ -16,10 +16,10 @@ Private keys, passwords, tokens, and ISO images stay outside Git. This repositor
 
 | VMID | Hostname | OS | Observed address | Size | State |
 |---:|---|---|---|---|---|
-| 130 | `debian-test.example` | Debian 13 | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
-| 133 | `arch-test.example` | Arch Linux | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
-| 134 | `fedora-test.example` | Fedora 44 | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
-| 136 | `windows-test.example` | Windows 11 Pro | DHCP, check before use | 4 vCPU, 8 GiB, 64 GiB | running |
+| <test-vmid-1> | `debian-test.example` | Debian 13 | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
+| <test-vmid-2> | `arch-test.example` | Arch Linux | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
+| <test-vmid-3> | `fedora-test.example` | Fedora 44 | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
+| <windows-test-vmid> | `windows-test.example` | Windows 11 Pro | DHCP, check before use | 4 vCPU, 8 GiB, 64 GiB | running |
 
 Addresses are DHCP observations, not reservations. Recheck with `pct exec <VMID> -- ip -4 -o addr show dev eth0` for LXC or `qm guest exec <VMID> -- ipconfig` for Windows.
 
@@ -30,8 +30,10 @@ Addresses are DHCP observations, not reservations. Recheck with `pct exec <VMID>
 3. Read [windows.md](windows.md) before touching the Windows VM.
 4. Read [Ansible automation evidence](ansible-automation.md) before using the scaffold.
 5. Read [compatibility-matrix.md](compatibility-matrix.md) before claiming an LXC or VM route works.
-6. Keep guests on `vmbr0`, isolated from production.
-7. Never commit private keys or credentials.
+6. Read [sata-link-recovery-plan.md](sata-link-recovery-plan.md) before any physical disk work on the storage host.
+7. Read [ata3-monitoring-evidence.md](ata3-monitoring-evidence.md) before trusting guest-side SMART alerts on the storage host.
+8. Keep guests on `vmbr0`, isolated from production.
+9. Never commit private keys or credentials.
 
 ## Ticket-derived guidance
 
@@ -43,15 +45,64 @@ The Proxmox tickets mapped from P-Erdr (source issues #59, #63, #64, #137) are d
 | [pbs-verification.md](pbs-verification.md) | PBS version gate and backup verification | [#63](https://github.com/darkrei08/pi-herdr-orchestration/issues/63) |
 | [compatibility-matrix.md](compatibility-matrix.md) | LXC/VM compatibility matrix and safety boundary | [#64](https://github.com/darkrei08/pi-herdr-orchestration/issues/64) |
 | [retention-plan.md](retention-plan.md) | Redacted RAM, retention, Docker and thin-pool planning | [#137](https://github.com/darkrei08/pi-herdr-orchestration/issues/137) |
+| [backup-inventory.md](backup-inventory.md) | Backup inventory, recovery dependency graph, untested restores and single-failure-domain risks | [#46](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/46) |
+| [sata-link-recovery-plan.md](sata-link-recovery-plan.md) | `ata3` 1.5 Gbps downshift: bay mapping, pool export gate, guest config invariants, bay/cable/drive isolation and acceptance criteria | none: not ticket-derived |
+| [ata3-monitoring-evidence.md](ata3-monitoring-evidence.md) | `ata3` evidence: confirmed host observations, guest-side SMART gap, pool state and the host monitor | none: not ticket-derived |
+| [large-guest-backups.md](large-guest-backups.md) | Backing up large or busy guests: measured failure modes, verified `vzdump` options and the practices to apply | none: not ticket-derived |
+| [ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md) | `ata3` 3.0 Gbps test: the sysfs speed limit is read-only, 20 GB read at 1.5 Gbps added no errors | none: not ticket-derived |
+| [setup-ai-4.0.11-validation-plan.md](setup-ai-4.0.11-validation-plan.md) | setup-ai 4.0.11 validation plan across disposable Debian 13, Arch and Fedora 44 LXCs and the Windows VM | none: not ticket-derived |
 
-A row without recorded evidence stays `NOT RUN` or `BLOCKED`. None of these documents authorizes a live Proxmox action; the mapped tickets did not include one.
+A row without recorded evidence stays `NOT RUN` or `BLOCKED`. Rows marked `none: not ticket-derived` come from host measurements and installer validation runs, so they have no imported source issue. None of these documents authorizes a live Proxmox action; the mapped tickets did not include one.
+
+## Host optimization
+
+Charted from a read-only audit of the WTR Pro node under map
+[#19 Proxmox host optimization and resource management](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/19).
+
+| Document | Scope |
+|---|---|
+| [host-optimization-audit.md](host-optimization-audit.md) | Sanitized live inventory, pressure baselines, reconciliation with older docs |
+| [memory-and-swap-policy.md](memory-and-swap-policy.md) | Memory budget, swap/zswap/zram options, overcommit and KSM proposals |
+| [agent-admission-control.md](agent-admission-control.md) | Pi/Herdr admission policy built on PSI and swap churn |
+| [benchmark-plan.md](benchmark-plan.md) | Scenarios, metrics and procedure that judge every host change |
+
+Nothing in this section has been applied to the host. Every proposal carries its
+baseline and rollback value and needs its own approved unit.
+
+## Docker application stack
+
+The Docker host and the applications it runs are inventoried in
+[docker-inventory.md](docker-inventory.md): running and dormant Compose projects, network
+exposures, privileges, resource footprint, reclaimable space and unresolved names.
+
+The runtime dependency graph between those services, DNS and backup is in
+[service-dependency-graph.md](service-dependency-graph.md).
+
+## Docker management
+
+| Document | Scope | Source ticket |
+|---|---|---|
+| [docker-management-platform-decision.md](docker-management-platform-decision.md) | Controller comparison, the keep-Dockhand decision, the BSL boundary and the Komodo exit path | local #45 (HL-20) |
+
+## Software adoption
+
+| Document | Scope |
+|---|---|
+| [software-adoption-policy.md](software-adoption-policy.md) | License classes, pre-adoption checklist, register format, and the MinIO case study |
+
+## Research and repository identity
+
+| Document | Scope |
+|---|---|
+| [upstream-research.md](upstream-research.md) | Comparative index of upstream projects: what they do, licenses, maintenance, patterns worth adopting |
+| [repository-rename-gate.md](repository-rename-gate.md) | Inventory for renaming this repository to `homelab`: everything bound to the old name. Inventory only, the rename was not executed |
 
 ## Boundaries
 
 - Proxmox node: `pve.example`.
-- Protected containers: CT `128` and `129`; do not touch them.
-- Test guests use VMIDs `130`, `133`, `134`, and `136`.
-- VM 135 was deleted with `--purge` after verification; no backup or snapshot was created.
+- Protected containers: CT `<protected-vmid-a>` and `<protected-vmid-b>`; do not touch them.
+- Test guests use VMIDs from the reserved test range `<test-vmid-range>`.
+- VM <windows-vmid> was deleted with `--purge` after verification; no backup or snapshot was created.
 - Windows build and tuning details live in [Windows operations](../windows/README.md).
 
 ## Consolidated repository

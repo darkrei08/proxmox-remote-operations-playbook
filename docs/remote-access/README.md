@@ -76,6 +76,8 @@ dead. `Could not connect` means nothing listens on any address.
 
 ## Reading order
 
+For the network itself, [tailscale-audit.md](tailscale-audit.md) covers the Tailscale deployment audit (DERP, latency, ACL model) and the Headscale evaluation.
+
 New to this: [network-model.md](network-model.md) explains why ports fail, then [windows-guest-ports.md](windows-guest-ports.md) covers Windows guest services and [tailscale-access.md](tailscale-access.md) plus [browser-access.md](browser-access.md) cover the two working patterns. In a hurry and something is down: go straight to [troubleshooting.md](troubleshooting.md).
 
 ## License

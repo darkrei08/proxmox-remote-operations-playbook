@@ -5,7 +5,7 @@ This repository is the single canonical home for the Proxmox playbook. Add or up
 ## Quick path
 
 1. Open the relevant domain index: [docs/README.md](docs/README.md).
-2. Change one focused subject under `docs/proxmox/`, `docs/windows/`, or `docs/remote-access/`.
+2. Change one focused subject in the domain that owns it. Use the placement rule in [docs/repository-architecture.md](docs/repository-architecture.md#where-a-new-artifact-belongs) when unsure.
 3. Update the matching README link when adding a document.
 4. Run the checks below and report unavailable tools.
 5. Submit one reviewable commit or pull request with the scope and evidence status.
@@ -20,8 +20,12 @@ This repository is the single canonical home for the Proxmox playbook. Add or up
 | Placeholder-only Ansible automation | `ansible.cfg`, `requirements.yml`, `inventory/`, `group_vars/`, `playbooks/`, `roles/` |
 | Shell, PowerShell, CMD, or XML helpers | `scripts/` and `templates/` |
 | Task evidence and decision history | `odd/` |
+| Repository-wide guidance | `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/README.md`, `docs/repository-architecture.md` |
+| Agent-tooling conventions | `docs/agents/` |
+| Executable tests (when they exist) | `tests/` |
+| CI workflows, issue and pull-request templates (when they exist) | `.github/` |
 
-Keep one focused Markdown document per subject. Prefer lowercase descriptive names with hyphens. Do not add a second copy under a source-repository path.
+Keep one focused Markdown document per subject. Prefer lowercase descriptive names with hyphens. Do not add a second copy under a source-repository path, and do not create a directory for a single file.
 
 ## Evidence and safety
 
@@ -60,7 +64,8 @@ When the relevant tools are installed, also run YAML parsing, `ansible-playbook 
 ## Pull request checklist
 
 - [ ] The change has one clear subject and stays in the canonical repository.
-- [ ] New documents are linked from the correct domain README.
+- [ ] New documents are linked from the correct domain README, and new files follow the placement rule.
+- [ ] The canonical copy exists once: no duplicated playbook, role default, or script body in docs.
 - [ ] Evidence labels distinguish observed, blocked, and unverified work.
 - [ ] Secrets and private infrastructure identifiers are absent.
 - [ ] Markdown links and applicable syntax checks pass.

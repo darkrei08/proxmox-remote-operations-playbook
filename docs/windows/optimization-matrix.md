@@ -20,7 +20,7 @@ Apply the smallest change that has evidence. Advanced tuning is not a default.
 
 ## RAM saturation: what it actually means
 
-Observed on VM 136 before VirtIO drivers:
+Observed on VM <windows-test-vmid> before VirtIO drivers:
 
 ```text
 info balloon: actual=8192 max_mem=8192
@@ -63,7 +63,7 @@ free -h
 5. Only then consider VirtIO SCSI boot disk migration, with snapshot or backup.
 6. Pinning, NUMA, and hugepages last, and only with measurements.
 
-## What was applied to VM 136
+## What was applied to VM <windows-test-vmid>
 
 | Change | Result |
 |---|---|
@@ -71,7 +71,7 @@ free -h
 | QEMU Guest Agent | `QEMU-GA` Running, Automatic |
 | VirtIO NIC | `Red Hat VirtIO Ethernet Adapter` Up |
 | Red Hat drivers | Net, System, SCSIAdapter, Display, HIDClass present |
-| `net0` | changed from e1000 to VirtIO, MAC `BC:24:11:69:F1:18` preserved |
+| `net0` | changed from e1000 to VirtIO, MAC `<virtio-nic-mac>` preserved |
 | `sata1` | `discard=on` added |
 | balloon target | left at 8192; free-page reporting already reclaims unused pages |
 | CPU/NUMA/hugepages | not changed |

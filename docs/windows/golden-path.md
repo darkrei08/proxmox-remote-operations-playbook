@@ -20,8 +20,8 @@ Stable VirtIO ISO:
 
 ```bash
 url='https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso'
-curl -fsSL --max-time 600 --connect-timeout 10 --retry 2 -o /mnt/pve/TrueNAS-NFS/template/iso/virtio-win-0.1.302.iso "$url"
-sha256sum /mnt/pve/TrueNAS-NFS/template/iso/virtio-win-0.1.302.iso
+curl -fsSL --max-time 600 --connect-timeout 10 --retry 2 -o /mnt/pve/<storage>/template/iso/virtio-win-0.1.302.iso "$url"
+sha256sum /mnt/pve/<storage>/template/iso/virtio-win-0.1.302.iso
 ```
 
 Expected SHA-256:
@@ -39,9 +39,9 @@ Use e1000 initially. It works in Windows Setup without drivers. Switch to VirtIO
 ```bash
 VMID=900
 NAME=win11-template
-WIN_ISO=TrueNAS-NFS:iso/Windows11_Client_x64_it-it_26300_9457.iso
-VIRTIO_ISO=TrueNAS-NFS:iso/virtio-win-0.1.302.iso
-STORAGE=local-lvm
+WIN_ISO=<storage>:iso/Windows11_Client_x64_it-it_26300_9457.iso
+VIRTIO_ISO=<storage>:iso/virtio-win-0.1.302.iso
+STORAGE=<local-storage>
 BRIDGE=vmbr0
 
 qm create "$VMID" \
