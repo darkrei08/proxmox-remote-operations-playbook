@@ -68,36 +68,36 @@ def main() -> int:
         # natural key differs by construction (boundary is a key component).
         d = la.register(institutional)
         rows.append(check("ledger-A same id, different boundary_class",
-                          "recorded as separate key (no cross-boundary dedup)",
+                          "ACCEPT_NEW",
                           d.outcome.value,
                           f"natural_key={d.natural_key} count_A={la.count()}"))
         d = lb.register(personal)
         rows.append(check("ledger-B register same personal manifest",
-                          "ACCEPT_NEW (independent ledger)",
+                          "ACCEPT_NEW",
                           d.outcome.value, f"count_B={lb.count()} seq={d.document_version_seq}"))
         # Boundary/natural-key mismatch (ambiguous boundary metadata).
         bad = make_manifest("institutional", "bundle-0001", content)
         bad["idempotency"]["natural_key"] = personal["idempotency"]["natural_key"]
         v = validate_manifest(bad)
         d = la.register(bad)
-        rows.append(check("boundary != natural_key prefix", "QUARANTINE (fail-closed)",
+        rows.append(check("boundary != natural_key prefix", "QUARANTINE",
                           d.outcome.value,
                           f"reasons={','.join(d.reason_codes) or ','.join(v.reason_codes)}"))
         # Missing boundary_class entirely.
         missing = copy.deepcopy(personal)
         del missing["tenant_boundary_class"]
         d = la.register(missing)
-        rows.append(check("missing tenant_boundary_class", "QUARANTINE (fail-closed)",
+        rows.append(check("missing tenant_boundary_class", "QUARANTINE",
                           d.outcome.value, f"reasons={','.join(d.reason_codes)}"))
         # Empty-string boundary (ambiguous).
         empty = make_manifest("personal", "bundle-0002", content)
         empty["tenant_boundary_class"] = ""
         d = la.register(empty)
-        rows.append(check("empty tenant_boundary_class", "QUARANTINE (fail-closed)",
+        rows.append(check("empty tenant_boundary_class", "QUARANTINE",
                           d.outcome.value, f"reasons={','.join(d.reason_codes)}"))
-        rows.append(check("ledger-A final count", "2 entries (personal + institutional keys)",
+        rows.append(check("ledger-A final count", "2",
                           str(la.count())))
-        rows.append(check("ledger-B final count", "1 entry", str(lb.count())))
+        rows.append(check("ledger-B final count", "1", str(lb.count())))
 
     # Institutional-only ledger (synthetic profile-C shape, #93 test 9).
     with IngestLedger(work / "ledger-c.sqlite") as lc:
