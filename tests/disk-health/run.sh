@@ -1,0 +1,160 @@
+#!/bin/sh
+# Offline regression tests for scripts/proxmox/disk-health.sh.
+# A fake smartctl serves JSON fixtures; no real device or SMART command runs.
+# Run: sh tests/disk-health/run.sh
+set -u
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+SCRIPT=$ROOT/scripts/proxmox/disk-health.sh
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+pass=0
+failed=0
+
+fail() { printf 'FAIL %s: %s\n' "$name" "$1"; failed=$((failed+1)); }
+ok() { printf 'PASS %s\n' "$name"; pass=$((pass+1)); }
+
+info='{"serial_number":"SER1","device":{"type":"ata"}}'
+attrs() {
+    # $1 crc, $2 realloc, $3 pending; empty means the attribute is absent
+    t=""
+    [ -n "$1" ] && t="$t{\"id\":199,\"raw\":{\"value\":$1}},"
+    [ -n "$2" ] && t="$t{\"id\":5,\"raw\":{\"value\":$2}},"
+    [ -n "$3" ] && t="$t{\"id\":197,\"raw\":{\"value\":$3}},"
+    printf '{"ata_smart_attributes":{"table":[%s]}}' "${t%,}"
+}
+
+# new_case NAME: fresh sandbox with a fake smartctl on PATH.
+new_case() {
+    name=$1
+    dir=$TMP/$name
+    mkdir -p "$dir/bin" "$dir/fixture" "$dir/state"
+    cat > "$dir/bin/smartctl" <<'EOF'
+#!/bin/sh
+dev=""; mode=""
+for a in "$@"; do
+    case $a in /dev/*) dev=$a ;; -i) mode=i ;; -A) mode=A ;; --scan) mode=scan ;; esac
+done
+[ "$mode" = scan ] && { cat "$FIXTURE/scan"; exit 0; }
+[ "$mode" = i ] && [ -f "$FIXTURE/info_rc" ] && exit "$(cat "$FIXTURE/info_rc")"
+[ "$mode" = A ] && [ -f "$FIXTURE/attrs_rc" ] && { cat "$FIXTURE/attrs" 2>/dev/null; exit "$(cat "$FIXTURE/attrs_rc")"; }
+cat "$FIXTURE/${mode}_${dev##*/}" 2>/dev/null
+exit 0
+EOF
+    chmod +x "$dir/bin/smartctl"
+    printf '/dev/sda -d ata # /dev/sda, ATA device\n' > "$dir/fixture/scan"
+    printf '%s' "$info" > "$dir/fixture/i_sda"
+}
+
+run() {
+    FIXTURE=$dir/fixture PATH=$dir/bin:$PATH \
+        DISK_HEALTH_STATE=$dir/state DISK_HEALTH_LOG=$dir/log \
+        DISK_HEALTH_LOCK_WAIT=${LOCK_WAIT:-5} \
+        sh "$SCRIPT" >"$dir/out" 2>&1
+    rc=$?
+}
+
+expect_rc() { [ "$rc" -eq "$1" ] && return 0; fail "expected exit $1, got $rc ($(cat "$dir/out"))"; return 1; }
+expect_log() { grep -q -- "$1" "$dir/log" 2>/dev/null && return 0; fail "log lacks '$1'"; return 1; }
+
+# 1 healthy ATA disk
+new_case healthy
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+run
+expect_rc 0 && expect_log 'crc=0(+0)' && [ "$(cat "$dir/state/SER1.crc")" = 0 ] && ok
+
+# 2 increasing CRC counter
+new_case crc-growth
+printf '10\n' > "$dir/state/SER1.crc"
+printf '%s' "$(attrs 12 0 0)" > "$dir/fixture/A_sda"
+run
+expect_rc 1 && expect_log 'crc=12(+2)' && ok
+
+# 3 reallocated sectors
+new_case realloc
+printf '%s' "$(attrs 0 5 0)" > "$dir/fixture/A_sda"
+run
+expect_rc 1 && expect_log 'realloc=5' && ok
+
+# 4 pending sectors
+new_case pending
+printf '%s' "$(attrs 0 0 3)" > "$dir/fixture/A_sda"
+run
+expect_rc 1 && expect_log 'pending=3' && ok
+
+# 5 missing smartctl
+new_case no-smartctl
+rm -f "$dir/bin/smartctl" "$dir/bin/jq" 2>/dev/null
+# shadow the real smartctl-free PATH by pointing at a bin that lacks it
+mkdir -p "$dir/empty"
+FIXTURE=$dir/fixture PATH=$dir/empty:/usr/bin:/bin DISK_HEALTH_STATE=$dir/state \
+    DISK_HEALTH_LOG=$dir/log sh "$SCRIPT" >"$dir/out" 2>&1
+rc=$?
+if ! command -v smartctl >/dev/null 2>&1; then
+    expect_rc 2 && ok
+else
+    printf 'SKIP %s (smartctl installed on this host)\n' "$name"
+fi
+
+# 6 no devices
+new_case no-devices
+: > "$dir/fixture/scan"
+run
+expect_rc 2 && ok
+
+# 7 unsupported SMART attributes (no CRC attribute)
+new_case unsupported-attr
+printf '%s' "$(attrs '' 0 0)" > "$dir/fixture/A_sda"
+run
+expect_rc 2 && [ ! -e "$dir/state/SER1.crc" ] && ok
+
+# 8 malformed SMART response
+new_case malformed
+printf 'this is not json' > "$dir/fixture/A_sda"
+run
+expect_rc 2 && ok
+
+# 9 SMART command failure
+new_case smart-failure
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+printf '2' > "$dir/fixture/attrs_rc"
+printf '7\n' > "$dir/state/SER1.crc"
+run
+expect_rc 2 && [ "$(cat "$dir/state/SER1.crc")" = 7 ] && ok
+
+# 10 state write failure: the state path is a regular file, so it cannot be created
+new_case state-write-failure
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+rm -rf "$dir/state" && : > "$dir/state"
+run
+expect_rc 2 && ok
+
+# 11 counter reset
+new_case counter-reset
+printf '100\n' > "$dir/state/SER1.crc"
+printf '%s' "$(attrs 5 0 0)" > "$dir/fixture/A_sda"
+run
+expect_rc 0 && expect_log 'counter-reset(old=100)' && [ "$(cat "$dir/state/SER1.crc")" = 5 ] && ok
+
+# 12 multiple disks: one healthy, one with pending sectors
+new_case multi-disk
+printf '/dev/sda -d ata # /dev/sda, ATA device\n/dev/sdb -d ata # /dev/sdb, ATA device\n' > "$dir/fixture/scan"
+printf '%s' "$info" > "$dir/fixture/i_sda"
+printf '%s' '{"serial_number":"SER2"}' > "$dir/fixture/i_sdb"
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+printf '%s' "$(attrs 0 0 1)" > "$dir/fixture/A_sdb"
+run
+expect_rc 1 && [ "$(wc -l < "$dir/log")" -eq 2 ] && [ -f "$dir/state/SER2.crc" ] && ok
+
+# 13 concurrent execution: the lock is held, so the run must report, not race
+new_case concurrency
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+( flock -x 8; sleep 3 ) 8>"$dir/state/lock" &
+holder=$!
+sleep 0.3
+LOCK_WAIT=1 run
+expect_rc 2 && ok
+kill "$holder" 2>/dev/null
+wait "$holder" 2>/dev/null
+
+printf '\n%s passed, %s failed\n' "$pass" "$failed"
+[ "$failed" -eq 0 ]

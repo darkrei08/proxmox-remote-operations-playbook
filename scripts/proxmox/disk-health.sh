@@ -1,45 +1,133 @@
 #!/bin/sh
 # Daily ATA health snapshot for a Proxmox VE host.
 # Logs one line per disk to /var/log/disk-health.log and alerts via syslog
-# when UDMA_CRC grows since the previous run, or when reallocated or pending
-# sectors are non-zero. Install as /usr/local/bin/disk-health.sh and run from
+# when UDMA_CRC grows since the previous run, when reallocated or pending
+# sectors are non-zero, or when SMART reports a failing disk.
+# Install as /usr/local/bin/disk-health.sh and run from
 # /etc/cron.d/disk-health, for example: 17 6 * * * root /usr/local/bin/disk-health.sh
 #
 # Why the host and not the guest: a storage VM with passthrough virtio-scsi
 # disks sees "SMART support is: Unavailable", so it cannot watch link or
 # media errors. Only the host has the real ATA devices.
+#
+# Dependencies: smartctl (smartmontools), jq, and flock (util-linux) for
+# locking. logger is used for alerts when present. A missing dependency is a
+# collection error (exit 2), never a silent success.
+#
+# Exit codes: 0 healthy, 1 alert, 2 unknown/collection error, 3 both.
+# The alert is only handed to syslog; delivery itself is not verified here.
+#
+# Environment overrides exist for offline tests:
+#   DISK_HEALTH_STATE, DISK_HEALTH_LOG, DISK_HEALTH_MAX_LOG_BYTES,
+#   DISK_HEALTH_LOCK_WAIT
 set -u
-STATE=/var/lib/disk-health
-LOG=/var/log/disk-health.log
-mkdir -p "$STATE"
-rc=0
-for d in /dev/sd?; do
-    [ -b "$d" ] || continue
-    # smartctl exits with a bitmask: bits 0-1 mean no usable output, higher
-    # bits report SMART command failures or a failing disk, whose attributes
-    # are still worth reading and alerting on.
-    info=$(smartctl -i "$d" 2>/dev/null); st=$?
-    [ $((st & 3)) -eq 0 ] || continue
-    serial=$(printf '%s\n' "$info" | awk -F: '/^Serial [Nn]umber:/{gsub(/ /,"",$2);print $2}')
-    [ -n "$serial" ] || continue
-    attrs=$(smartctl -A "$d" 2>/dev/null); st=$?
-    [ $((st & 3)) -eq 0 ] || continue
-    crc=$(printf '%s\n' "$attrs" | awk '$1=="199"{print $10; exit}')
-    realloc=$(printf '%s\n' "$attrs" | awk '$1=="5"{print $10; exit}')
-    pending=$(printf '%s\n' "$attrs" | awk '$1=="197"{print $10; exit}')
-    [ -n "$crc" ] || crc=0
-    [ -n "$realloc" ] || realloc=0
-    [ -n "$pending" ] || pending=0
+
+STATE=${DISK_HEALTH_STATE:-/var/lib/disk-health}
+LOG=${DISK_HEALTH_LOG:-/var/log/disk-health.log}
+MAX_LOG_BYTES=${DISK_HEALTH_MAX_LOG_BYTES:-1048576}
+LOCK_WAIT=${DISK_HEALTH_LOCK_WAIT:-300}
+LOCK=$STATE/lock
+alerted=0
+unknown=0
+
+alert() {
+    if command -v logger >/dev/null 2>&1; then
+        logger -t disk-health "$1"
+    else
+        printf 'disk-health: %s\n' "$1" >&2
+    fi
+}
+
+fail() {
+    printf 'disk-health: %s\n' "$1" >&2
+    alert "UNKNOWN $1"
+    exit 2
+}
+
+command -v smartctl >/dev/null 2>&1 || fail "smartctl not found"
+command -v jq >/dev/null 2>&1 || fail "jq not found"
+mkdir -p "$STATE" || fail "cannot create state dir $STATE"
+
+# Bounded lock: wait, then report rather than run concurrently or skip silently.
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK" || fail "cannot open lock $LOCK"
+    flock -w "$LOCK_WAIT" 9 || fail "another disk-health run holds the lock"
+else
+    # shortcut: no flock, so concurrent runs can race on state; install util-linux
+    printf 'disk-health: flock not found, running without a lock\n' >&2
+fi
+
+devices=$(smartctl --scan 2>/dev/null | awk '$1 ~ /^\/dev\// {dev=$1; type=""; for (i=2;i<=NF;i++) if ($i=="-d") {type=$(i+1); break} if (type=="ata" || type=="sat") print dev}')
+[ -n "$devices" ] || fail "no ATA devices found by smartctl --scan"
+
+for d in $devices; do
+    info=$(smartctl -j -i "$d" 2>/dev/null); st=$?
+    serial=$(printf '%s' "$info" | jq -r '.serial_number // empty' 2>/dev/null)
+    if [ $((st & 3)) -ne 0 ] || [ -z "$serial" ]; then
+        unknown=1
+        printf '%s %s UNKNOWN smartctl -i exit=%s\n' "$(date -Is)" "$d" "$st" >> "$LOG" 2>/dev/null
+        alert "UNKNOWN $d cannot read identity (smartctl exit=$st)"
+        continue
+    fi
+
+    attrs=$(smartctl -j -A "$d" 2>/dev/null); st=$?
+    attr() {
+        printf '%s' "$attrs" | jq -r --argjson id "$1" \
+            '[.ata_smart_attributes.table[]? | select(.id==$id)][0] | if . == null then empty else (.raw.value // .raw.string) end' 2>/dev/null
+    }
+    crc=$(attr 199); realloc=$(attr 5); pending=$(attr 197)
+
+    # A missing attribute is unknown telemetry, not zero.
+    degraded=""
+    for pair in "199:$crc" "5:$realloc" "197:$pending"; do
+        name=${pair%%:*}; value=${pair#*:}
+        case $value in
+            ''|*[!0-9]*) degraded="$degraded $name" ;;
+        esac
+    done
+    if [ $((st & 3)) -ne 0 ] || [ -n "$degraded" ]; then
+        unknown=1
+        printf '%s %s serial=%s UNKNOWN smartctl -A exit=%s missing:%s\n' \
+            "$(date -Is)" "$d" "$serial" "$st" "${degraded:- none}" >> "$LOG" 2>/dev/null
+        alert "UNKNOWN $d serial=$serial smartctl exit=$st missing:${degraded:-none}"
+        # Keep the previous valid CRC baseline: do not write state here.
+        continue
+    fi
+
     f="$STATE/$serial.crc"
     old=$(cat "$f" 2>/dev/null)
     [ -n "$old" ] || old=$crc
-    printf '%s\n' "$crc" > "$f"
-    delta=$((crc - old))
-    printf '%s %s serial=%s crc=%s(+%s) realloc=%s pending=%s\n' \
-        "$(date -Is)" "$d" "$serial" "$crc" "$delta" "$realloc" "$pending" >> "$LOG"
+    reset=""
+    if [ "$crc" -lt "$old" ]; then
+        reset=" counter-reset(old=$old)"
+        delta=0
+    else
+        delta=$((crc - old))
+    fi
+    if ! { tmp=$(mktemp "$STATE/.crc.XXXXXX") && printf '%s\n' "$crc" > "$tmp" && mv "$tmp" "$f"; }; then
+        rm -f "${tmp:-}"
+        unknown=1
+        alert "UNKNOWN $d cannot write state $f"
+        continue
+    fi
+
+    if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt "$MAX_LOG_BYTES" ]; then
+        mv "$LOG" "$LOG.1" 2>/dev/null || unknown=1
+    fi
+    if ! printf '%s %s serial=%s crc=%s(+%s) realloc=%s pending=%s%s\n' \
+        "$(date -Is)" "$d" "$serial" "$crc" "$delta" "$realloc" "$pending" "$reset" >> "$LOG"; then
+        unknown=1
+        alert "UNKNOWN $d cannot write log $LOG"
+        continue
+    fi
+
     if [ "$delta" -gt 0 ] || [ "$realloc" -gt 0 ] || [ "$pending" -gt 0 ] || [ $((st & 0xfc)) -ne 0 ]; then
-        logger -t disk-health "ALERT $d serial=$serial crc=+$delta realloc=$realloc pending=$pending smart=$((st & 0xfc))"
-        rc=1
+        alerted=1
+        alert "ALERT $d serial=$serial crc=+$delta realloc=$realloc pending=$pending smart=$((st & 0xfc))$reset"
     fi
 done
-exit $rc
+
+if [ "$alerted" -eq 1 ] && [ "$unknown" -eq 1 ]; then exit 3; fi
+if [ "$alerted" -eq 1 ]; then exit 1; fi
+if [ "$unknown" -eq 1 ]; then exit 2; fi
+exit 0
