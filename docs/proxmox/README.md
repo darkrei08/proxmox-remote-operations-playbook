@@ -66,6 +66,7 @@ Charted from a read-only audit of the WTR Pro node under map
 | [agent-admission-control.md](agent-admission-control.md) | Pi/Herdr admission policy built on PSI and swap churn |
 | [benchmark-plan.md](benchmark-plan.md) | Scenarios, metrics and procedure that judge every host change |
 | [community-scripts-audit.md](community-scripts-audit.md) | Community Scripts audit (#29): installed helpers traced to upstream, per-script verdicts, ProxMenux items handed to OPS-17 |
+| [proxmenux-audit.md](proxmenux-audit.md) | ProxMenux audit: installed menu, monitor, bridge tuning, sysctls and log2ram overlay attributed to upstream pins, per-item verdicts, rollback commands not executed |
 
 Nothing in this section has been applied to the host. Every proposal carries its
 baseline and rollback value and needs its own approved unit.
