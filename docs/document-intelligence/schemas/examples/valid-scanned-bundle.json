@@ -20,10 +20,12 @@
     "export_destination": "export"
   },
   "idempotency": {
-    "natural_key": "personal/scanner-drop/bundle-0001",
+    "natural_key": "personal|scanner-drop|bundle-0001",
     "duplicate_policy": "new_version",
     "version_kind": "initial"
   },
   "provenance_ref": "urn:provenance:example-0001",
-  "failure_state": {"state": "accepted"}
+  "failure_state": {
+    "state": "accepted"
+  }
 }

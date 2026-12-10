@@ -17,6 +17,11 @@ One focused document per subject, linked from this README.
 | [Plugin adoption matrix](plugin-adoption-matrix.md) | Which Paperless plugins to adopt, benchmark, defer or reject, and the single-writer rules (WF-03, #66) |
 | [Document ingestion contract](ingestion-contract.md) | The minimal versioned manifest every source must honour, with JSON Schema and examples (WF-04, #67) |
 | [Local inference selection](inference-selection.md) | Runtime and model per hardware profile and task, with the evaluation gate (WF-06, #69) |
+| [Extraction routing](extraction-routing.md) | The decision ladder from raw bytes to text, routes A-F, and failure states (WF-05, #68) |
+| [Provenance standard](provenance-standard.md) | Hash definitions, NT-1 canonicalisation, byte-exact framing, version axes, checkpoints and cache invalidation (WF-07, #70) |
+| [Email, PEC, signature and XML ingestion](email-pec-signature-ingestion.md) | Generic mail pipeline, PEC envelope transport, signature verdict model, and the generic/domain split (WF-08, #71) |
+| [Second Brain connector contract](second-brain-connector.md) | Paperless-to-Second-Brain hybrid transport, change classes, identity and reconciliation (WF-09, #72) |
+| [Downstream consumption](downstream-consumption.md) | How consumers vendor versioned contracts and scaffolds offline, with the drift check (WF-15, #78) |
 
 Rules inherited from the map, repeated here because they bind every document in this
 directory:

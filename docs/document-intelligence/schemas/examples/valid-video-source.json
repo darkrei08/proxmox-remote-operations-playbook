@@ -20,9 +20,11 @@
     "export_destination": "export"
   },
   "idempotency": {
-    "natural_key": "household/media-drop/clip-0001",
+    "natural_key": "household|media-drop|clip-0001",
     "duplicate_policy": "no_op"
   },
   "provenance_ref": "urn:provenance:example-0002",
-  "failure_state": {"state": "accepted"}
+  "failure_state": {
+    "state": "accepted"
+  }
 }
