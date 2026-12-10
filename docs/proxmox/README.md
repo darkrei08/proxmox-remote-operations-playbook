@@ -65,6 +65,7 @@ Charted from a read-only audit of the WTR Pro node under map
 | [memory-and-swap-policy.md](memory-and-swap-policy.md) | Memory budget, swap/zswap/zram options, overcommit and KSM proposals |
 | [agent-admission-control.md](agent-admission-control.md) | Pi/Herdr admission policy built on PSI and swap churn |
 | [benchmark-plan.md](benchmark-plan.md) | Scenarios, metrics and procedure that judge every host change |
+| [community-scripts-audit.md](community-scripts-audit.md) | Community Scripts audit (#29): installed helpers traced to upstream, per-script verdicts, ProxMenux items handed to OPS-17 |
 
 Nothing in this section has been applied to the host. Every proposal carries its
 baseline and rollback value and needs its own approved unit.
