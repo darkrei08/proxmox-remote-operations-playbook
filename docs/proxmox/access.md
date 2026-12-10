@@ -39,17 +39,17 @@ Read-only examples:
 ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'qm list'
 ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'pct list'
 ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'pvesm list <storage> --content iso'
-ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'qm config 136'
+ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'qm config <windows-test-vmid>'
 ```
 
 Guest examples:
 
 ```bash
 ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example \
-  'pct exec 130 -- ip -4 -o addr show dev eth0'
+  'pct exec <test-vmid> -- ip -4 -o addr show dev eth0'
 
 ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example \
-  'qm guest exec 136 -- ipconfig'
+  'qm guest exec <windows-test-vmid> -- ipconfig'
 ```
 
 Mutating commands require an explicit task and must be reported with exact command, exit code, and observed result.
@@ -142,14 +142,14 @@ Canonical sources: [Tailscale SSH](https://tailscale.com/docs/features/tailscale
 Confirm the current guest address from Proxmox:
 
 ```bash
-ssh root@pve.example 'for id in 130 133 134; do printf "%s " "$id"; pct exec "$id" -- ip -4 -o addr show dev eth0; done'
+ssh root@pve.example 'for id in <test-vmid-1> <test-vmid-2> <test-vmid-3>; do printf "%s " "$id"; pct exec "$id" -- ip -4 -o addr show dev eth0; done'
 ```
 
 Install a public key inside each Linux guest from a trusted terminal. Replace `PUBLIC_KEY` with one complete `ssh-ed25519 ...` line:
 
 ```bash
 PUBLIC_KEY='ssh-ed25519 AAAA... operator'
-for id in 130 133 134; do
+for id in <test-vmid-1> <test-vmid-2> <test-vmid-3>; do
   ssh root@pve.example "pct exec $id -- bash -c 'install -d -m 700 /root/.ssh; printf \"%s\\n\" \"$PUBLIC_KEY\" > /root/.ssh/authorized_keys; chmod 600 /root/.ssh/authorized_keys'"
 done
 ```
@@ -157,7 +157,7 @@ done
 Verify:
 
 ```bash
-ssh root@pve.example 'for id in 130 133 134; do pct exec "$id" -- stat -c "%a %U %G" /root/.ssh/authorized_keys; done'
+ssh root@pve.example 'for id in <test-vmid-1> <test-vmid-2> <test-vmid-3>; do pct exec "$id" -- stat -c "%a %U %G" /root/.ssh/authorized_keys; done'
 ```
 
 ## Proxmox host key installation
@@ -279,7 +279,7 @@ This is a documentation-only recovery procedure. The commands below are examples
      -o BatchMode=yes \
      -o IdentitiesOnly=yes \
      -o ConnectTimeout=10 \
-     root@<PVE_HOST> 'hostname; pveversion | head -1; qm status 136'
+     root@<PVE_HOST> 'hostname; pveversion | head -1; qm status <windows-test-vmid>'
    ```
 
    Record the exact command, exit code, hostname, and version. Do not mark SSH as fixed from a key-install message alone.
@@ -287,13 +287,13 @@ This is a documentation-only recovery procedure. The commands below are examples
 6. **Reach the Windows guest through QEMU Guest Agent first.**
 
    ```bash
-   ssh root@<PVE_HOST> 'qm agent 136 ping'
-   ssh root@<PVE_HOST> "qm guest exec 136 --synchronous 1 --timeout 60 -- \
+   ssh root@<PVE_HOST> 'qm agent <windows-test-vmid> ping'
+   ssh root@<PVE_HOST> "qm guest exec <windows-test-vmid> --synchronous 1 --timeout 60 -- \
      'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' \
      -NoProfile -NonInteractive -Command 'Write-Output OK'"
    ```
 
-   `qm guest exec` executes via the guest agent and does not require Windows `sshd`. The command semantics are defined in [Proxmox `qm(1)`](https://pve.proxmox.com/pve-docs/qm.1.html) and its [generated synopsis](https://raw.githubusercontent.com/proxmox/pve-docs/master/generated/qm.1-synopsis.adoc); the ping and enablement check are documented in [QEMU Guest Agent](https://pve.proxmox.com/wiki/Qemu-guest-agent). If `qm agent 136 ping` fails, enable and start the guest agent before using this path.
+   `qm guest exec` executes via the guest agent and does not require Windows `sshd`. The command semantics are defined in [Proxmox `qm(1)`](https://pve.proxmox.com/pve-docs/qm.1.html) and its [generated synopsis](https://raw.githubusercontent.com/proxmox/pve-docs/master/generated/qm.1-synopsis.adoc); the ping and enablement check are documented in [QEMU Guest Agent](https://pve.proxmox.com/wiki/Qemu-guest-agent). If `qm agent <windows-test-vmid> ping` fails, enable and start the guest agent before using this path.
 
 7. **Add direct Windows SSH only if required.** In elevated Windows PowerShell, install and start the server, then place the public key in the correct file. Microsoft documents the service and firewall setup in [Get started with OpenSSH Server for Windows](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) and the path/ACL rules in [OpenSSH Server configuration](https://learn.microsoft.com/en-us/windows-server/administration/OpenSSH/openssh-server-configuration):
 

@@ -53,13 +53,9 @@ command -v jq >/dev/null 2>&1 || fail "jq not found"
 mkdir -p "$STATE" || fail "cannot create state dir $STATE"
 
 # Bounded lock: wait, then report rather than run concurrently or skip silently.
-if command -v flock >/dev/null 2>&1; then
-    exec 9>"$LOCK" || fail "cannot open lock $LOCK"
-    flock -w "$LOCK_WAIT" 9 || fail "another disk-health run holds the lock"
-else
-    # shortcut: no flock, so concurrent runs can race on state; install util-linux
-    printf 'disk-health: flock not found, running without a lock\n' >&2
-fi
+command -v flock >/dev/null 2>&1 || fail "flock not found"
+exec 9>"$LOCK" || fail "cannot open lock $LOCK"
+flock -w "$LOCK_WAIT" 9 || fail "another disk-health run holds the lock"
 
 if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt "$MAX_LOG_BYTES" ]; then
     mv "$LOG" "$LOG.1" 2>/dev/null || unknown=1

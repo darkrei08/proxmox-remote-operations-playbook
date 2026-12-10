@@ -82,18 +82,16 @@ printf '%s' "$(attrs 0 0 3)" > "$dir/fixture/A_sda"
 run
 expect_rc 1 && expect_log 'pending=3' && ok
 
-# 5 missing smartctl
+# 5 missing smartctl: check the host first, never fall through to a real one
 new_case no-smartctl
-rm -f "$dir/bin/smartctl" "$dir/bin/jq" 2>/dev/null
-# shadow the real smartctl-free PATH by pointing at a bin that lacks it
-mkdir -p "$dir/empty"
-FIXTURE=$dir/fixture PATH=$dir/empty:/usr/bin:/bin DISK_HEALTH_STATE=$dir/state \
-    DISK_HEALTH_LOG=$dir/log sh "$SCRIPT" >"$dir/out" 2>&1
-rc=$?
-if ! command -v smartctl >/dev/null 2>&1; then
-    expect_rc 2 && ok
-else
+if command -v smartctl >/dev/null 2>&1; then
     printf 'SKIP %s (smartctl installed on this host)\n' "$name"
+else
+    mkdir -p "$dir/empty"
+    FIXTURE=$dir/fixture PATH=$dir/empty:/usr/bin:/bin DISK_HEALTH_STATE=$dir/state \
+        DISK_HEALTH_LOG=$dir/log sh "$SCRIPT" >"$dir/out" 2>&1
+    rc=$?
+    expect_rc 2 && ok
 fi
 
 # 6 no devices

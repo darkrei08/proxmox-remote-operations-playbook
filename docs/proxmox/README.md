@@ -16,10 +16,10 @@ Private keys, passwords, tokens, and ISO images stay outside Git. This repositor
 
 | VMID | Hostname | OS | Observed address | Size | State |
 |---:|---|---|---|---|---|
-| 130 | `debian-test.example` | Debian 13 | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
-| 133 | `arch-test.example` | Arch Linux | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
-| 134 | `fedora-test.example` | Fedora 44 | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
-| 136 | `windows-test.example` | Windows 11 Pro | DHCP, check before use | 4 vCPU, 8 GiB, 64 GiB | running |
+| <test-vmid-1> | `debian-test.example` | Debian 13 | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
+| <test-vmid-2> | `arch-test.example` | Arch Linux | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
+| <test-vmid-3> | `fedora-test.example` | Fedora 44 | DHCP; verify before use | 2 vCPU, 2 GiB, 16 GiB | running |
+| <windows-test-vmid> | `windows-test.example` | Windows 11 Pro | DHCP, check before use | 4 vCPU, 8 GiB, 64 GiB | running |
 
 Addresses are DHCP observations, not reservations. Recheck with `pct exec <VMID> -- ip -4 -o addr show dev eth0` for LXC or `qm guest exec <VMID> -- ipconfig` for Windows.
 
