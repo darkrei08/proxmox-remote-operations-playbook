@@ -20,7 +20,7 @@ the two-step rename trick is not needed.
 | Local git topology | `<operator-repo-root>/proxmox-remote-operations-playbook` (main clone, clean, `main == origin/main`, `.git` 4.9M) + 3 Herdr worktrees under `<herdr-worktrees>/proxmox-remote-operations-playbook/` + 10 Pi workflow worktrees under `<pi-workflows>/projects/brave-river-de40-24c27d3216fa/...` and `dev-a931029a1180/...` | old | one shared `.git` for all worktrees | live Pi agents in `brave-river-de40` and `worktree-reactive-thinker`; that worktree is dirty (5 changes); a bash process in the main clone; this session runs in a workflow worktree |
 | Pi session / workflow state | 6 session dirs `<pi-sessions>/--root-...-proxmox-remote-operations-playbook--*` (19 sessions) + project dirs `<pi-workflows>/projects/proxmox-remote-operations-playbook-43f01d5513e8` and `brave-river-de40-24c27d3216fa` | old | identity is keyed by path/hash | historical only |
 | Engram memory | project `proxmox-remote-operations-playbook` (65 observations, 91 sessions, 238 prompts) + `woktree` (16 observations) | old | derived from `git_remote` | historical only |
-| In-repo / tooling refs | 5 tracked files, 15 lines (`docs/proxmox/*.md`, `odd/tasks/proxmox-ticket-mapping.md`) + `<herdr-worktrees>/.../dev/.fast/job-profile.json` | old | isolated | none right now |
+| In-repo / tooling refs | tracked docs files, 25 lines at the last count (9 files, this one included) (`docs/proxmox/*.md`, `odd/tasks/proxmox-ticket-mapping.md`) + `<herdr-worktrees>/.../dev/.fast/job-profile.json` | old | isolated | none right now |
 
 ## References: what happens to each
 
@@ -31,7 +31,7 @@ the two-step rename trick is not needed.
 - **Breaks unless updated:** worktree `.git` pointers (all point into the old
   `.git/worktrees`), absolute paths in `.fast/job-profile.json`, running agents
   whose cwd is inside the old tree, Pi resume keyed by the old cwd.
-- **Needs explicit update:** `origin` URL, the 5 tracked docs files, Herdr
+- **Needs explicit update:** `origin` URL, the tracked docs files, Herdr
   workspace/session records that reopen the old path.
 - **Must not be touched:** the 19 historical Pi session transcripts, old Pi
   workflow project dirs, and Engram observations under the old project. They
@@ -52,7 +52,8 @@ the two-step rename trick is not needed.
 3. **Repair git topology:** prune the 10 run-scoped Pi workflow worktrees, run
    `git worktree repair <path>` for each surviving worktree, then reopen Herdr
    from the new path and remove the old Herdr worktree base entries.
-4. **Update text refs:** edit the 5 tracked docs files and regenerate the
+4. **Update text refs:** recount (`git grep -c proxmox-remote-operations-playbook`),
+   edit the tracked docs files and regenerate the
    `.fast` profile. Commit normally.
 5. **Decide continuity and verify:** choose whether to accept a fresh
    Pi/Engram identity or bridge the old project (Engram has no rename API), then
