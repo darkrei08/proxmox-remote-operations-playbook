@@ -142,8 +142,9 @@ pilot before relying on it):
 
 - Tailscale split DNS keeps internal names resolving on the tailnet. Point it at the
   Technitium pair only after both answer.
-- OPNsense remains the DHCP owner and registers leases; the resolver serves the
-  corresponding forward and reverse records.
+- Once OPNsense owns DHCP (target, not verified), it registers leases and the
+  resolver serves the corresponding forward and reverse records. Until then the
+  current DHCP owner is unchanged.
 - Search domains and the `ts.net` names stay separate from the internal zone to avoid
   shadowing.
 
@@ -154,7 +155,7 @@ pilot before relying on it):
 | `dnsweaver` stops | New records missing; whether existing records persist is NOT VERIFIED | Test in the pilot; keep a zone snapshot |
 | Technitium primary down | Secondary serves replicated zones | Native clustering; test failover |
 | Proxmox host down | Both resolvers on it are gone | Second instance on a second physical host |
-| Wrong record deleted | Name fails or resolves wrongly | Dry-run, owner markers, zone backups before automation |
+| Wrong record deleted | Name fails or resolves wrongly | Zone snapshot and diff, reserved static records, scoped token, restore from the snapshot |
 | Token leaked | Zone writes by the attacker | Scoped token, rotation, LAN-only API |
 
 ## Migration and rollback outline
@@ -163,7 +164,7 @@ Migration is a separate approved unit, not this ticket.
 
 1. Export the Pi-hole configuration and record the current resolver addresses.
 2. Stand up Technitium next to Pi-hole, not replacing it.
-3. Mirror the static records and export the new Technitium zones before automation; then enable `dnsweaver` in dry-run, then for real.
+3. Mirror the static records, snapshot the zone, run `dnsweaver` with writes disabled if its version supports it, diff the proposed changes against the snapshot, then enable writes.
 4. Move one client (the Docker host) to Technitium and observe.
 5. Move DHCP and Tailscale split DNS.
 6. Keep Pi-hole configured and stopped for the agreed period.
