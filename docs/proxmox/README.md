@@ -67,6 +67,12 @@ Charted from a read-only audit of the WTR Pro node under map
 Nothing in this section has been applied to the host. Every proposal carries its
 baseline and rollback value and needs its own approved unit.
 
+## Docker application stack
+
+The Docker host and the applications it runs are inventoried in
+[docker-inventory.md](docker-inventory.md): running and dormant Compose projects, network
+exposures, privileges, resource footprint, reclaimable space and unresolved names.
+
 ## Software adoption
 
 | Document | Scope |
