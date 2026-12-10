@@ -1,0 +1,169 @@
+# #92 backup/restore verification + offline-egress run (disposable stacks)
+
+Date: 2026-12-10 (Europe/Rome). Coherent run window: 21:10:12-21:14:56+01:00.
+Figure class: **measured this run** for every figure below.
+
+Method: three disposable Compose stacks copied from `stacks/paperless/`
+into a temp dir (`.env` with generated secrets per stack, never printed),
+digest-pinned Paperless-ngx 3.5.1 / postgres:16-alpine / redis:7-alpine
+(cached on this host), profile-a limits on all three. Because
+`compose.yaml` fixes `container_name: paperless-*`, the stacks cannot
+coexist: they ran **sequentially** (A backed up and torn down, then B,
+then offline). Fixtures are synthetic only: the two born-digital txt
+fixtures of #89 plus `benchmarks/corpus/scanned/scan-it-clean-4.png`
+(already present, not regenerated).
+
+Note on a discarded first attempt (same hour, not used for the figures
+below): the exporter failed with `CommandError: That path doesn't exist`
+because the export target directory must exist first, and the offline
+API probe via `127.0.0.1` returned HTTP 400 (see DisallowedHost note
+below). Both were fixed (`mkdir -p` before export; `localhost` Host
+inside the container) and the run above repeated as one coherent pass.
+No security setting was weakened in either attempt.
+
+## Stack A (project `paperless-src`, port 18081) - measured this run
+
+Boot: login page HTTP 200 via `localhost` (poll 9); `createsuperuser`
+exit 0; token API HTTP 200. The 3 fixtures were dropped into `consume/`;
+the API reached 3/3 documents with non-empty content at the 20 s poll.
+
+| original_file_name | title | versions[0].checksum (prefix) | content_len |
+|---|---|---|---|
+| scan-it-clean-4.png | scan-it-clean-4 | `0c00a2b3ced3eb20...` | 337 |
+| smoke-born_digital-en-1.txt | smoke-born_digital-en-1 | `8d9d022d38ccb310...` | 463 |
+| smoke-born_digital-it-1.txt | smoke-born_digital-it-1 | `cb772e7baad61e47...` | 402 |
+
+Host SHA-256 of the fixtures before ingest matched the API checksums
+(all 64 hex chars; prefixes above).
+
+## Backup set from A - measured this run
+
+Exporter/importer CLI (3.5.1 `--help`, checked before use): both take a
+single positional path (`document_exporter <target>`,
+`document_importer <source>`). Neither exposes a `--no-clobber` or merge
+flag; relevant options are `--data-only`, `--passphrase`, `--batch-size`
+(importer) and filename/archive/thumbnail/zip options (exporter). The
+export target directory must already exist (first-attempt failure above).
+
+| Artifact | Size (bytes) | SHA-256 (prefix) | Notes |
+|---|---|---|---|
+| Native export (`document_exporter`) | 9 files copied out | manifest `94965d3ba0141601b8533b62899a1571d98a2e4cf161d191513536f3539bf3d9` | 3 originals + 1 archive PDF + 3 thumbnails + `manifest.json` (50,606 B) + `metadata.json`; exporter exit 0 |
+| `media.tgz` (volume tar via `exec tar`) | 75,712 | `c78fce3ee3b6b6c081...` | 13 entries (originals, archive, thumbnails, lock) |
+| `data.tgz` (volume tar via `exec tar`) | 14,299 | `8f2f8dd929015b9f...` | 35 entries |
+| `db.sql` (`pg_dump` via db container) | 271,572 | `b258a77c4bc922f5...` | plain SQL dump, exit 0 |
+
+All artifacts lived only in the temp dir and were deleted at cleanup;
+hashes above are the recorded provenance, not retained dumps.
+
+## Stack B restore (project `paperless-dst`, port 18082, fresh volumes, different secret) - measured this run
+
+Boot: login HTTP 200 (poll 10); `createsuperuser` exit 0 (same username
+as A, different deployment); initial document count 0. The export was
+copied into the B webserver and `document_importer <source>` ran with
+exit 0, printing the expected `Found existing user(s), this might
+indicate a non-empty installation` warning (the pre-created superuser)
+and proceeding. Result: count 3/3 with content.
+
+| original_file_name | A checksum | B checksum | Verdict | content_len A -> B |
+|---|---|---|---|---|
+| scan-it-clean-4.png | `0c00a2b3ced3eb20...` | `0c00a2b3ced3eb20...` | MATCH | 337 -> 337 |
+| smoke-born_digital-en-1.txt | `8d9d022d38ccb310...` | `8d9d022d38ccb310...` | MATCH | 463 -> 463 |
+| smoke-born_digital-it-1.txt | `cb772e7baad61e47...` | `cb772e7baad61e47...` | MATCH | 402 -> 402 |
+
+Spot-check (B, first document by name): `scan-it-clean-4.png` content
+begins `scanned fixture 4 language it\n\nregistra totale sezione totale
+Fratica allegato @\n...` - the OCR text layer survived the round trip.
+
+### Double-import guard - measured this run, classified honestly
+
+The importer was run a second time against the same export on B.
+Actual behaviour: exit 1, **refusal by exception, no duplicates**.
+Output warnings first (`Found existing documents(s), this might
+indicate a non-empty installation`), then during file copy:
+
+```
+FileExistsError: /usr/src/paperless/media/documents/originals/0000001.txt
+```
+
+Document count before = 3, after = 3 (checksums and content lengths
+unchanged). So the guard holds for counts/no-duplication, but it is not
+a clean "already imported" check: the importer starts copying and
+crashes on the first colliding original. 3.5.1 has no `--no-clobber`
+flag to request a gentler refusal (see CLI note above).
+
+## Offline run (project `paperless-off`, `internal: true`) - measured this run
+
+Boot with `compose.yaml` + `compose.profile-a.yaml` +
+`compose.offline.yaml`: all three services healthy internally
+(webserver healthy at poll 13); `docker compose ps` shows **no
+published port** for the webserver. Host `curl` to the would-be
+loopback port: HTTP 000, curl exit 7 (connection refused) - the known
+Compose 2.26 internal-network publish limitation (PR #107, documented
+in `stacks/paperless/README.md`), **not weakened**: access was via
+`docker compose exec` curl inside the webserver instead.
+
+One refinement of the documented procedure, measured here: inside the
+container `http://127.0.0.1:8000/accounts/login/` returns HTTP 400
+(DisallowedHost, as in #89, because `PAPERLESS_URL` restricts Host),
+while `http://localhost:8000/...` returns HTTP 200. Token and document
+API calls therefore used `localhost` as Host via exec-curl; no
+`ALLOWED_HOSTS`/security setting was changed.
+
+Ingestion offline behaved as online: 1 txt (`smoke-born_digital-it-1.txt`)
++ 1 scanned PNG (`scan-it-clean-4.png`) via the `consume/` bind mount
+reached 2/2 with non-empty content at the 20 s poll, with checksums
+matching Stack A's table for the same fixtures (`cb772e7b...` /
+`0c00a2b3...`, content_len 402 / 337 - the OCR/content proof of the
+offline processing path). A's export `manifest.json` SHA-256
+(`94965d3b...6f3539bf3d9`, 50,606 B) was the reference recorded before
+A was torn down; the offline documents' checksums verify against it
+without any network access.
+
+Egress probe inside the offline webserver: `curl https://example.com`
+failed immediately with **curl (6) Could not resolve host:
+example.com**, HTTP 000, exit 6 - DNS-class failure on the internal
+network, repeated identically on a second probe. No egress on the
+processing path.
+
+## NOT RUN
+
+- Volume-tar restore into B (`media.tgz`/`data.tgz` untarred into a
+  fresh stack): NOT RUN - the native importer path was used, per
+  ticket order. The tars were produced and hashed only.
+- `pg_dump` restore into B: NOT RUN (same reason).
+- Encrypted (`--passphrase`) or zip (`-z`) export/import variants:
+  NOT RUN.
+- Cross-deployment refusal beyond the double-import on B (e.g.
+  importing the same export into a third deployment, or into a
+  non-empty production-like instance): NOT RUN.
+- Hard host-firewall egress deny beyond the Compose `internal: true`
+  network: NOT RUN (Compose network alone is not presented as a
+  security boundary, per `stacks/paperless/README.md`).
+
+## Acceptance map (#92) - honest status
+
+Run provenance: implementation run `659034b4`, independent review
+`32fe485c` (read-only; stacks already destroyed).
+
+| Acceptance item | Status |
+|---|---|
+| Restore reproduces documents + document hashes | **PROVEN** (B count 3/3, checksum + content_len MATCH per doc) |
+| Restore reproduces exported `manifest.json` | **NOT PROVEN** - B was never re-exported; document checksums were compared, the manifest artifact itself was not reproduced or hash-compared |
+| Offline pipeline (ingest + OCR with egress disabled) | **PROVEN** for consume-dir ingestion + OCR text (2/2 with content via exec-curl API) |
+| Retrieval/search explicitly exercised | **PARTIAL** - documents were fetched by count/content via the API; the search endpoint was not exercised |
+| Update check never on processing path | **NOT VERIFIED** - no update-check behaviour was observed or tested in either run |
+| Per-deployment backup sets | **NOT PROVEN beyond one set** - one backup set from A was produced and restored into B (different secret); no second deployment's set or set-isolation proof was attempted |
+| Cross-deployment restore refused | **NOT SATISFIED beyond double-import** - A->B restore succeeded by design (native importer); only the double-import-into-non-empty-B guard was observed (exit 1 crash-refusal). Refusal toward a third/non-empty deployment: NOT RUN (above) |
+
+Issue #92 therefore remains open for the items marked NOT PROVEN /
+NOT VERIFIED / NOT SATISFIED above; the proven parts are the
+native exporter/importer round-trip and the offline processing path.
+
+## Cleanup - measured this run
+
+After each stack: `docker compose down -v` for `paperless-src`,
+`paperless-dst`, and `paperless-off` (an EXIT trap re-ran all three
+downs as a safety net). Verified afterwards: no `paperless-*`
+containers, volumes, or networks; temp dir removed; ports
+18081/18082/18083 free (`ss`); `git status` shows only this evidence
+doc on branch `test/v05-backup-restore`. Nothing committed.
