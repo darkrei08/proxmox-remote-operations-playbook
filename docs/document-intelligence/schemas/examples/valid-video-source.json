@@ -1,0 +1,30 @@
+{
+  "contract_version": "1.0.0",
+  "tenant_boundary_class": "household",
+  "source_kind": "video",
+  "source": {
+    "system": "media-drop",
+    "external_id": "clip-0001",
+    "original_filename": "clip.mp4",
+    "mime_type": "video/mp4",
+    "size_bytes": 52428800
+  },
+  "content_hash": {
+    "algorithm": "sha256",
+    "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "basis": "original_file"
+  },
+  "storage_roles": {
+    "source_drop": "source-drop",
+    "archive_destination": "archive",
+    "export_destination": "export"
+  },
+  "idempotency": {
+    "natural_key": "household|media-drop|clip-0001",
+    "duplicate_policy": "no_op"
+  },
+  "provenance_ref": "urn:provenance:example-0002",
+  "failure_state": {
+    "state": "accepted"
+  }
+}

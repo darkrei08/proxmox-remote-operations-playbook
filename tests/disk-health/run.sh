@@ -15,11 +15,12 @@ ok() { printf 'PASS %s\n' "$name"; pass=$((pass+1)); }
 
 info='{"serial_number":"SER1","device":{"type":"ata"}}'
 attrs() {
-    # $1 crc, $2 realloc, $3 pending; empty means the attribute is absent
+    # $1 crc, $2 realloc, $3 pending, $4 temperature; empty means absent
     t=""
     [ -n "$1" ] && t="$t{\"id\":199,\"raw\":{\"value\":$1}},"
     [ -n "$2" ] && t="$t{\"id\":5,\"raw\":{\"value\":$2}},"
     [ -n "$3" ] && t="$t{\"id\":197,\"raw\":{\"value\":$3}},"
+    [ -n "${4:-}" ] && t="$t{\"id\":194,\"raw\":{\"value\":$4}},"
     printf '{"ata_smart_attributes":{"table":[%s]}}' "${t%,}"
 }
 
@@ -27,14 +28,16 @@ attrs() {
 new_case() {
     name=$1
     dir=$TMP/$name
-    mkdir -p "$dir/bin" "$dir/fixture" "$dir/state"
+    HWMON_PATH=""; TEMP_WARN=""; TEMP_CRIT=""
+    mkdir -p "$dir/bin" "$dir/fixture/hwmon" "$dir/state"
     cat > "$dir/bin/smartctl" <<'EOF'
 #!/bin/sh
 dev=""; mode=""
 for a in "$@"; do
-    case $a in /dev/*) dev=$a ;; -i) mode=i ;; -A) mode=A ;; --scan) mode=scan ;; esac
+    case $a in /dev/*) dev=$a ;; -i) mode=i ;; -A) mode=A ;; --scan) mode=scan ;; --scan-open) mode=scan-open ;; esac
 done
 [ "$mode" = scan ] && { cat "$FIXTURE/scan"; exit 0; }
+[ "$mode" = scan-open ] && { cat "$FIXTURE/scan-open" 2>/dev/null; exit 0; }
 [ "$mode" = i ] && [ -f "$FIXTURE/info_rc" ] && exit "$(cat "$FIXTURE/info_rc")"
 [ "$mode" = A ] && [ -f "$FIXTURE/attrs_rc" ] && { cat "$FIXTURE/A_${dev##*/}" 2>/dev/null; exit "$(cat "$FIXTURE/attrs_rc")"; }
 cat "$FIXTURE/${mode}_${dev##*/}" 2>/dev/null
@@ -47,6 +50,9 @@ EOF
 
 run() {
     FIXTURE=$dir/fixture PATH=$dir/bin:$PATH \
+        HWMON_ROOT=${HWMON_PATH:-$dir/fixture/hwmon} \
+        DISK_HEALTH_TEMP_WARN=${TEMP_WARN:-} \
+        DISK_HEALTH_TEMP_CRIT=${TEMP_CRIT:-} \
         DISK_HEALTH_STATE=$dir/state DISK_HEALTH_LOG=${LOG_PATH:-$dir/log} \
         DISK_HEALTH_LOCK_WAIT=${LOCK_WAIT:-5} \
         DISK_HEALTH_MAX_LOG_BYTES=${MAX_LOG_BYTES:-1048576} \
@@ -97,6 +103,7 @@ fi
 # 6 no devices
 new_case no-devices
 : > "$dir/fixture/scan"
+: > "$dir/fixture/scan-open"
 run
 expect_rc 2 && ok
 
@@ -195,6 +202,63 @@ printf 'garbage\n' > "$dir/state/SER1.crc"
 printf '%s' "$(attrs 4 0 0)" > "$dir/fixture/A_sda"
 run
 expect_rc 2 && expect_log 'state-corrupt' && [ "$(cat "$dir/state/SER1.crc")" = 4 ] && ok
+
+# 19 --scan reports SATA as scsi: fall back to --scan-open and keep the disk
+new_case scan-open-fallback
+printf '/dev/sda -d scsi # /dev/sda, SCSI device\n' > "$dir/fixture/scan"
+printf '/dev/sda -d sat # /dev/sda, ATA device\n' > "$dir/fixture/scan-open"
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+run
+expect_rc 0 && expect_log '/dev/sda serial=SER1' && ok
+
+# 20 both scans empty: still fail closed with the existing message and exit code
+new_case both-scans-empty
+: > "$dir/fixture/scan"
+: > "$dir/fixture/scan-open"
+run
+expect_rc 2 && grep -q 'no ATA devices found by smartctl --scan' "$dir/out" && ok
+# 25 hwmon sensors are identified by name and label, not by hwmonN
+new_case hwmon-sensors
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+mkdir -p "$dir/hwmon/hwmon7" "$dir/hwmon/hwmon3"
+printf 'nvme\n' > "$dir/hwmon/hwmon7/name"
+printf '45000\n' > "$dir/hwmon/hwmon7/temp1_input"
+printf 'Composite\n' > "$dir/hwmon/hwmon7/temp1_label"
+printf 'k10temp\n' > "$dir/hwmon/hwmon3/name"
+printf '55000\n' > "$dir/hwmon/hwmon3/temp1_input"
+HWMON_PATH=$dir/hwmon run
+expect_rc 0 && expect_log 'hwmon nvme/Composite temp=45C ok' && expect_log 'hwmon k10temp temp=55C ok' && ok
+
+# 24 missing hwmon root is unavailable, not a failure
+new_case hwmon-missing
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+HWMON_PATH=$dir/no-such-hwmon run
+expect_rc 0 && expect_log 'hwmon UNKNOWN root=.* unavailable' && ok
+
+# 21 critical temperature fails the run
+new_case hwmon-critical
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+mkdir -p "$dir/hwmon/hwmon5"
+printf 'nvme\n' > "$dir/hwmon/hwmon5/name"
+printf '95000\n' > "$dir/hwmon/hwmon5/temp1_input"
+printf 'Composite\n' > "$dir/hwmon/hwmon5/temp1_label"
+HWMON_PATH=$dir/hwmon TEMP_WARN=70 TEMP_CRIT=80 run
+expect_rc 1 && expect_log 'CRITICAL threshold=80' && ok
+
+# 22 warning temperature logs but keeps exit 0
+new_case hwmon-warning
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+mkdir -p "$dir/hwmon/hwmon5"
+printf 'nvme\n' > "$dir/hwmon/hwmon5/name"
+printf '65000\n' > "$dir/hwmon/hwmon5/temp1_input"
+HWMON_PATH=$dir/hwmon TEMP_WARN=50 TEMP_CRIT=80 run
+expect_rc 0 && expect_log 'WARN threshold=50' && ok
+
+# 23 HDD temperature comes from SMART attribute 194
+new_case hdd-temperature
+printf '%s' "$(attrs 0 0 0 45)" > "$dir/fixture/A_sda"
+run
+expect_rc 0 && expect_log 'temp=45C' && ok
 
 printf '\n%s passed, %s failed\n' "$pass" "$failed"
 [ "$failed" -eq 0 ]

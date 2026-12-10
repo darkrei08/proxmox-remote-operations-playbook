@@ -18,5 +18,8 @@ artifacts/
 # Local semantic index.
 .codegraph/
 
+__pycache__/
+*.pyc
+
 # Local Archify working artifacts; deliverables live under docs/assets/.
 .archify/

@@ -57,7 +57,12 @@ PY
 
 git diff --check
 bash -n scripts/proxmox/*.sh scripts/remote-access/*
+bash tests/disk-health/run.sh
+bash tests/privacy-scan/run.sh
+bash scripts/checks/privacy-scan.sh $(git ls-files '*.md' '*.sh' '*.yml' '*.yaml')
 ```
+
+With `gh` authenticated, `bash scripts/checks/privacy-scan.sh --github` scans issue and pull request bodies and comments before publishing. The scan prints only the source, the category and the line numbers, never the matched value.
 
 When the relevant tools are installed, also run YAML parsing, `ansible-playbook --syntax-check`, PowerShell AST parsing, `ansible-lint`, `yamllint`, and XML validation. Never install tools only to make a contribution appear verified; report `NOT RUN` with the reason.
 

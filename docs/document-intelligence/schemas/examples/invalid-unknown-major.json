@@ -1,0 +1,30 @@
+{
+  "contract_version": "2.0.0",
+  "tenant_boundary_class": "personal",
+  "source_kind": "document",
+  "source": {
+    "system": "scanner-drop",
+    "external_id": "bundle-0003",
+    "original_filename": "scan.pdf",
+    "mime_type": "application/pdf",
+    "size_bytes": 1024
+  },
+  "content_hash": {
+    "algorithm": "sha256",
+    "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "basis": "original_file"
+  },
+  "storage_roles": {
+    "source_drop": "source-drop",
+    "archive_destination": "archive",
+    "export_destination": "export"
+  },
+  "idempotency": {
+    "natural_key": "personal|scanner-drop|bundle-0003",
+    "duplicate_policy": "no_op"
+  },
+  "provenance_ref": "urn:provenance:example-0004",
+  "failure_state": {
+    "state": "pending"
+  }
+}

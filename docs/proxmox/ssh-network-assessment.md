@@ -1,0 +1,271 @@
+# SSH and network read-only assessment (issues #32/#34, Ticket J)
+
+Status: `READ-ONLY ASSESSMENT`. Every value below is a read-only sample from
+2026-12-10 22:32 +01:00 on kernel `7.0.14-30-pve` (uptime about 15 days, load
+average about `11.7 / 9.7 / 8.1` on 16 CPUs: a busy-host sample). No sshd,
+fail2ban, CrowdSec, firewall, bridge, NIC, MTU, or sysctl change was made, and
+no password-authentication attempt, port scan, or bandwidth test was run. Any
+candidate in this document is text only and `WAITING APPROVAL` under its own
+gate. Host-key verification disabling and public management exposure are
+explicit non-goals.
+
+Baseline documents read first: issues [#32](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/32)
+and [#34](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/34),
+the network/SSH items of [proxmenux-audit.md](proxmenux-audit.md) and
+[community-scripts-audit.md](community-scripts-audit.md) (grep only; those
+audits were not re-run), and [truenas-arc-analysis.md](truenas-arc-analysis.md)
+for the Wave D NFS classes. No `network-architecture.md` exists in this
+directory (checked with `ls docs/proxmox`). Private values (host address,
+hostname, serials, key material or fingerprints, usernames beyond role
+classes, guest identifiers and names) are never recorded; counts and classes
+only. Bridge and predictable NIC names below (`vmbr0`, `eno1` class) are
+generic classes, as in the prior audits.
+
+## SSHD host
+
+Effective configuration from `sshd -T` (classes; algorithms as counts only):
+
+| Field | Observed class/value |
+|---|---|
+| Port | standard class, 1 listener (IPv4+IPv6 wildcard class: 2 listen entries) |
+| `PermitRootLogin` | `yes` |
+| `PasswordAuthentication` | `yes` |
+| `PubkeyAuthentication` | `yes` |
+| `KbdInteractiveAuthentication` | `no` |
+| `MaxAuthTries` | `6` (effective; the prior ProxMenux audit found no active line, so this is the distribution default, not the ProxMenux installer's `3` — see below) |
+| `ClientAliveInterval` / `ClientAliveCountMax` | `0` / `3` (server keepalive probes disabled) |
+| `TcpKeepAlive` | `yes` |
+| `Compression` | `yes` |
+| `X11Forwarding` / `AllowTcpForwarding` | `yes` / `yes` |
+| Cipher count | 6 (5 AES-family class, 1 ChaCha-class; 0 CBC-class) |
+| MAC count | 10 (0 MD5-class) |
+| Kex count | 8 |
+| Host-key algorithms count | 16 |
+| Service state | `ssh` enabled and active (window runs load average about 5-12 through the samples) |
+
+Auth-method classes from the retained systemd journal, `ssh` unit, last
+7 days (aggregates only; retained-journal window, see the log2ram note in
+[proxmenux-audit.md](proxmenux-audit.md)):
+
+| Journal class | Count class (7 days) |
+|---|---|
+| `Accepted publickey` | 1000-9999 (about 1.5 thousand; agent/automation traffic dominates this host's SSH) |
+| `Accepted` (all) | 1000-9999, same order as publickey |
+| `Failed password` | none |
+| `Failed publickey` | none |
+| `Invalid user` | none |
+| `Connection closed` | 10-99 |
+
+Reading: every accepted login in the retained window is key-based and no
+password or invalid-user failure classes appear at all. That supports the
+key-only hardening candidate below, but it is a 7-day retained-journal
+window on a LAN-class host, not evidence about the host's longer exposure
+history.
+
+## Keys and login accounts
+
+| Surface | Observed class |
+|---|---|
+| Host root account `authorized_keys` | 5 keys (count only; no material or fingerprints recorded) |
+| Other home accounts with keys | none (0 accounts, 0 keys) |
+| Non-root accounts with a login shell (`/etc/passwd`, uid >= 1000 class) | none |
+| SSH latency from this control host, `ssh true` over the existing key (3 runs, ms rounded) | 218 / 201 / 202 ms end-to-end (process spawn, banner, auth, exit) |
+| SSH banner time from this control host (3 runs, ms rounded) | about 18 / 18 / 17 ms, SSH-2.0 banner class |
+
+Reading: banner latency is LAN-class (tens of ms); the roughly 200 ms
+end-to-end run is dominated by client process/auth overhead, not the
+network. Root is the only login account class on this host, so there is no
+non-root key-only fallback account: any `PermitRootLogin` change must keep
+key-based root login working or use console recovery (see candidates).
+No throughput or iperf-class test was run (forbidden by this ticket), so
+SSH transfer throughput remains `NOT VERIFIED`.
+
+## fail2ban, CrowdSec, host firewall
+
+| Surface | Observed class |
+|---|---|
+| fail2ban | binary present, service enabled and active |
+| fail2ban jails | 3 jails loaded; `Currently banned` none in all 3 at sample time |
+| CrowdSec | binary absent, unit not found, not running (absent class, not a disabled install) |
+| `pve-firewall status` | `disabled/running`: the service runs, but the datacenter firewall is not enabled (no `firewall:` option in the datacenter config class) |
+| Guest firewall opt-in | none (0 guest configs carry a `firewall:` option class) |
+| Firewall ruleset files | datacenter config present with only a small non-comment line count class; no global firewall ruleset file class present |
+| nftables backend | nftables present; the only table class present is fail2ban's own (`f2b-table` class) |
+| iptables backend | legacy backend class (`iptables-legacy`); filter table shows only the 3 default chain policies, all `ACCEPT`, no rules |
+
+Reading: the host packet-filter posture is "LAN-trusted by default": no
+PVE firewall ruleset is enabled at host or guest level, the legacy iptables
+filter table is empty policy-`ACCEPT`, and the only nftables table is
+fail2ban's ban set. Access control on this host therefore rests on LAN
+placement, key-based SSH, and fail2ban sshd-class bans, not on a host
+firewall. Whether that is acceptable is a policy decision tied to the
+separate OPNsense map (#6); this ticket makes no deployment proposal.
+
+## Network
+
+| Surface | Observed class |
+|---|---|
+| Bridges | 2 bridge-class interfaces (`vmbr0` class and its VLAN-10 child class), both up |
+| Physical NICs | 2 predictable-name NICs, driver class `igc` on both; 1 up, 1 down |
+| Up NIC link | 2500 Mb/s class (2.5 Gb/s), full duplex, auto-negotiation on, carrier present |
+| Down NIC link | no link (speed/duplex/carrier unreadable classes), auto-negotiation on |
+| NIC error counters (up NIC) | CRC, missed, aborted, carrier, window, length and align error classes all 0; `tx_deferred_ok` small single-digit class; collisions 0 |
+| MTU | 1500 uniform: both bridges and both physical NICs |
+| Bonding/teaming | none (0 bond-class interfaces) |
+| Guest NIC aggregates (host config files, counts only) | 32 net entries total across guests: 2 virtio-class (the VM class), the rest veth/tap container class; live veth count class 11, live tap count class 2 |
+| Offload flags (both physical NICs, presence classes) | receive and transmit checksumming on, TCP segmentation offload on, generic segmentation offload on, generic receive offload on, large receive offload off (fixed class) |
+| IPv4 forwarding | on (native PVE requirement; the ProxMenux-named duplicate sysctl file is inventoried in the ProxMenux audit) |
+
+Reading: one 2.5 Gb/s NIC carries management, storage-client, and guest
+traffic; the second NIC is down and unlinked, so traffic segregation onto
+it is a physical/cabling unit, not a config toggle. Error counters are
+clean on the up NIC at sample time. MTU is end-to-end 1500 on every host
+surface checked; end-to-end MTU beyond this host is `NOT VERIFIED` (no
+path probe evidence), so no jumbo-frame proposal is made.
+
+## Storage traffic
+
+- NFS client (host): 16 mount lines of one NFS source class, all
+  `vers=4.2` class over TCP (host `/proc/mounts` class read; server
+  identity not recorded). The route to that source class resolves via the
+  bridge device class, and exactly 1 established host connection to the
+  NFS service port class was present at sample time. The NFS server also
+  processes TCP 2049 class traffic for in-guest clients; no per-export or
+  per-client state is claimed here.
+- NFS server classes (Wave D, from
+  [truenas-arc-analysis.md](truenas-arc-analysis.md), not re-probed
+  in-guest): versions `3 / 4 / 4.1 / 4.2` enabled inside the storage
+  guest, TCP listener on 2049 (IPv4+IPv6), rpcbind on 111. The host mounts
+  only the 4.2 class.
+- PBS path class: 1 `pbs` storage type and 1 `nfs` storage type in the
+  host storage inventory (type counts only). Per the prior audits
+  ([backup-inventory.md](backup-inventory.md),
+  [service-dependency-graph.md](service-dependency-graph.md)) the PBS
+  guest/container runs on this same host and its datastore is itself an
+  NFS mount from the storage guest, so backup traffic is host-local in
+  the loop sense: host -> bridge -> storage guest (NFS) -> back to the
+  local PBS guest. Packet-level path is `NOT VERIFIED` (route-device
+  class only, no capture).
+- iSCSI: no iSCSI sessions class (`iscsid` inactive, 0 sessions), no
+  iSCSI storage type in the inventory. The multipath binary is present
+  and `multipathd` is active, but with no multipath storage type present
+  it has no multipath topology to manage on this evidence.
+- SMB: `smbd`, `nmbd` and `winbind` services are all active class on the
+  host (presence only; no share was read or tested). SMB throughput is
+  `NOT VERIFIED`.
+
+## Remote access
+
+| Surface | Observed class |
+|---|---|
+| Tailscale on the host | binary absent, unit masked and inactive (matches the `no-binary`, masked class already recorded in [service-dependency-graph.md](service-dependency-graph.md)) |
+| DERP vs direct | `NOT VERIFIED`: no readable Tailscale state class exists on this host, and none is claimed |
+
+Ticket #82 owns any Tailscale design; nothing here designs or proposes it.
+
+## Existing modifications touching network/SSH
+
+From the prior audits (grep only, not re-audited) plus this ticket's
+read-only unit presence classes:
+
+| Surface | State class |
+|---|---|
+| ProxMenux bridge tuning (`proxmenux-fwbr-tune` service + helper + udev rule) | unit enabled and active; writes loose/off reverse-path classes on virtual bridge interfaces. Live sample on the main bridge reads `rp_filter=2`, matching the global loose class and contradicting the helper's intended off class (cause `NOT VERIFIED`, as in the ProxMenux audit) |
+| ProxMenux network sysctl (`99-network.conf`) | present (buffers, redirects/source-route off, loose `rp_filter=2`, ICMP/TCP tuning classes per the prior audit) |
+| ProxMenux fail2ban jail + monitor ignore list | installed per the prior audit; the monitor unit is enabled and active, so the jail's log source still exists. Removing it is tied to the monitor verdict (OPS-17), not to this ticket |
+| ProxMenux sshd hardening (`MaxAuthTries 3` in `fail2ban_installer.sh`) | not in effect: no active `MaxAuthTries` line and the effective value is the distribution `6` (above). Whether it was ever applied and reverted is `NOT VERIFIED` |
+| Persistent adapter `.link` files | installed per the prior audit; both pinned names are load-bearing for the saved network config |
+| Community Scripts artifacts | per the prior audit, nothing Community-Scripts-attributed touches SSH or network security posture; fail2ban was already active then |
+| SATA ALPM unit (Wave H) | present and enabled/active class; writes `scsi_host` link policy only, mentioned here only as known from Wave H. It touches neither SSH nor NIC/driver state |
+
+## Analysis
+
+- SSH throughput/stability: no bandwidth test was run, so throughput is
+  `NOT VERIFIED`. Stability evidence that does exist: banner about 18 ms,
+  end-to-end key login about 200 ms from this control host, and zero
+  failed/invalid auth classes in the retained 7-day journal. The 10-99
+  `Connection closed` class with server keepalive disabled
+  (`ClientAliveInterval 0`) is consistent with idle agent sessions ending
+  without probes, but connection churn of that size is also normal
+  automation behaviour; no lockout or stall is claimed from it.
+- Keepalive: server-side probes are off while TCP keepalive is on. On a
+  LAN-class path with 1000-9999 class accepted logins per 7 days,
+  dead-session detection is the only concrete gap, and it is
+  a minor one.
+- MTU end-to-end: uniform 1500 on host bridges/NICs; beyond the host is
+  `NOT VERIFIED`. No jumbo proposal without path evidence.
+- Access-control posture: key-only in practice (all accepted logins
+  publickey, 0 password failures), but not key-only in configuration —
+  `PermitRootLogin yes` plus `PasswordAuthentication yes` means a root
+  password, if one were ever set or guessed into existence, would be
+  accepted from any LAN-reachable source. The host firewall is disabled
+  at datacenter and guest level and the legacy filter table is empty
+  policy-`ACCEPT`; fail2ban (3 jails, 0 currently banned) is the only
+  reactive control. That is the headline gap, and it is a configuration
+  class, not an observed intrusion.
+
+## Smallest gated candidates (TEXT ONLY, WAITING APPROVAL)
+
+Nothing below was executed. Each candidate is its own approved unit with
+an open second session held throughout; rollback restores the recorded
+prior value.
+
+1. **Key-only root (hardening, evidence-supported).** Set
+   `PasswordAuthentication no` and `PermitRootLogin prohibit-password`
+   in a drop-in, validate with `sshd -t`, reload. Evidence: all 1000-9999
+   class accepted logins in 7 days are publickey and failure classes are
+   none, and root key login (5 keys) is the only login path that exists.
+   Gate: keep one authenticated session open, confirm a second fresh key
+   login before closing the first, console access available. Rollback:
+   restore `PasswordAuthentication yes` / `PermitRootLogin yes` (today's
+   effective values) and reload.
+2. **Server keepalive (stability, minor).** Set `ClientAliveInterval 60`
+   with `ClientAliveCountMax 3` in a drop-in (today: `0` / `3`). Evidence:
+   keepalive disabled today with a 10-99 `Connection closed` class in
+   7 days. Rollback: restore `ClientAliveInterval 0` and reload.
+3. **Compression off (throughput candidate, measurement first).**
+   `Compression no` (today: `yes`) only inside a unit that first measures
+   a fixed-size transfer both ways; on a LAN-class path compression
+   usually costs CPU, but throughput here is `NOT VERIFIED`, so this
+   candidate is measurement-gated, not evidence-supported yet. Rollback:
+   restore `Compression yes` and reload.
+4. **fail2ban monitor-jail removal (tied to OPS-17, not standalone).**
+   No sshd-jail tuning is proposed on current evidence (3 jails, 0 banned,
+   0 failure classes). The only supported jail action is the one already
+   recorded in [proxmenux-audit.md](proxmenux-audit.md): remove the
+   ProxMenux monitor jail/filter/ignore files when the monitor itself is
+   removed, then reload fail2ban. Rollback: restore the removed files and
+   reload.
+
+Explicit no-change calls: `AllowTcpForwarding` and `X11Forwarding`
+stay `yes` (agent workflows may depend on them; no evidence supports
+disabling); the `MaxAuthTries` effective `6` is left alone unless
+candidate 1 opens its own unit (the inactive ProxMenux `3` was never in
+effect and is not revived here); no NIC, bridge, MTU, offload, or
+segregation change is proposed — the down second NIC and the disabled
+PVE firewall are noted as dependency facts for the separate OPNsense
+map (#6) and ticket #82, not designed here.
+
+## Verification
+
+| Command | Result |
+|---|---|
+| Markdown relative-link check from [CONTRIBUTING.md](../../CONTRIBUTING.md) | `PASS` (see final report) |
+| `git diff --check` | `PASS` (see final report) |
+| `bash scripts/checks/privacy-scan.sh docs/proxmox/ssh-network-assessment.md docs/proxmox/README.md` | `PASS` (see final report) |
+
+## NOT RUN
+
+| Item | Reason |
+|---|---|
+| Any sshd config edit, reload, `fail2ban`/`crowdsec` change, firewall, bridge/NIC/MTU, or sysctl mutation | Forbidden by this ticket; candidates are text only, `WAITING APPROVAL` |
+| Password-authentication attempts of any kind | Forbidden; only the existing key path was used |
+| Port scans beyond the single known SSH port class | Forbidden; one banner read per latency run on the known port only |
+| iperf or any bandwidth/throughput test | Forbidden by this ticket; SSH throughput is `NOT VERIFIED` |
+| SMB share read or throughput test | Presence class only; a share test is its own gated unit |
+| In-guest NFS/PBS probing | Server-side NFS classes taken from Wave D; only host-side route/mount classes were read |
+| MTU path probing (jumbo evidence) | No path evidence gathered; end-to-end MTU beyond the host is `NOT VERIFIED` |
+| DERP-vs-direct Tailscale determination | No readable state class on this host; owned by ticket #82 |
+| Executing any ProxMenux or Community Scripts code | Forbidden; prior audits grepped, units checked for presence/state only |
+| OPNsense migration design or deployment | Explicitly independent (map #6); dependency notes only |
+| `git push`, merge, or tag | Forbidden by this ticket; the branch stays in `DEVELOPMENT` pending explicit merge authorization |

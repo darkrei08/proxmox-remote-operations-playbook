@@ -52,7 +52,8 @@ Every tracked directory and root file, with its purpose. Files inside a director
 │   ├── agents/                    # Agent-facing conventions: issue tracker, triage labels, domain docs.
 │   ├── proxmox/                   # Proxmox host, guests, automation evidence, compatibility, backup, retention.
 │   ├── windows/                   # Windows guest build, VirtIO, graphics, tuning, evidence, limits.
-│   └── remote-access/             # Tailscale, browser access, CLI login, SSH forwarding, security, troubleshooting.
+│   ├── remote-access/             # Tailscale, browser access, CLI login, SSH forwarding, security, troubleshooting.
+│   └── document-intelligence/     # Generic Paperless-based Document Intelligence Stack (added with its first content, map #63 / WF-01).
 ├── odd/                           # Task evidence and decision history (task mirrors and logs).
 └── .fast/                         # Local tooling cache; only its .gitignore is tracked.
 ```

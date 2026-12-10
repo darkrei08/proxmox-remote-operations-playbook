@@ -6,6 +6,11 @@
 # Install as /usr/local/bin/disk-health.sh and run from
 # /etc/cron.d/disk-health, for example: 17 6 * * * root /usr/local/bin/disk-health.sh
 #
+# It also snapshots temperatures: hwmon sensors (identified by their stable
+# name and label, never by the hwmonN number) and the ATA temperature already
+# present in SMART attribute 194, else 190. No extra smartctl call is made.
+# A missing or unreadable sensor is logged as unavailable, never as critical.
+#
 # Why the host and not the guest: a storage VM with passthrough virtio-scsi
 # disks sees "SMART support is: Unavailable", so it cannot watch link or
 # media errors. Only the host has the real ATA devices.
@@ -19,13 +24,20 @@
 #
 # Environment overrides exist for offline tests:
 #   DISK_HEALTH_STATE, DISK_HEALTH_LOG, DISK_HEALTH_MAX_LOG_BYTES,
-#   DISK_HEALTH_LOCK_WAIT
+#   DISK_HEALTH_LOCK_WAIT, HWMON_ROOT, DISK_HEALTH_TEMP_WARN,
+#   DISK_HEALTH_TEMP_CRIT
 set -u
 
 STATE=${DISK_HEALTH_STATE:-/var/lib/disk-health}
 LOG=${DISK_HEALTH_LOG:-/var/log/disk-health.log}
 MAX_LOG_BYTES=${DISK_HEALTH_MAX_LOG_BYTES:-1048576}
 LOCK_WAIT=${DISK_HEALTH_LOCK_WAIT:-300}
+HWMON=${HWMON_ROOT:-/sys/class/hwmon}
+TEMP_WARN=${DISK_HEALTH_TEMP_WARN:-60}
+TEMP_CRIT=${DISK_HEALTH_TEMP_CRIT:-70}
+case $TEMP_WARN in ''|*[!0-9]*) TEMP_WARN=60 ;; esac
+case $TEMP_CRIT in ''|*[!0-9]*) TEMP_CRIT=70 ;; esac
+[ "$TEMP_CRIT" -ge "$TEMP_WARN" ] || TEMP_CRIT=$TEMP_WARN
 LOCK=$STATE/lock
 alerted=0
 unknown=0
@@ -40,6 +52,54 @@ alert() {
 
 logline() {
     printf '%s\n' "$1" >> "$LOG" 2>/dev/null || printf 'disk-health: cannot write %s\n' "$LOG" >&2
+}
+
+millideg() {
+    # Whole degrees from a millidegree reading; nothing when unreadable.
+    case $1 in ''|*[!0-9]*) return 0 ;; esac
+    printf '%s' "$(( $1 / 1000 ))"
+}
+
+temp_id() {
+    # One bounded log token from a hwmon name or label.
+    printf '%s' "$1" | tr -s '[:space:]' '_' | cut -c1-48
+}
+
+read_hwmon() {
+    if [ ! -d "$HWMON" ]; then
+        logline "$(date -Is) hwmon UNKNOWN root=$HWMON unavailable"
+        return 0
+    fi
+    seen=0
+    for namefile in "$HWMON"/*/name; do
+        [ -e "$namefile" ] || continue
+        chip=$(temp_id "$(cat "$namefile" 2>/dev/null)")
+        [ -n "$chip" ] || chip=unknown
+        for input in "${namefile%/*}"/temp*_input; do
+            [ -e "$input" ] || continue
+            seen=$((seen + 1))
+            if [ "$seen" -gt 32 ]; then
+                logline "$(date -Is) hwmon UNKNOWN more than 32 sensors, remaining skipped"
+                return 0
+            fi
+            label=$(temp_id "$(cat "${input%_input}_label" 2>/dev/null)")
+            sensor=$chip
+            [ -n "$label" ] && sensor="$chip/$label"
+            deg=$(millideg "$(cat "$input" 2>/dev/null)")
+            if [ -z "$deg" ]; then
+                logline "$(date -Is) hwmon $sensor UNKNOWN temperature unavailable"
+            elif [ "$deg" -ge "$TEMP_CRIT" ]; then
+                alerted=1
+                logline "$(date -Is) hwmon $sensor temp=${deg}C CRITICAL threshold=$TEMP_CRIT"
+                alert "ALERT hwmon $sensor temp=${deg}C critical threshold=$TEMP_CRIT"
+            elif [ "$deg" -ge "$TEMP_WARN" ]; then
+                logline "$(date -Is) hwmon $sensor temp=${deg}C WARN threshold=$TEMP_WARN"
+            else
+                logline "$(date -Is) hwmon $sensor temp=${deg}C ok"
+            fi
+        done
+    done
+    return 0
 }
 
 fail() {
@@ -61,7 +121,17 @@ if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt "$MAX_LOG_BYTES" ]; then
     mv "$LOG" "$LOG.1" 2>/dev/null || unknown=1
 fi
 
-devices=$(smartctl --scan 2>/dev/null | awk '$1 ~ /^\/dev\// {dev=$1; type=""; for (i=2;i<=NF;i++) if ($i=="-d") {type=$(i+1); break} if (type=="ata" || type=="sat") print dev}')
+read_hwmon
+
+# Some hosts report SATA disks as "-d scsi" from --scan; --scan-open is the
+# fallback that still exposes them as ata/sat. The first scan wins when it
+# already finds devices.
+ata_devices() {
+    smartctl "$@" 2>/dev/null | awk '$1 ~ /^\/dev\// {dev=$1; type=""; for (i=2;i<=NF;i++) if ($i=="-d") {type=$(i+1); break} if (type=="ata" || type=="sat") print dev}'
+}
+
+devices=$(ata_devices --scan)
+[ -n "$devices" ] || devices=$(ata_devices --scan-open)
 [ -n "$devices" ] || fail "no ATA devices found by smartctl --scan"
 
 for d in $devices; do
@@ -79,7 +149,34 @@ for d in $devices; do
         printf '%s' "$attrs" | jq -r --argjson id "$1" \
             '[.ata_smart_attributes.table[]? | select(.id==$id)][0] | if . == null then empty else (.raw.value // .raw.string) end' 2>/dev/null
     }
+    temp_attr() {
+        printf '%s' "$attrs" | jq -r --argjson id "$1" \
+            '[.ata_smart_attributes.table[]? | select(.id==$id)][0] | if . == null then empty else (.raw.string // .raw.value // empty | tostring) end' 2>/dev/null
+    }
     crc=$(attr 199); realloc=$(attr 5); pending=$(attr 197)
+
+    hdd_temp=""
+    for id in 194 190; do
+        raw=$(temp_attr "$id")
+        t=$(printf '%s' "$raw" | sed -n 's/[^0-9]*\([0-9][0-9]*\).*/\1/p')
+        case $t in ''|*[!0-9]*) continue ;; esac
+        # A packed raw.value is not a temperature; reject implausible readings.
+        [ "$t" -le 150 ] || continue
+        hdd_temp=$t
+        break
+    done
+    temp_field=temp=unavailable
+    temp_note=""
+    temp_status=""
+    if [ -n "$hdd_temp" ]; then
+        temp_field=temp=${hdd_temp}C
+        if [ "$hdd_temp" -ge "$TEMP_CRIT" ]; then
+            temp_status=critical
+            temp_note=" TEMP-CRITICAL(threshold=$TEMP_CRIT)"
+        elif [ "$hdd_temp" -ge "$TEMP_WARN" ]; then
+            temp_note=" TEMP-WARN(threshold=$TEMP_WARN)"
+        fi
+    fi
 
     # A missing attribute is unknown telemetry, not zero.
     degraded=""
@@ -123,11 +220,17 @@ for d in $devices; do
         continue
     fi
 
-    if ! printf '%s %s serial=%s crc=%s(+%s) realloc=%s pending=%s%s%s\n' \
-        "$(date -Is)" "$d" "$serial" "$crc" "$delta" "$realloc" "$pending" "$reset" "$corrupt" >> "$LOG"; then
+    extra=" $temp_field$temp_note$reset$corrupt"
+    if ! printf '%s %s serial=%s crc=%s(+%s) realloc=%s pending=%s%s\n' \
+        "$(date -Is)" "$d" "$serial" "$crc" "$delta" "$realloc" "$pending" "$extra" >> "$LOG"; then
         unknown=1
         alert "UNKNOWN $d cannot write log $LOG"
         continue
+    fi
+
+    if [ "$temp_status" = critical ]; then
+        alerted=1
+        alert "ALERT $d serial=$serial temp=${hdd_temp}C critical threshold=$TEMP_CRIT"
     fi
 
     if [ "$delta" -gt 0 ] || [ "$realloc" -gt 0 ] || [ "$pending" -gt 0 ] || [ $((st & 0xfc)) -ne 0 ]; then

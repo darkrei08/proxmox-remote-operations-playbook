@@ -1053,15 +1053,15 @@ opened. The complete license is preserved in
         <text x="170.5" y="256" class="t-muted" font-size="10.5" text-anchor="middle">proxmox · windows · remote</text>
         </g>
 
-        <g id="node-control" data-node-id="control" data-node-label="Ansible control plane" tabindex="0" role="button" aria-label="Focus Ansible control plane, playbooks/ · roles/ · inventory/, This repository — controller-local" aria-pressed="false" data-node-kind="backend" data-node-sublabel="playbooks/ · roles/ · inventory/" data-node-tag="placeholder-only" data-node-context="This repository — controller-local">
-          <title>Ansible control plane · playbooks/ · roles/ · inventory/ · This repository — controller-local · placeholder-only</title>
+        <g id="node-control" data-node-id="control" data-node-label="Ansible control plane" tabindex="0" role="button" aria-label="Focus Ansible control plane, playbooks/ · roles/ · ansible/, This repository — controller-local" aria-pressed="false" data-node-kind="backend" data-node-sublabel="playbooks/ · roles/ · ansible/" data-node-tag="placeholder-only" data-node-context="This repository — controller-local">
+          <title>Ansible control plane · playbooks/ · roles/ · ansible/ · This repository — controller-local · placeholder-only</title>
           <rect x="369.8" y="368" width="232" height="72" rx="8" class="c-mask"/>
           <rect x="369.8" y="368" width="232" height="72" rx="8" class="c-backend" data-animate="node" style="--step: 2; --flow-node-name: archify-relay-node-2;" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(375.8 374) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
           <text data-node-label="" x="485.8" y="402" class="t-primary" font-size="14" font-weight="600" text-anchor="middle">Ansible control plane</text>
-        <text x="485.8" y="418" class="t-muted" font-size="10.5" text-anchor="middle">playbooks/ · roles/ · inventory/</text>
+        <text x="485.8" y="418" class="t-muted" font-size="10.5" text-anchor="middle">playbooks/ · roles/ · ansible/</text>
         <text x="485.8" y="432" class="t-backend" font-size="7" text-anchor="middle">placeholder-only</text>
         </g>
 
