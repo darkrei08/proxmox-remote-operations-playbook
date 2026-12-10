@@ -49,7 +49,7 @@ Sources: `docker ps` on <docker-host> and HL-10. All run from `/opt` Compose pro
 | `rsshub-browserless-1` | `rsshub` | Headless browser | - |
 | `rsshub-real-browser-1` | `rsshub` | Headless browser | - |
 | `slink` | `slink` | Image sharing | `proxy` network, local volumes |
-| `socket-proxy` | `socket-proxy` | Docker socket proxy, published on `:2375` | Docker socket |
+| `socket-proxy` | `socket-proxy` | Docker socket proxy, no published ports | Docker socket |
 | `nexterm` | `nexterm` | SSH/RDP web client | `socket-proxy-net` |
 | `uptime-kuma` | `uptime-kuma` | Uptime monitoring, `:4001` | Outbound checks `NOT VERIFIED` |
 | `isponsorblocktv` | `isponsorblocktv` | SponsorBlock for YouTube TV | YouTube TV on LAN `NOT VERIFIED` |
@@ -70,7 +70,7 @@ Dormant: 25 stopped containers in 15 projects (HL-10 §Dormant stacks), includin
 | `forgejo-runner -> forgejo-dind` | hard | Same project; Docker-in-Docker for jobs `NOT VERIFIED` exact wiring |
 | `rsshub -> rsshub-redis-1` | hard | Same Compose project; RSSHub cache |
 | `rsshub -> rsshub-browserless-1`, `rsshub-real-browser-1` | soft | Same project; browser-backed routes only |
-| `dockhand -> Docker API` | hard | It is a Docker management UI; `socket-proxy` publishes `:2375` |
+| `dockhand -> Docker API` | hard | It is a Docker management UI and mounts the Docker socket read-write |
 | `nexterm -> socket-proxy-net` | soft | Compose network declaration |
 | `traefik -> error-pages` | soft | Router `error-pages@docker`, `HostRegexp(.)` |
 | `uptime-kuma -> monitored endpoints` | soft | Function; targets not inspected |

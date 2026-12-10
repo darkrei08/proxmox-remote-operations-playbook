@@ -15,10 +15,15 @@ mkdir -p "$STATE"
 rc=0
 for d in /dev/sd?; do
     [ -b "$d" ] || continue
-    info=$(smartctl -i "$d" 2>/dev/null) || continue
+    # smartctl exits with a bitmask: bits 0-1 mean no usable output, higher
+    # bits report SMART command failures or a failing disk, whose attributes
+    # are still worth reading and alerting on.
+    info=$(smartctl -i "$d" 2>/dev/null); st=$?
+    [ $((st & 3)) -eq 0 ] || continue
     serial=$(printf '%s\n' "$info" | awk -F: '/^Serial [Nn]umber:/{gsub(/ /,"",$2);print $2}')
     [ -n "$serial" ] || continue
-    attrs=$(smartctl -A "$d" 2>/dev/null) || continue
+    attrs=$(smartctl -A "$d" 2>/dev/null); st=$?
+    [ $((st & 3)) -eq 0 ] || continue
     crc=$(printf '%s\n' "$attrs" | awk '$1=="199"{print $10; exit}')
     realloc=$(printf '%s\n' "$attrs" | awk '$1=="5"{print $10; exit}')
     pending=$(printf '%s\n' "$attrs" | awk '$1=="197"{print $10; exit}')
@@ -32,8 +37,8 @@ for d in /dev/sd?; do
     delta=$((crc - old))
     printf '%s %s serial=%s crc=%s(+%s) realloc=%s pending=%s\n' \
         "$(date -Is)" "$d" "$serial" "$crc" "$delta" "$realloc" "$pending" >> "$LOG"
-    if [ "$delta" -gt 0 ] || [ "$realloc" -gt 0 ] || [ "$pending" -gt 0 ]; then
-        logger -t disk-health "ALERT $d serial=$serial crc=+$delta realloc=$realloc pending=$pending"
+    if [ "$delta" -gt 0 ] || [ "$realloc" -gt 0 ] || [ "$pending" -gt 0 ] || [ $((st & 0xfc)) -ne 0 ]; then
+        logger -t disk-health "ALERT $d serial=$serial crc=+$delta realloc=$realloc pending=$pending smart=$((st & 0xfc))"
         rc=1
     fi
 done
