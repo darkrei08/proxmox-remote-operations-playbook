@@ -1,0 +1,10 @@
+# .env and .env.* are already covered by the root .gitignore; restated here
+# so this directory stays correct if reused standalone. The negation keeps
+# the committed example trackable.
+.env
+.env.*
+!.env.example
+
+# Consumption directory contents are local documents, never committed.
+consume/*
+!consume/.gitkeep
