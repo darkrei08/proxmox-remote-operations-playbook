@@ -4,7 +4,9 @@ Status: sections 1-5 are the original **DESIGN ONLY** preparation (nothing
 executed beyond read-only `--help` output and status queries). Gate 2A was
 later authorized and executed as recorded in section 6: one verify job was
 created, no verification run was executed. Section 7 (Gate 2B restore drill)
-remains **WAITING APPROVAL** and has not been executed. Creating a verify job,
+remains **WAITING APPROVAL** and has not been executed. Section 8 (A1,
+2026-12-10) records a read-only investigation of the PBS backup job errors
+reported at Gate 2A; it changed nothing on the host. Creating a verify job,
 running verification, restoring a guest, and changing any schedule each need
 their own explicit approval (section 4).
 
@@ -650,3 +652,158 @@ result, not a reason to attach the drill guest to a production network.
   the candidate was selected from backup-volume listing aggregates only.
 - All host interaction for section 7 was read-only listing, config-flag,
   and `man`/`--help` inspection.
+
+## 8. A1 investigation: PBS backup job errors (2026-12-10, issue #26)
+
+Read-only investigation of the backup errors recorded in section 6. No lock
+was removed, no guest was unlocked, started, stopped, or snapshotted, no
+backup or verification was run, and no schedule was changed. All values
+below are aggregates or sanitized roles; no host, guest, storage, datastore,
+or address identifier is recorded.
+
+### Root cause verdict: CONFIRMED (stale backup lock)
+
+One running container-class guest (2 cores, 2048 MiB configured, not
+protected; position 26 of 28 in backup job order) has carried a `backup`
+lock since 2026-12-08 19:26, when a manually started multi-guest backup
+(parent task started 2026-12-08 15:41) reached that guest as its last item
+and then died mid-guest: the preceding guest had just been interrupted by
+a signal at 19:26:23, the affected guest's backup started at 19:26:23 in
+snapshot mode, its PBS-side backup task ran 19:26:25-19:26:27 and ended
+while removing the incomplete snapshot ("Directory not empty"), and the
+parent task ended with an unexpected-control-message error. The lock
+acquired for that guest was never released. The reason the parent task
+died (dropped session versus deliberate termination) is `NOT VERIFIED`.
+
+Both subsequent scheduled runs therefore failed that one guest instantly
+at its turn: "guest is locked (backup)" paraphrased, at 02:43:32 on
+2026-12-09 and 02:43:53 on 2026-12-10, the same second the preceding guest
+finished. The other 27 guests completed in both runs, including the guest
+after it. This is PVE-side stale-lock contention, not a PBS connection or
+storage failure in those two runs, not an overlap between the 02:00 and
+07:00 backup jobs (the 07:00 job is disabled and produced no task), and
+not a snapshot-mode failure (the lock check happens before any snapshot
+is taken). A shutdown attempt on the affected guest on 2026-12-09 18:52
+also failed with the same locked error, confirming persistence between
+the two scheduled runs.
+
+Residual `NOT VERIFIED` items: completeness of the affected guest's only
+PBS snapshot (dated 2026-12-08T18:26:23Z, the interrupted run's start;
+no snapshot exists for 2026-12-09 or 2026-12-10), the exact cause of the
+2026-12-08 parent-task death, and the TrueNAS scrub schedule (not visible
+from the hypervisor; the NAS guest was not entered for this ticket).
+
+### Evidence (aggregates, host-local times +01:00)
+
+Last three scheduled 02:00 backup runs (enabled job, snapshot mode):
+
+| Run start | End | Guests started / finished | Result | Failing step (sanitized) |
+|---|---|---|---|---|
+| 2026-12-08 02:00:04 | failed at storage activation, 0 guests started | 0 / 0 | job errors | PBS storage could not be activated: backup service unreachable (no route to host, paraphrased) |
+| 2026-12-09 02:00:01 | 03:06:55 (66.9 min) | 28 / 27 | job errors | position 26 of 28: running container-class guest, "locked (backup)" at 02:43:32 |
+| 2026-12-10 02:00:06 | 02:49:05 (49.0 min) | 28 / 27 | job errors | position 26 of 28: same guest class, "locked (backup)" at 02:43:53 |
+
+Intervening manual activity that explains the lock's origin:
+
+| When | Activity (aggregate) | Outcome relevant to A1 |
+|---|---|---|
+| 2026-12-08 15:41:31 | multi-guest manual backup, 27 guests started | 24 finished; first guest failed on a PBS backup-connect error; a large running container was interrupted by signal at 19:26:23; the affected guest (last item) started at 19:26:23; parent then died with an unexpected-control-message error, leaving its `backup` lock and a leftover `vzdump` guest snapshot |
+| 2026-12-08 20:01:12 | small manual backup run, 3 guests started | 1 finished, 1 interrupted by signal, parent died with the same control-message error; affected guest not included |
+| 2026-12-09 01:02-01:37 | seven single-guest manual retries | mostly repeated signal interruptions of one large container, one transient locked VM guest, one success, and a final stop-mode VM backup failing on its guest-shutdown command (ended 01:47:17); none targeted the affected guest |
+| 2026-12-09 18:52 | shutdown attempt on the affected guest | failed: guest still locked |
+
+Lock state at investigation time (2026-12-10, about 19:00):
+
+| Item | Observed |
+|---|---|
+| Guests with any lock in config | 1 of 30 (28 containers, 2 VMs) |
+| Lock on the affected guest | `backup`, still present; guest itself running |
+| Owning task | the 2026-12-08 15:41 manual parent task; its process is no longer alive and no task is active on the host (0 active tasks) |
+| Leftover guest snapshot | the affected guest still lists a `vzdump` snapshot from the interrupted run |
+| Affected guest PBS snapshots | exactly 1, dated 2026-12-08T18:26:23Z (the interrupted run); none on 2026-12-09 or 2026-12-10; completeness `NOT VERIFIED` |
+
+PBS-side cross-check (read-only task listing inside the backup appliance):
+27 PBS backup tasks, all OK, in each of the 2026-12-09 and 2026-12-10 02:00
+windows, matching the 27 finished guests; no PBS backup error in either
+window. The 2026-12-08 19:26:25 PBS backup task for the affected guest is
+the incomplete-snapshot removal failure quoted above. Context only: the
+eleven scheduled runs from 2026-11-28 through 2026-12-08 all failed at
+PBS storage activation with 0 guests started, and the last fully clean
+scheduled run before them was 2026-11-27 (27 of 27); that reachability
+pattern is separate from the lock failure and had already ended by the
+2026-12-08 daytime manual runs.
+
+Schedule overlap matrix for the failure windows:
+
+| Window | 2026-12-09 | 2026-12-10 | Overlap with the 02:43 lock failure? |
+|---|---|---|---|
+| Backup (enabled) 02:00 | 02:00:01-03:06:55, job errors | 02:00:06-02:49:05, job errors | is the failing run |
+| Garbage collection 03:00 | 03:00:00-03:24:11, OK | 03:00:00-03:20:01, OK | No: on 12-09 it overlapped only the final guest upload (until 03:06:51), after the 02:43:32 lock failure; on 12-10 it started after the backup ended |
+| Prune 03:30 | 03:30:00, OK | 03:30:00, OK | No |
+| Verify Sun 05:00 | configured, not yet run | configured, not yet run | No (first scheduled run 2026-12-13) |
+| Backup (disabled) 07:00 | disabled, no task | disabled, no task | No |
+| TrueNAS scrub | `NOT VERIFIED` | `NOT VERIFIED` | unknown; not entered |
+
+Subsequent runs: none. As of the investigation (2026-12-10 about 19:00),
+the 2026-12-10 02:00 run is still the latest backup overall, and it is the
+single most recent result; no later backup has succeeded or failed yet.
+If the lock is still present at the next scheduled start (2026-12-11
+02:00), that run is expected to fail the same guest the same way, with the
+other guests unaffected.
+
+### Safe resolution proposal (NOT executed; each step needs its own approval)
+
+Preferred path, in order:
+
+1. Separate approval for a lock-removal procedure only (text below). No
+   backup, snapshot, or schedule change is bundled with it.
+2. Decide the fate of the leftover `vzdump` guest snapshot and of the
+   single incomplete 2026-12-08 PBS snapshot under the same or a separate
+   explicit approval; neither removal is part of the default proposal.
+3. Let the next scheduled 02:00 run be the retry. A manual single-guest
+   backup retry is a separate approval and is not needed to test the fix.
+4. Optional schedule stagger, only under a schedule-change gate: the
+   2026-12-09 GC overlap (03:00 start during a long backup tail) caused no
+   failure, so no stagger is required by this evidence. If backup duration
+   regularly exceeds 60 minutes, moving GC later can be considered then.
+5. Operational rule from this incident: after any backup task is
+   interrupted, killed, or ends with a control-message error, check guest
+   locks (`pct config` / `qm config` lock field) before the next scheduled
+   run, and avoid starting manual multi-guest backups in the hours before
+   the 02:00 scheduled run.
+
+Lock-removal procedure (procedure text only; identifiers resolved live,
+never recorded here), after the abort conditions below pass:
+
+```bash
+pct config <affected-guest-vmid>        # confirm: lock shows backup, nothing else changed
+pct status <affected-guest-vmid>        # confirm: guest running and responding as before
+pct listsnapshot <affected-guest-vmid>  # record snapshot list; see abort conditions
+pvesh get /cluster/tasks                # confirm: no active task involves this guest
+pct unlock <affected-guest-vmid>        # the single mutating step
+pct config <affected-guest-vmid>        # confirm: no lock line remains
+pct status <affected-guest-vmid>        # confirm: still running, unchanged
+```
+
+Abort conditions (stop and escalate if any holds): any active task
+involving the guest or any backup task active at all; the owning task
+process alive again (reused PID running a backup); the guest stopped,
+errored, or showing a lock other than `backup`; more than one guest
+locked; the leftover `vzdump` snapshot still present without an explicit
+decision on its fate; thin-pool or storage errors appearing in fresh task
+logs; or the guest config differing from the state recorded here. If the
+unlock command fails, change nothing else and escalate.
+
+After a future approved unlock, success criteria are: no lock line in the
+guest config, guest still running, and the next scheduled 02:00 run
+finishing that guest (28 of 28 or job-OK). If the next run fails the same
+guest for a new reason, stop; do not unlock repeatedly.
+
+### A1 NOT RUN
+
+- No unlock, lock removal, snapshot deletion, or any guest start, stop,
+  shutdown, snapshot, or reconfiguration. No unlock was performed.
+- No backup, verification, restore, or file-level restore was run.
+- No schedule, retention, prune, GC, verify-job, or notification change.
+- No entry into the NAS guest; scrub state remains `NOT VERIFIED`.
+- No `git push`, merge, or tag.
