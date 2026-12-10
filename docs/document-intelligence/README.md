@@ -22,6 +22,7 @@ One focused document per subject, linked from this README.
 | [Email, PEC, signature and XML ingestion](email-pec-signature-ingestion.md) | Generic mail pipeline, PEC envelope transport, signature verdict model, and the generic/domain split (WF-08, #71) |
 | [Second Brain connector contract](second-brain-connector.md) | Paperless-to-Second-Brain hybrid transport, change classes, identity and reconciliation (WF-09, #72) |
 | [Downstream consumption](downstream-consumption.md) | How consumers vendor versioned contracts and scaffolds offline, with the drift check (WF-15, #78) |
+| [Media Distillation integration](media-distillation-integration.md) | The WF-04 mapping for media, the provisional ASR default and gate, fixed windows with VAD sub-cuts, timestamp citations, and the acquisition rights gate (WF-10, #73) |
 
 Rules inherited from the map, repeated here because they bind every document in this
 directory:
