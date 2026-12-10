@@ -20,3 +20,6 @@ artifacts/
 
 __pycache__/
 *.pyc
+
+# Local Archify working artifacts; deliverables live under docs/assets/.
+.archify/
