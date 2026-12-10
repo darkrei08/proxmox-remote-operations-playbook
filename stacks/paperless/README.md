@@ -23,7 +23,11 @@ docker compose -f compose.yaml -f compose.offline.yaml up -d
 The UI is published on loopback only: `http://localhost:${PAPERLESS_PORT:-8000}`
 (set `PAPERLESS_URL` to match if the port changes). Documents dropped in
 `./consume/` are consumed from the bind mount; their originals land in the
-`media` volume. OCR baseline: Tesseract, `ita+eng`, `PAPERLESS_OCR_MODE=skip`.
+`media` volume. OCR baseline: Tesseract, `ita+eng`,
+`PAPERLESS_OCR_MODE=auto` (valid Paperless 3.5.1 values are
+`auto`, `force`, `redo`, `off`; `auto` runs OCRmyPDF with
+`--skip-text` - `skip` is not a valid value and triggers runtime
+warning W003).
 
 ## Digest pinning
 
@@ -45,9 +49,9 @@ same commit. Never use `latest`.
 
 | Profile | File(s) | Memory limits (sum) | Egress |
 |---|---|---|---|
-| default | `compose.yaml` | none set | **default network `internal: true`, no NAT egress (restricted by default)** |
-| profile-a | `+ compose.profile-a.yaml` | webserver 3072m + db 1024m + broker 256m = **4352m (~4.25 GiB)**; cpus 4.0+1.0+0.5=5.5 | restricted by default (base) |
-| offline | `+ compose.offline.yaml` | none set | explicit restatement of the default internal network |
+| default (personal) | `compose.yaml` | none set | default bridge network; loopback-only publish, egress open by default - restrict egress via host firewall policy (see Egress model) |
+| profile-a | `+ compose.profile-a.yaml` | webserver 3072m + db 1024m + broker 256m = **4352m (~4.25 GiB)**; cpus 4.0+1.0+0.5=5.5 | same as base (limits only) |
+| offline (institutional / WF-11) | `+ compose.offline.yaml` | none set | **mandatory for WF-11 deployments:** default network `internal: true`, no NAT egress; fail-closed at config/runtime/network level (no egress, and on Compose 2.26 the published host port does not materialise - access via `docker exec` only) |
 
 Profile A justification (WF-12/WF-06 in `inference-selection.md` and
 `hardware-profiles.md`): one OCR worker is about 1.5-2 GB and PostgreSQL
@@ -62,13 +66,28 @@ unmeasured until V0-8 (WF-06).
 
 ## Egress model and its limits
 
-The base `compose.yaml` already makes the default network internal:
-services can reach each other but get no NAT egress, which enforces the
-WF-11 offline invariant at Compose level by default (no cloud OCR, no
-update check on the processing path); `compose.offline.yaml` restates
-the same network explicitly for clarity. Honest limit: this is not a
-host firewall. A hard deny still requires host-level firewall policy;
-do not present the Compose network alone as a security boundary.
+**Explicit amendment of #87 acceptance (runtime evidence, smoke run
+b3fe0edc):** #87 originally required restricted egress by default via
+`internal: true` in the base network. Runtime evidence disproves that
+combination on Compose 2.26.1-4: `internal: true` plus a published port
+never binds (host curl returned `000` while curl inside the webserver
+returned `200`). The base `compose.yaml` therefore no longer sets
+internal networks; services run on the default bridge and the
+webserver is published on loopback only.
+
+- **Personal profile (base):** loopback ingress only; egress is open
+  by default and must be restricted by host firewall policy if
+  required. The Compose network alone is not a security boundary.
+- **Institutional / WF-11 profile:** `compose.offline.yaml` is
+  mandatory. It sets the default network `internal: true` (no NAT
+  egress, no cloud OCR, no update check on the processing path) and
+  fails closed at config/runtime/network level: services cannot
+  reach the outside, and on Compose 2.26 the published host port
+  does not materialise either (see the warning header in that file;
+  smoke access is via `docker exec` curl to 127.0.0.1:8000 inside
+  the webserver). A host firewall policy is still required for a
+  hard deny beyond Compose; do not present the Compose network
+  alone as a security boundary.
 
 ## Backup / restore
 
