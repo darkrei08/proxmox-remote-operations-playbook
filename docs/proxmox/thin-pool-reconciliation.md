@@ -275,3 +275,133 @@ Plus the Markdown relative-link check from
 [CONTRIBUTING.md](../../CONTRIBUTING.md): every relative link in every
 Markdown file must resolve to an existing file. Results are reported in
 the ticket summary, not asserted here before they are run.
+
+## Wave I operational decisions (2026-12-10, issue #25)
+
+Append-only addition. Read-only hypervisor-side sample at
+2026-12-10 22:07-22:10 host local time (CET, UTC+1), aggregated on the
+host: only role classes, counts, rounded GiB and percentages left the
+host. No `fstrim` was run anywhere, no snapshot was deleted, nothing
+was resized or reconfigured. Guest-internal reads were limited to the
+already-exec'd running guests of the prior gates (10 running LXC plus
+the NAS-class VM); the protected guest was not entered (config-only
+class count 1, excluded from exec and snapshot lists) and the Windows
+class VM guest-internal state stays `NOT VERIFIED` (guest exec
+disabled, as before). Every next step below is `WAITING APPROVAL`
+and needs its own gated ticket. Static measurements already
+reconciled above are not repeated as new evidence; only the fresh
+values needed for these decisions follow.
+
+Fresh pool/VG values for this section: pool data 75.16% (816 GiB
+pool, about 613 GiB allocated), metadata 2.66%, VG 953 GiB with
+8.00 GiB free (rechecked, unchanged). Against the 75.06% reading
+recorded above for 2026-12-10 17:01-17:02 CET, the same-evening delta
+is +0.10 points, about 0.8 GiB of physical allocation. Metadata and
+VG free are unchanged across both samples.
+
+### Decision table
+
+| Topic | Verdict | Evidence (fresh, aggregated) | Gated next step |
+|---|---|---|---|
+| 1. DISCARD/TRIM | Pool layer ready; guest/host-config layer broken for LXC class, partial for NAS VM class, `NOT VERIFIED` end-to-end for every class | Pool: device-mapper thin-pool status carries the `discard_passdown` flag token (1 pool device) and `lvs` reports discards mode `passdown`, so discards that reach the pool are passed down. Running LXC exec'd class (10 guests): rootfs discard unspecified in host config 10 of 10, any-disk discard yes 0 of 10; inside the guests, root-mount discard 0 of 10, any-mount discard 0 of 10, fstab discard 0 of 10, `fstrim.timer` enabled 10 of 10 but active 0 of 10 at sample time. Protected LXC class (1, config only): rootfs discard unspecified. NAS-class VM (1 running VM, `virtio-scsi-single` controller class): 5 SCSI data disks, discard=on on 1, unspecified on 4; plus 1 SATA disk and 1 IDE cdrom, both unspecified (non-data media). Inside that guest: discard mounts 0, `fstrim.timer` enabled 1, fstrim binary present 1; its data pool is a guest-internal ZFS pool (see [guest-inventory.md](guest-inventory.md)), whose trim state was not measured. Windows-class VM (1 running VM): 1 SATA disk, discard=on in host config; guest acceptance `NOT VERIFIED` (guest exec disabled). No virtio-blk data disks were found in the running VM classes; the VM SCSI path is virtio-scsi class. `fstrim` itself: `NOT RUN` by ticket design | Separate approval-gated discard ticket per class: enable discard at host config for the LXC class first (smallest blast radius), then re-read mounts/timer state, then one controlled trim test only if separately approved. Enable discard on the remaining NAS-class SCSI disks only after the ZFS-in-guest trim question is answered in that ticket. Windows class only under its own guest authorization |
+| 2. RECLAMATION BEHAVIOUR | Freed-space return `NOT VERIFIED`; no net reclamation observed today | Data 75.06% at 17:01 CET to 75.16% at 22:07 CET (+0.10 points, about +0.8 GiB); metadata unchanged at 2.66%; VG free unchanged at 8.00 GiB. No interval with a known guest deletion/free event was sampled, so a return-to-pool episode is unobserved. The mechanism that would return space (guest discard reaching the pool) is largely absent in the LXC class per the row above, which is consistent with, but does not prove, non-return | Gated observation design only: in the discard ticket above, record pool data% before and after one known, approved guest free-space event in one guest class, then judge return behaviour from that pair. No trim run is approved by this document |
+| 3. SNAPSHOTS | 1 hypervisor snapshot listing entry, and it is the vzdump residual class; no snapshot older than 7 days | Snapshot listings (protected guest excluded): total 1. By class: vzdump-named 1 (running LXC class), other-named 0 on every probed LXC and VM guest. Age: oldest listing entry 2 days old, age bucket 0-7 days; entries older than 7, 30 or 90 days: 0 each. LVM side: 34 thin volumes (visible and `-a` views), thin volumes with a snapshot origin 0, so snapshot-consumed allocation by the thin-origin method is 0 GiB rounded; the exclusive consumption of the single listing entry is therefore `NOT VERIFIED` (listing entry without a visible thin-origin volume at sample time). The vzdump residual is counted separately here and is not treated as a manual snapshot | Policy only, `WAITING APPROVAL`: manual guest snapshots retain at most 7 days, then review; any snapshot older than 30 days escalates for an audit decision. Backup-transient snapshots are expected to live under 1 day; a vzdump-named entry older than 24 hours is flagged for the audit ticket, not deleted on the basis of this document. Deletion of the residual entry, if proposed, is a separate ticket with a verified backup precondition (see Option B above) |
+| 4. VG RESERVE | Current free space is below any defensible reserve; data exhaustion breaks before metadata | VG 953 GiB total, 8.00 GiB free (about 0.8% of the VG), 1 PV of about 953 GiB, 1 thin pool of 816 GiB, 3 visible linear volumes summing 128 GiB rounded (host root/swap class), thin virtual sum 106% of pool capacity (864 GiB, as reconciled above). Pool-internal unallocated space is about 203 GiB (816 GiB at 75.16%), but the pool itself can grow by at most the 8 GiB of VG free extents. Metadata at 2.66% is far from its 60%/80% throttle/stop rows, so metadata is not the first failure; the thin-pool status also carries a `queue_if_no_space` flag token, i.e. at 100% data the failure mode to expect is stalled/queued guest writes host-wide, not a clean per-guest error | Reserve recommendation, `WAITING APPROVAL`: keep at least 48 GiB of VG free extents (about 5% of the VG) as the operating reserve. That covers one pool growth step of about 5% of pool size (about 41 GiB) plus margin, and is 6 times today's free space. Hard floor: below 24 GiB free (about 2.5%), stop admitting new guests and new allocations by policy. Today's 8 GiB breaches both numbers, so the reserve decision is already overdue; how the reserve is created (which extents are freed elsewhere in the VG) is a separate storage-change ticket, `NOT RUN` here |
+| 5. NVME ENDURANCE | Healthy; endurance is not the binding constraint (see endurance verdict below) | `smartctl` read-only: SMART status passed, percentage used 7%, critical warning 0, media errors 0, error log entries 0, unsafe shutdowns 87 (class: tens, below 100), power-on hours 3287 (class: under 1 powered year) | No endurance action. Re-sample in the next storage review; trend of percentage used and unsafe shutdowns, not a single reading, is the signal |
+| 6. CAPACITY ALERTING | No existing alert covers thin-pool data%, metadata% or VG free; design below fits the Wave B notification design | Repository collector scope (`scripts/proxmox/disk-health.sh`): ATA SMART counters and temperatures plus hwmon temperatures only; word-boundary searches for `lvs`, `vgs`, `thin` and `discard` in the repository script and in the installed host copy each return 0 lines. Host cron: exactly 1 disk-health entry (daily 06:17, unchanged since [disk-health-deployment-evidence.md](disk-health-deployment-evidence.md)); the cron file contains no `lvs` or `vgs` word. Native coverage that does exist: PVE notifications 1 target (sendmail class) and 1 matcher, and smartd with 1 active DEVICESCAN line carrying a `-m` mail token (present class 1; recipient and delivery `NOT VERIFIED`, as in Wave B). smartd covers device SMART faults; nothing covers pool capacity today | Smallest alert addition, text only, `WAITING APPROVAL` (design in the next subsection). No new daemon or timer: two read-only reads inside the existing daily collector run, delivered through the Wave B notify-hook design if and when that gate is approved |
+| 7. SEPARATION (second NVMe / workload split) | Performance case `NOT JUSTIFIED NOW`; resilience case also `NOT JUSTIFIED` as a bare second-disk purchase | Capacity evidence in this section is about occupancy (75.16% data, 8 GiB VG free), not measured bandwidth or latency saturation. Earlier evidence records no I/O latency percentiles for this host (the benchmark plan in [benchmark-plan.md](benchmark-plan.md) defines the method; its backup-window and fio rows are `NOT RUN` to date), so backup/Docker contention on the single NVMe is a plausible class, not a measured one. All guest roots and the daily snapshot-mode backup source side share the one NVMe/PV/VG; the backup datastore itself sits behind the NAS-class VM pool (separate physical disk class per [backup-inventory.md](backup-inventory.md)), so a backup burst still reads the NVMe source side but writes leave the NVMe. A second NVMe added as a separate pool would not remove the single point of failure for the existing pool, root volumes and host root filesystem; resilience needs a mirror/redesign decision plus verified off-host copies, which are separate tickets, not a disk purchase justified by performance here | `NOT JUSTIFIED NOW` on current evidence. Revisit only after (a) the benchmark plan latency rows are run under their own gate and show backup-window saturation, or (b) a dedicated resilience redesign ticket decides mirroring and off-host copy scope. No purchase, migration or split is proposed by this document |
+
+### NVMe endurance verdict (freeze/thaw)
+
+Read-only `smartctl` health log for the single NVMe device, classes
+only (no model or serial recorded): percentage used 7%, critical
+warning 0, media errors 0, numeric error log entries 0, unsafe
+shutdowns 87, power-on hours 3287. Estimated host writes:
+data units written converted at the standard 512 KiB per unit give
+about 71 TB written (rounded class: about 70 TB). The power-on
+window is short (about 0.4 powered years), so rate extrapolation is
+weak: at the implied current rate (about 189 TB per powered year,
+estimate only) the implied total endurance is about 1011 TB
+(estimate inferred from the 7% used figure; the device-rated TBW is
+`NOT VERIFIED` because no rating source was read), giving roughly
+5 years to reach 100% used at that same rate (estimate).
+
+Verdict: **freeze** on endurance grounds. There is no wear-driven
+case for replacement or for performance workarounds: 7% used, zero
+media errors and a passed SMART status, with roughly 5 years of
+estimated headroom even at the (probably overstated) short-window
+rate. The binding storage constraint measured in this section is
+capacity (VG free 8 GiB, pool data 75.16%), not wear. **Thaw**
+condition: re-enter endurance review if percentage used rises by
+several points between reviews, if media errors or error-log entries
+become non-zero, or if unsafe shutdowns grow in hundreds class.
+The 87 unsafe shutdowns are recorded as a monitored class, not a
+freeze-breaker on their own: they coincide with zero media errors.
+
+### Capacity alerting design (smallest addition, text only)
+
+No script, cron or host change is made or approved here. The design
+reuses the daily collector run and the Wave B notification design in
+[disk-health-deployment-evidence.md](disk-health-deployment-evidence.md)
+(env-gated notify hook, `logger` fallback, exit-code contract
+unchanged, synthetic test before any real send):
+
+- Add two read-only reads to the existing daily run, one log line per
+  day each: thin-pool data% and metadata% from `lvs` on the
+  thin-pool segment class, and VG free from `vgs`. No new daemon, no
+  new timer, no new credential. The 10-second admission telemetry
+  remains a separate scheduler-side proposal and is not satisfied by
+  this daily line (see section 4 above).
+- Thresholds (log line always; notify hook fires at ALERT and above
+  once the Wave B hook gate is separately approved):
+
+  | Signal | WARN | ALERT | CRITICAL |
+  |---|---|---|---|
+  | Thin-pool data% | >= 80% | >= 85% (aligns with the existing admission Throttle row) | >= 90% (stop new allocations by policy; 95% remains the admission Stop row) |
+  | Thin-pool metadata% | >= 50% | >= 60% (existing admission Throttle row) | >= 80% (existing admission Stop row) |
+  | VG free GiB | < 48 GiB (operating reserve, decision 4) | < 24 GiB (hard floor) | < 12 GiB |
+
+- Honest consequence: at today's readings the VG-free WARN and
+  CRITICAL rows would already fire (8.00 GiB free) while data%
+  (75.16%) and metadata% (2.66%) fire nothing. That is the design
+  telling the truth about decision 4, not a threshold error; the
+  reserve decision should be taken before or together with this
+  alert, or the VG rows will alert daily until extents are freed.
+- Failure behaviour: a failed `lvs`/`vgs` read is logged as
+  `UNKNOWN` in the same fail-closed style as the existing collector,
+  never as healthy. A failed notification attempt must not change
+  the collector exit contract (Wave B design rule).
+- Test design (for the later gated ticket, `NOT RUN` here): offline
+  fixture cases with canned `lvs`/`vgs` output at 79/80/85/90% data,
+  50/60/80% metadata and 48/24/12 GiB free boundaries; then the
+  Wave B synthetic notify-sink test; a real send only under the
+  separate operator-approved real-delivery step of Wave B.
+
+### Wave I NOT VERIFIED / NOT RUN
+
+- End-to-end discard return for every guest class: `NOT VERIFIED`
+  (no `fstrim` run, no observed free-space return episode). The
+  verdicts above locate where the path is broken by class; they do
+  not prove that fixing one layer makes trim effective end to end.
+- Guest-internal state of the Windows-class VM and of the protected
+  guest: `NOT VERIFIED` (guest exec disabled / excluded by boundary).
+- NAS-class VM data-pool (ZFS) trim behaviour and capacity: not
+  measured in this pass, `NOT VERIFIED` here (pool state and ARC were
+  measured in earlier gates, see [guest-inventory.md](guest-inventory.md)).
+- Device-rated NVMe TBW endurance: `NOT VERIFIED` (no rating source
+  read); the about 1011 TB total and about 5 years figures above are
+  estimates inferred from percentage used and a short 0.4-year
+  power-on window.
+- Metadata area size in GiB: still `NOT VERIFIED`; metadata headroom
+  is stated in percentage points only, as above.
+- Exclusive physical consumption of the single vzdump-named snapshot
+  listing entry: `NOT VERIFIED` (no thin-origin volume visible).
+- I/O latency percentiles and backup-window contention: `NOT RUN`
+  (benchmark plan method exists; no fio or latency row was run).
+- Capacity alerting implementation, reserve creation, discard
+  config changes, snapshot deletion, pool/VG resize, storage
+  migration, second-NVMe purchase or split: all `NOT RUN`,
+  `WAITING APPROVAL`, each under its own gated ticket.
+- `fstrim` execution anywhere, snapshot deletion, `lvextend`,
+  guest start/stop, and any host or guest configuration change:
+  `NOT RUN` in this ticket, by design.
