@@ -52,7 +52,7 @@ RAM evidence:
 - Guest `FreePhysicalMemory` ~6.04 GiB.
 - Interpret `balloon free_mem` as free memory inside the guest, not host consumption.
 
-VM 136 evidence:
+VM <windows-test-vmid> evidence:
 
 - `setup-ai-windows-winutil`.
 - VirtIO NIC, QEMU-GA running automatic, Red Hat VirtIO drivers, `discard=on`.

@@ -36,6 +36,9 @@ hostnames and credentials: no measurement is removed to make the picture cleaner
   - **Thin-pool data**: pool `data` is 816.21 GiB, 75.02% used, so roughly 204 GiB is
     still unprovisioned inside the pool. Guest writes consume this space first, and a
     pool at 100% data rejects writes host-wide even while VG extents remain.
+    [ata3-monitoring-evidence.md](ata3-monitoring-evidence.md) recorded 81.95% of the
+    same pool on 2026-12-08 with `lvs -o lv_name,data_percent`; the two reads differ
+    and the current value is `NOT VERIFIED` until both commands run in the same minute.
   - **Thin-pool metadata**: 2.66% used. Metadata exhaustion is a separate failure
     mode with its own alarm; 2.66% is comfortable today.
   Individual thin volumes are also near their own size limit (several guests above
@@ -100,7 +103,8 @@ cgroup totals overstated usage.
 - One of the four HDDs passed to TrueNAS (block device, see Device ownership) reports
   7570 UDMA CRC errors, a SATA link at 1.5 Gb/s, and interrupted extended self-tests.
   ATA bus ICRC errors appear in `dmesg` in bursts. Cause is likely cable, backplane, or
-  that disk; not yet isolated.
+  that disk; not yet isolated. The counter is cumulative and was already `7485` on
+  2026-12-08; the growth, not the absolute value, is the signal.
 - Physical disk replacement is out of scope for this map; it is tracked as a
   hardware item.
 

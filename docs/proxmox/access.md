@@ -225,7 +225,7 @@ This is a documentation-only recovery procedure. The commands below are examples
 | Reach the Proxmox host shell now | Authenticated Proxmox web console (Node → Shell), IPMI/KVM, or physical console | An unsupported REST endpoint that claims to run arbitrary host commands |
 | Diagnose SSH reachability | `nc`, `ssh -vvv`, then `systemctl`, `ss`, `pve-firewall status` from a host shell | Key rotation as the first response to `Connection refused` |
 | Install a root public key | `scripts/proxmox/install-proxmox-public-key.sh` after service recovery | Ad-hoc multiline `PUB` commands or pasted private keys |
-| Run one command in VM 136 | `qm guest exec` through QEMU Guest Agent | Direct SSH until Windows `sshd` is proven running |
+| Run one command in VM <windows-test-vmid> | `qm guest exec` through QEMU Guest Agent | Direct SSH until Windows `sshd` is proven running |
 | Direct SSH into Windows guest | Windows OpenSSH Server plus the correct `authorized_keys` path and ACL | Guest Agent as a substitute for `sshd` |
 
 ### Step-by-step recovery
@@ -335,4 +335,4 @@ This is a documentation-only recovery procedure. The commands below are examples
 - [Microsoft OpenSSH Server installation](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse) for service and firewall setup.
 - [Microsoft OpenSSH Server configuration](https://learn.microsoft.com/en-us/windows-server/administration/OpenSSH/openssh-server-configuration) for key paths and ACLs.
 
-Not verified in this session: current `sshd` state on Proxmox, current firewall rules, host-key fingerprint beyond the value already recorded above, QEMU Guest Agent state in VM 136, Windows `sshd` state in VM 136, and whether the web console/Node Shell session is still authenticated.
+Not verified in this session: current `sshd` state on Proxmox, current firewall rules, host-key fingerprint beyond the value already recorded above, QEMU Guest Agent state in VM <windows-test-vmid>, Windows `sshd` state in VM <windows-test-vmid>, and whether the web console/Node Shell session is still authenticated.

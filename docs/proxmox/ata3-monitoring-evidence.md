@@ -79,6 +79,8 @@ on the host. The guest also has no SMART test history and no mail destination.
 | Host memory | `46Gi` used of `62Gi`, swap `13Gi` of `15Gi` | `free -g` |
 | Media counters of the suspect disk | reallocated `0`, pending `0`, `UDMA_CRC` `7485`; the other three disks are at `0` | `smartctl -A` |
 
+The thin-pool figure above and the `75.02%` in [host-optimization-audit.md](host-optimization-audit.md) read the same 816 GiB pool but were taken at different times and are not reconciled; the current value is `NOT VERIFIED`. The `UDMA_CRC` counter is cumulative and only grows: `7411` -> `7485` -> `7570` across this evidence, [sata-link-recovery-plan.md](sata-link-recovery-plan.md) and [ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md). Those are a timeline, not conflicting measurements; compare deltas over a known interval, never the absolute value.
+
 ## Host monitor
 
 [`scripts/proxmox/disk-health.sh`](../../scripts/proxmox/disk-health.sh) runs
@@ -89,6 +91,15 @@ grows or when reallocated or pending sectors are non-zero.
 
 First run recorded `crc=7485(+0)` for `<SERIAL_SUSPECT>` and `crc=0(+0)` for the
 other three disks, with all media counters at `0`.
+
+The current script reads SMART through `smartctl -j` and needs `jq`, with `flock`
+for a bounded lock. A missing dependency, an unreadable identity, a missing
+attribute or a SMART command failure is reported as `UNKNOWN` (exit 2), never as
+a pass, and a failed collection leaves the previous CRC baseline in place. Exit
+codes are 0 healthy, 1 alert, 2 unknown and 3 both. The alert is handed to
+syslog; delivery is not verified. Whether the copy installed on the host matches
+this repository version is `NOT VERIFIED`: no approved host access existed in the
+session that edited the script, and nothing on the host was changed.
 
 ## Test matrix
 

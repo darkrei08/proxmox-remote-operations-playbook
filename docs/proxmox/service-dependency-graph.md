@@ -124,7 +124,7 @@ so `<dns-primary>` is a single point of failure for name resolution on the Docke
 |---|---|
 | 16 running containers -> <docker-host> rootfs | HL-10: images, named volumes, and binds under `/opt` |
 | <docker-host> -> no NFS/CIFS mounts | `mount` showed only local filesystems and `/etc/pve` fuse |
-| PBS datastore -> `<pbs-storage>` (NFS) | `pvesm status`: 2 TiB, 15.64% used |
+| PBS datastore -> `<pbs-storage>` (NFS) | `pvesm status`: 2 TiB, 15.64% used. This is NFS filesystem utilisation, not the PBS datastore content figure (12%) in [backup-inventory.md](backup-inventory.md); the two use different accounting and are `NOT VERIFIED` against each other |
 | Disabled vzdump job -> `<truenas-storage>` | `jobs.cfg`, `enabled 0`; 24.6 TiB, 1.15% used |
 
 Object data on `<s3-host>` (Garage/RustFS) is outside <docker-host> and not covered by the
@@ -134,7 +134,7 @@ Object data on `<s3-host>` (Garage/RustFS) is outside <docker-host> and not cove
 
 | Edge | Evidence |
 |---|---|
-| PBS job -> <docker-host> (28 guests covered in total) | `jobs.cfg`: enabled, daily 02:00, `storage <pbs-storage>`, snapshot mode, retention daily 7 / weekly 4 / monthly 6 |
+| PBS job -> backed-up guests (28 guests in total, including <docker-host>) | `jobs.cfg`: enabled, daily 02:00, `storage <pbs-storage>`, snapshot mode, retention daily 7 / weekly 4 / monthly 6 |
 | PBS job -> excludes `/var/lib/zot/*` | `jobs.cfg` `exclude-path` |
 | Second vzdump job -> <truenas-storage> | `jobs.cfg` `enabled 0` |
 | `rclone` cron -> Immich / NFS copies | **Broken**: `/opt/stacks/cronmaster/scripts` does not exist and `rclone` is not installed |

@@ -20,7 +20,7 @@ Apply the smallest change that has evidence. Advanced tuning is not a default.
 
 ## RAM saturation: what it actually means
 
-Observed on VM 136 before VirtIO drivers:
+Observed on VM <windows-test-vmid> before VirtIO drivers:
 
 ```text
 info balloon: actual=8192 max_mem=8192
@@ -63,7 +63,7 @@ free -h
 5. Only then consider VirtIO SCSI boot disk migration, with snapshot or backup.
 6. Pinning, NUMA, and hugepages last, and only with measurements.
 
-## What was applied to VM 136
+## What was applied to VM <windows-test-vmid>
 
 | Change | Result |
 |---|---|

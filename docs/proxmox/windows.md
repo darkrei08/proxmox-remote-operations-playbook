@@ -14,7 +14,7 @@ Current Windows guest:
 | NIC | VirtIO, MAC `BC:24:11:69:F1:18` |
 | Guest agent | `QEMU-GA` Running, Automatic |
 | Drivers | virtio-win 0.1.302 guest tools installed |
-| Previous VM | VM 135 deleted with `--purge`, no backup |
+| Previous VM | VM <windows-vmid> deleted with `--purge`, no backup |
 
 The VM was installed from the WinUtil-modified ISO `TrueNAS-NFS:iso/win11-modified.iso`. Both `virtio-win-0.1.285.iso` and `virtio-win-0.1.302.iso` remain available in the same TrueNAS-NFS ISO storage.
 
@@ -54,7 +54,7 @@ This is expected free-page reporting, not host RAM growth.
 ## Boundaries
 
 - This is a test guest, not a production or compliance baseline.
-- No snapshot or backup exists for VM 135 or VM 136.
+- No snapshot or backup exists for VM <windows-vmid> or VM <windows-test-vmid>.
 - CPU pinning, NUMA, hugepages, VFIO, and boot-disk bus migration were not applied.
 - Windows build and tuning details are in [Windows operations](../windows/README.md).
 
@@ -75,7 +75,7 @@ setup-ai.cmd --dry-run --all --verbose
 
 ## Published setup-ai 4.0.9 effective-install result
 
-The existing VM 136 was tested through QEMU Guest Agent with the published 4.0.9 package. `npm.cmd install --global`, the TOON 2.3.0 prerequisite, `npm.cmd test`, `--list`, and `--dry-run --all --verbose` passed. The real core command (`setup-ai.cmd --yes --verbose`) and the real full command (`setup-ai.cmd --all --yes --verbose`) both failed at the Windows `base` module because `winget` is unavailable and cannot install `Git.Git`. The VM was retained with the test installation; no production guest was touched.
+The existing VM <windows-test-vmid> was tested through QEMU Guest Agent with the published 4.0.9 package. `npm.cmd install --global`, the TOON 2.3.0 prerequisite, `npm.cmd test`, `--list`, and `--dry-run --all --verbose` passed. The real core command (`setup-ai.cmd --yes --verbose`) and the real full command (`setup-ai.cmd --all --yes --verbose`) both failed at the Windows `base` module because `winget` is unavailable and cannot install `Git.Git`. The VM was retained with the test installation; no production guest was touched.
 
 The exact effective command set was:
 
@@ -94,7 +94,7 @@ Result: package and dry-run checks `PASS`; effective installer `FAIL` pending a 
 
 ## Published setup-ai 4.0.11 effective-install result
 
-The same VM 136 was tested through QEMU Guest Agent with the published 4.0.11 package. Runtime: Node 26.13.1, npm 11.20.0, PowerShell 7.6.10.
+The same VM <windows-test-vmid> was tested through QEMU Guest Agent with the published 4.0.11 package. Runtime: Node 26.13.1, npm 11.20.0, PowerShell 7.6.10.
 
 | Command | Result |
 |---|---|
