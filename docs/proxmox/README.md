@@ -66,6 +66,7 @@ Charted from a read-only audit of the WTR Pro node under map
 | [host-optimization-audit.md](host-optimization-audit.md) | Sanitized live inventory, pressure baselines, reconciliation with older docs |
 | [memory-and-swap-policy.md](memory-and-swap-policy.md) | Memory budget, swap/zswap/zram options, overcommit and KSM proposals |
 | [agent-admission-control.md](agent-admission-control.md) | Pi/Herdr admission policy built on PSI and swap churn |
+| [thin-pool-reconciliation.md](thin-pool-reconciliation.md) | Thin-pool reconciliation (OPS-21, design + measurement only): fresh pool/VG aggregates, reconciliation of the 75% readings against the unreproduced 81.95%, threshold headroom and separate approval gates. No storage change authorized |
 | [benchmark-plan.md](benchmark-plan.md) | Scenarios, metrics and procedure that judge every host change |
 | [community-scripts-audit.md](community-scripts-audit.md) | Community Scripts audit (#29): installed helpers traced to upstream, per-script verdicts, ProxMenux items handed to OPS-17 |
 | [proxmenux-audit.md](proxmenux-audit.md) | ProxMenux audit: installed menu, monitor, bridge tuning, sysctls and log2ram overlay attributed to upstream pins, per-item verdicts, rollback commands not executed |
