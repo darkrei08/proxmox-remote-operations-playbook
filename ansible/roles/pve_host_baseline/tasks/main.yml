@@ -1,0 +1,93 @@
+---
+# Disk-health collector baseline (Gate A). Mutating tasks are tagged
+# `disk-health` only and are real in --check --diff (modules report the
+# change without applying it); they are never part of a `readback` run.
+
+- name: Collect package facts for the dependency read-back
+  ansible.builtin.package_facts:
+    manager: auto
+  tags:
+    - readback
+    - deps
+
+- name: Assert smartmontools is present (assert-only, no install task)
+  ansible.builtin.assert:
+    that:
+      - "'smartmontools' in ansible_facts.packages"
+    fail_msg: >-
+      smartmontools is not present on this target. The disk-health
+      collector needs smartctl (smartmontools); jq and flock are also
+      required by scripts/proxmox/disk-health.sh, hwmon sensors are
+      optional. Installing packages is out of scope for this baseline:
+      install smartmontools under a separate approved change, then re-run.
+  tags:
+    - readback
+    - deps
+
+- name: Checksum the collector source artifact on the controller
+  ansible.builtin.stat:
+    path: "{{ pve_host_baseline_disk_health_source }}"
+    checksum_algorithm: sha256
+  delegate_to: localhost
+  vars:
+    ansible_connection: local
+  check_mode: false
+  register: pve_host_baseline_disk_health_source_stat
+  tags:
+    - readback
+    - checksum
+
+- name: Assert the collector source matches the approved checksum pin
+  ansible.builtin.assert:
+    that:
+      - pve_host_baseline_disk_health_source_stat.stat.exists
+      - pve_host_baseline_disk_health_source_stat.stat.checksum == pve_host_baseline_disk_health_expected_sha256
+    fail_msg: >-
+      Collector source checksum mismatch for {{ pve_host_baseline_disk_health_source }}.
+      Expected {{ pve_host_baseline_disk_health_expected_sha256 }}. Review the script
+      change in this repository and update the pin deliberately;
+      do not copy an unreviewed artifact to the host.
+  tags:
+    - readback
+    - checksum
+
+- name: Ensure the disk-health state directory exists
+  ansible.builtin.file:
+    path: "{{ pve_host_baseline_disk_health_state_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ pve_host_baseline_disk_health_state_mode }}"
+  tags:
+    - disk-health
+
+# NOTE: backup=true mirrors Gate A backup-on-change (a timestamped
+# backup of the prior artifact is kept next to the destination).
+# The /var/lib/disk-health/*.crc baselines are never touched here:
+# no baseline reset, no state deletion.
+- name: Install the disk-health collector (checksum-verified copy)
+  ansible.builtin.copy:
+    src: "{{ pve_host_baseline_disk_health_source }}"
+    dest: "{{ pve_host_baseline_disk_health_dest }}"
+    owner: root
+    group: root
+    mode: "{{ pve_host_baseline_disk_health_mode }}"
+    backup: true
+    remote_src: false
+  tags:
+    - disk-health
+
+- name: Ensure the single disk-health cron entry in cron.d
+  ansible.builtin.cron:
+    name: "disk-health collector"
+    minute: "{{ pve_host_baseline_disk_health_cron_minute }}"
+    hour: "{{ pve_host_baseline_disk_health_cron_hour }}"
+    day: "{{ pve_host_baseline_disk_health_cron_day }}"
+    month: "{{ pve_host_baseline_disk_health_cron_month }}"
+    weekday: "{{ pve_host_baseline_disk_health_cron_weekday }}"
+    job: "{{ pve_host_baseline_disk_health_cron_job }}"
+    user: "{{ pve_host_baseline_disk_health_cron_user }}"
+    cron_file: "{{ pve_host_baseline_disk_health_cron_file_name }}"
+    backup: true
+  tags:
+    - disk-health

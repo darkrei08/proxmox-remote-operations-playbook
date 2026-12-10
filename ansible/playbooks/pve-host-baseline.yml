@@ -1,0 +1,22 @@
+---
+# Minimal baseline for ALREADY-APPROVED host configuration only
+# (Ticket K, issue #35). Run --check --diff first and review the diff;
+# a real run is a separate approved unit. See
+# docs/proxmox/ansible-automation.md.
+- name: PVE host baseline (disk-health collector, Gate A)
+  hosts: pve
+  gather_facts: false
+  become: true
+  roles:
+    - role: pve_host_baseline
+
+# Read-back only. Skipped when the inventory has no [pbs] group.
+- name: PBS verify-job read-back (Gate 2A, no creation)
+  hosts: pbs
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Run the PBS verify-job read-back
+      ansible.builtin.include_role:
+        name: pve_host_baseline
+        tasks_from: pbs-readback
