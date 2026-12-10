@@ -1,7 +1,10 @@
 # PBS verification job and isolated restore drill
 
-Status: **DESIGN ONLY**. Nothing in this document has been executed beyond
-read-only `--help` output and read-only status queries. Creating a verify job,
+Status: sections 1-5 are the original **DESIGN ONLY** preparation (nothing
+executed beyond read-only `--help` output and status queries). Gate 2A was
+later authorized and executed as recorded in section 6: one verify job was
+created, no verification run was executed. Section 7 (Gate 2B restore drill)
+remains **WAITING APPROVAL** and has not been executed. Creating a verify job,
 running verification, restoring a guest, and changing any schedule each need
 their own explicit approval (section 4).
 
@@ -432,3 +435,218 @@ NOT RUN for this design:
 `--help` outputs quoted generically in sections 1 and 3 were captured
 read-only on 2026-12-10 and are the only host/PBS interactions behind the
 command shapes. NOT VERIFIED items are listed after the baseline table.
+
+## 6. Gate 2A execution (2026-12-10, OPS-12 issues #26/#46)
+
+Gate 2A was explicitly authorized: configure ONE native PBS verification job
+and run ONE bounded verification. Gate 2B (real restore) was not authorized
+and nothing in section 7 was executed. This section supersedes the
+"DESIGN ONLY" status line at the top of this document for the Gate 2A items
+only; sections 1-5 remain the historical design record.
+
+### Safety pre-checks (read-only, 2026-12-10 evening)
+
+| Item | Observed value | Status |
+|---|---|---|
+| PVE version | `pve-manager/9.3.1` | PASS (recorded) |
+| PBS version | `proxmox-backup-server 4.2.14-1`, running version `4.2.14` | PASS (recorded) |
+| PBS datastore | 1 datastore; filesystem about 15.6% used of about 2 TiB; about 114,000 chunks and about 317 GiB of chunk data on disk; about 110 backup volumes (container and VM classes combined) | PASS (recorded, rounded) |
+| Verify jobs before creation | none (`verify-job list` empty) | PASS (recorded) |
+| Other PBS jobs | prune daily 03:30 (keep-daily 7, keep-weekly 4, keep-monthly 6); garbage collection daily 03:00; no sync jobs | PASS (recorded) |
+| GC last run | ended 2026-12-10 about 03:20, state OK, duration about 20 minutes, 0 pending chunks | PASS (recorded) |
+| Latest backup job run | 2026-12-10 02:00-02:49, ended with "job errors": 1 guest failed because it was locked by a backup in progress; all other completions in that run reported no error lines | PASS (recorded with errors) |
+| Enabled/disabled backup schedules | enabled daily 02:00; disabled daily 07:00 (`/etc/pve/jobs.cfg` schedule fields only) | PASS (recorded) |
+| TrueNAS scrub schedule | not visible from the hypervisor; the scrub runs inside the NAS VM, which was not accessed. Previously recorded last scrub date stands from the inventory in section "Verified baseline" | NOT VERIFIED |
+| Memory and load | MemAvailable about 12 GiB; load average about 10/13/13 on 16 cores; no active tasks at pre-check time | PASS (recorded) |
+| Thin pool | pool about 816 GiB at 75.06% data; VG about 953 GiB with 8.00 GiB free | PASS (recorded, below the 85% admission limit) |
+| Disk-health CRC today | latest run 2026-12-10: 1 of 4 disks nonzero, cumulative CRC counter 7,570 (+85 versus the 2026-12-08 run at 7,485); reallocated and pending sectors 0 on all disks | PASS (recorded, aggregate only) |
+
+### Syntax discovered on the installed version (PBS 4.2.14)
+
+`job create verify` does not exist on this installation. The supported forms,
+read from `--help` output on 2026-12-10, are:
+
+- `proxmox-backup-manager verify-job create <id> --store <string> [OPTIONS]`
+  with `--schedule`, `--ignore-verified`, `--outdated-after`,
+  `--read-threads`, `--verify-threads`, `--ns`, `--max-depth`, `--comment`.
+  There is no notification, matcher, or target option on create or update.
+- `proxmox-backup-manager verify <store> [OPTIONS]` with only
+  `--ignore-verified`, `--outdated-after`, `--output-format`,
+  `--read-threads`, and `--verify-threads`. There is no backup, snapshot,
+  or group argument.
+- `proxmox-backup-manager verify-job run <id>` runs the whole configured job.
+
+The `--ns` option on a verify job scopes by PBS namespace. This datastore
+uses no namespace level (snapshot paths are directly under the guest-class
+level), so a namespace cannot scope the run to one guest or one snapshot.
+
+### Verify job configured (exactly one)
+
+No verify job existed, so exactly one was created with the weekly schedule
+required by the Gate 2A authorization (this differs from the daily 05:00
+slot proposed in section 1). Creation returned exit status 0 and is
+confirmed by `verify-job list` / `verify-job show`:
+
+| Field | Value |
+|---|---|
+| Job id | `weekly-verify` (generic id) |
+| Schedule | `Sun 05:00` (weekly; first scheduled run 2026-12-13 05:00 if unchanged) |
+| Ignore verified | true (default) |
+| Outdated after | 30 days |
+| Read threads | 1 |
+| Verify threads | 4 |
+| Notifications | none created; no notification option exists on the job, so the existing default routing applies unchanged |
+
+Schedule placement: Sunday 05:00 sits after the observed 02:00 backup
+(today's run ended 02:49), 03:00 GC (today ended about 03:20) and 03:30
+prune windows, and before the disabled daily 07:00 job window. Prune
+runtime and the TrueNAS scrub time remain `NOT VERIFIED` (see above).
+
+Rollback for this job only, documented and NOT executed:
+
+```bash
+proxmox-backup-manager verify-job remove weekly-verify   # rollback only
+proxmox-backup-manager verify-job list                  # confirm absence
+```
+
+The installed `verify-job update --help` lists no disable option, so
+removal is the rollback path for this job. No other job, schedule,
+retention, prune, or GC setting was changed.
+
+### Bounded run: NOT RUN (configure-only outcome)
+
+All Gate 2A abort thresholds were checked immediately before the run
+decision and none was tripped: MemAvailable about 12 GiB (abort below
+8 GiB), load average about 10 on 16 cores (abort above cores x 1.5 = 24),
+thin-pool data 75.06% (abort at or above 85%), and no backup/prune/GC task
+active.
+
+The bounded run itself was not started, for a scoping reason: on PBS
+4.2.14 neither `verify` nor `verify-job run` can be scoped to a single
+snapshot or backup group (see syntax above), and running the new job would
+verify every unverified snapshot in the datastore. A full-datastore scan
+was the explicitly forbidden fallback, so the outcome is configure-only:
+
+- Verified snapshots by this gate: 0
+- Chunks/bytes checked by this gate: 0
+- Errors introduced by this gate: none observed (nothing was run)
+- Duration: not applicable
+
+Verification success would not have proven restore success in any case
+(section 2). The first scheduled weekly run (2026-12-13 05:00, if
+unchanged) is the first verification execution; its result must be read
+from the PBS task log at that time, not assumed here.
+
+### Gate 2A NOT RUN
+
+- `verify`, `verify-job run`, and any other verification execution.
+- Any restore, guest start, guest creation, or guest destroy.
+- Any change to retention, existing backup/prune/GC schedules,
+  notifications, or matchers.
+- Any access to the NAS VM (scrub schedule remains `NOT VERIFIED`).
+- Any `git push`, merge, or tag.
+
+## 7. Gate 2B preparation (restore drill) - WAITING APPROVAL
+
+Nothing in this section has been executed. Gate 2B needs its own explicit
+approval; silence after Gate 2A does not carry over.
+
+### Proposed source (aggregates only, measured 2026-12-10)
+
+- Role: the smallest recent container-class snapshot series with no
+  infrastructure-name flag, no passthrough devices, not protected, and a
+  current config of 1 core and 512 MiB memory. Whether the source guest is
+  non-critical and stateless must be confirmed by the operator at approval
+  time (section 3 criteria 2-4); that confirmation is `NOT VERIFIED` here.
+- Snapshot: most recent snapshot of that series, from the 2026-12-10 02:00
+  run (age 0 days at preparation time). The series held 4 snapshots aged
+  0, 1, 2, and 13 days; at approval time use the then-most-recent snapshot
+  of the same series and re-measure.
+- Size: logical snapshot size about 0.64 GiB; virtual disk 2.00 GiB with
+  about 58% allocated (about 1.2 GiB written).
+- Required storage: about 2 GiB virtual on the existing thin target
+  storage `<target-storage>`, expected written data about 1.2 GiB plus a
+  first-boot margin; keep the expected total below 5 GiB. Thin-pool free
+  space at preparation time was about 204 GiB (pool 75.06% of about
+  816 GiB); the VG has only 8.00 GiB free, so a thick target is forbidden.
+  Re-run the section 3 capacity commands at approval time and stop if the
+  margin is gone.
+
+### Isolation and resource caps (proposed, before first boot)
+
+- No network device at all: delete every `net*` device from the restored
+  config (`pct set <drill-vmid> --delete net0`, repeated per device listed
+  by `pct config <drill-vmid>`; confirm the `--delete` setting list in
+  `man pct` at approval time, as done for `qm set` in section 3). No
+  bridge, production or otherwise, is attached.
+- Confirm in `pct config <drill-vmid>`: disks on `<target-storage>` only,
+  no passthrough devices, no autostart flag, and resource caps no larger
+  than the source config (1 core, 512 MiB). If any network device cannot
+  be removed, do not start the guest; destroy it instead (cleanup below).
+
+### Exact proposed command shape (redacted identifiers)
+
+VMID and volume are resolved only at approval/execution time, from the
+datacenter next-id query and the backup-volume listing, and are never
+recorded here:
+
+```bash
+date -Is
+/usr/bin/time -p pct restore <drill-vmid> <backup-volume-id> --storage <target-storage>
+date -Is
+pct config <drill-vmid>
+pct set <drill-vmid> --delete net0        # repeat for every net* device listed
+pct config <drill-vmid>                   # confirm: no net device remains
+date -Is
+pct start <drill-vmid>
+pct status <drill-vmid>
+```
+
+`<backup-volume-id>` is the full PBS backup volume identifier of the
+chosen snapshot. Before execution, confirm the `pct restore`, `pct set`,
+`pct start`, and `pct destroy` option spellings in `man pct` on the host
+(2026-12-10 check confirmed the restore form and the `--delete` setting
+list; the VM form in section 3 remains the alternative if a VM-class
+candidate is ever approved instead).
+
+### Boot and file integrity checks (proposed)
+
+1. Start disconnected and confirm OS-ready from the console without any
+   network service.
+2. Inside the guest, read-only: journal/kernel log for filesystem or I/O
+   errors, `findmnt` / `df -h` for a sane writable root filesystem with no
+   read-only remount.
+3. Sentinel integrity: before the drill, record `sha256sum <sentinel-file>`
+   from the source guest (read-only, via agent/console or a file-level
+   restore); after boot, hash the same file in the drill guest and compare.
+   Any mismatch is a failed drill even if the guest boots.
+4. Config comparison: restored config equals the source config except
+   VMID, name, target storage, and the removed network devices.
+5. Timing measurement: restore duration from the `time -p` / timestamps
+   around `pct restore`, time to OS-ready, and total drill time.
+
+### Cleanup / rollback (proposed, drill VMID only)
+
+```bash
+pct status <drill-vmid>   # shutdown only if reported running
+pct shutdown <drill-vmid> 2>/dev/null || true
+pct destroy <drill-vmid> --purge 1 --destroy-unreferenced-disks 1
+pct list
+test ! -e /etc/pve/lxc/<drill-vmid>.conf && echo absent-ok
+pvesm list <target-storage>
+lvs | grep <drill-vmid>
+```
+
+Confirm the destroy flags in `man pct` at approval time. If a volume
+remains after destroy, stop and escalate; do not delete volumes by hand
+against a guessed mapping. A failed boot or hash check is a recorded
+result, not a reason to attach the drill guest to a production network.
+
+### Gate 2B NOT RUN
+
+- No restore (`pct restore` / `qm create --archive`), guest creation,
+  guest start, or destroy was executed for this preparation.
+- No snapshot was verified, hashed, or file-restored for this preparation;
+  the candidate was selected from backup-volume listing aggregates only.
+- All host interaction for section 7 was read-only listing, config-flag,
+  and `man`/`--help` inspection.
