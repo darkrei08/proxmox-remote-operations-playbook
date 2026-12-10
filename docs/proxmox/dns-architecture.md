@@ -1,0 +1,165 @@
+# DNS architecture: current state, target and automation
+
+Ticket: GitHub issue #47 (Wayfinder HL-40). Status: research and architecture only.
+No DNS service was migrated, restarted or reconfigured.
+
+Evidence sources: [service-dependency-graph.md](service-dependency-graph.md) (live
+probes from `<docker-host>`, 2026-12-10), [docker-inventory.md](docker-inventory.md),
+and the upstream repositories cited per section. Private addresses and hostnames are
+placeholders; container and service names are kept as observed.
+
+## Bottom line
+
+Keep Pi-hole running while the redundancy is repaired, then move to Technitium with
+its native clustering and `dnsweaver` for record automation. The current setup is not
+redundant: only one resolver answers, the configured secondary does not, and the
+AdGuard web UIs are unreachable (their DNS role is `NOT VERIFIED`).
+
+## Current state
+
+```text
+clients / Docker daemon
+        |
+        v
+  <dns-primary>  (only answering resolver)
+        ^
+        | configured but not answering
+  <dns-secondary>
+
+  adguard1 / adguard2   UI unreachable (TCP/443 closed)
+  DoH route :8053       no listener
+  adguardhome-sync      container dormant
+  pihole1 / pihole2     two instances, sync NOT VERIFIED
+```
+
+| Component | Observed | Evidence |
+|---|---|---|
+| `<dns-primary>` | The only resolver answering queries | `resolv.conf`; `dig` answered |
+| `<dns-secondary>` | Configured in the Docker daemon, does not answer, TCP/53 closed | `daemon.json`; `dig` timeout |
+| `adguard1`, `adguard2` | Traefik targets, TCP/443 closed, HTTP 000 | probe from `<docker-host>` |
+| DoH route | Router exists, no listener on `:8053` | Traefik API; dead route |
+| `adguardhome-sync` | Container dormant, no synchronization running | `docker ps -a`, service graph |
+| Pi-hole instances | Two exist (`pihole1`, `pihole2`), no verified sync | service graph |
+
+Consequences:
+
+- Name resolution on the Docker host has one real server. If it fails, pulls and
+  service discovery fail.
+- Two resolvers on the same Proxmox host would protect against a service crash, not
+  against a hypervisor or host failure.
+- The dead DoH route and the unreachable AdGuard UIs make the dashboard misleading.
+
+## Options
+
+| Option | Strength | Weakness | Verdict |
+|---|---|---|---|
+| Keep Pi-hole as is | No change | Not redundant today | Only as the interim |
+| Two Pi-hole instances + sync tool | Familiar UI | Needs a sync tool and a VIP or client-side failover; drift is the failure mode | Acceptable interim |
+| Independent redundant resolvers (two clients, two servers) | Simple | Clients must fail over; inconsistent answers | Possible |
+| Keepalived/VRRP in front of two resolvers | One address | Another daemon and a split-brain mode | Only if a shared VIP is required |
+| Technitium, native clustering/catalog replication | Built-in zone replication, no VRRP | Migration cost | Target |
+| Technitium primary + secondary zones | Simpler than a cluster | Manual or catalog-managed secondary zones | Fallback if clustering misbehaves |
+| Wildcard internal DNS | Fewer records | Hides typos and over-answers | Not as the primary model |
+
+Technitium replicates configuration and catalog zones between clustered nodes, and
+secondary zones can be catalog members since v14.3
+([Technitium DNS Server changelog](https://github.com/TechnitiumSoftware/DnsServer/blob/master/CHANGELOG.md)).
+That removes the need for a separate sync daemon or a VRRP address for the common
+case.
+
+## Record automation
+
+| Project | What it does | Status |
+|---|---|---|
+| [`dnsweaver`](https://github.com/maxfield-allison/dnsweaver) | Watches Docker/Swarm/Kubernetes sources and creates, updates and removes DNS records; understands Traefik `Host()` labels and `dnsweaver.*` labels; supports Technitium, split-horizon and several providers | Current choice |
+| [`technitium-companion`](https://github.com/maxfield-allison/technitium-companion) | Earlier Docker/Traefik to Technitium automation | Archived and deprecated upstream in favour of `dnsweaver`; do not deploy new |
+| [`docktail`](https://github.com/marvinvr/docktail) | Turns Docker labels into Tailscale Services/Funnels | Complementary: Tailscale exposure, not DNS records |
+| [Technitium-DNS-Companion](https://github.com/Fail-Safe/Technitium-DNS-Companion) (Fail-Safe) | Multi-node administration UI | Optional; native clustering covers replication, the companion only adds administration |
+
+Recommended flow:
+
+```text
+container labels (Traefik Host / dnsweaver.*)
+        -> dnsweaver
+        -> Technitium primary
+        -> native catalog replication
+        -> Technitium secondary
+```
+
+## Target architecture
+
+1. **Interim, no migration:** restore a second working resolver or remove the dead
+   one from `daemon.json`; delete or fix the dead DoH route; stop or fix
+   `adguardhome-sync` so it does not pretend to sync. This is a small change with an
+   obvious rollback (the old `daemon.json` and the old containers).
+2. **Target:** one Technitium primary on the Proxmox host and one secondary on a
+   second physical host (the ThinkCentre when it returns), native clustering enabled,
+   `dnsweaver` owning only Docker-derived records.
+3. **Clients:** DHCP hands out both resolvers; Tailscale split DNS points at the
+   Technitium pair instead of the Pi-holes once the pair answers. OPNsense keeps DHCP
+   ownership and dnsmasq lease registration, as decided in map #6.
+4. **Legacy:** keep the Pi-hole containers stopped but present until the new pair has
+   served for an agreed period, then remove them.
+
+Do not add Kubernetes just to get DNS redundancy: two Technitium instances already
+cover resolver failure, and a second physical host covers the hypervisor.
+
+## Deletion safety and record ownership
+
+- Every automated record carries its source label and an owner marker. `dnsweaver`
+  may delete only records it created for a container that no longer exists.
+- Never allow wildcard or zone-wide deletes from automation. Deletion is per record
+  and logged.
+- Run the automation in dry-run first and diff the proposed changes against the zone.
+- Reserve static, human-owned records (gateway, management, PBS, router) so the
+  automation cannot touch them.
+- A stopped `dnsweaver` must leave records in place, not prune them.
+
+## API permissions and secrets
+
+- One API token per automation source, scoped to the zone it writes, never the
+  Technitium admin token.
+- Tokens live in an `.env` outside Git, with the file mode restricted; the repository
+  keeps only a template.
+- Rotate on removal of the source, and record which token owns which records.
+- The resolver must not be exposed to the internet; the API stays on the LAN and,
+  if needed remotely, behind Tailscale.
+
+## Split DNS
+
+- Tailscale split DNS keeps internal names resolving on the tailnet. Point it at the
+  Technitium pair only after both answer.
+- OPNsense remains the DHCP owner and registers leases; the resolver serves the
+  corresponding forward and reverse records.
+- Search domains and the `ts.net` names stay separate from the internal zone to avoid
+  shadowing.
+
+## Failure behavior
+
+| Failure | Effect | Mitigation |
+|---|---|---|
+| `dnsweaver` stops | New records missing, existing records stay | Alert on container down; no pruning |
+| Technitium primary down | Secondary serves replicated zones | Native clustering; test failover |
+| Proxmox host down | Both resolvers on it are gone | Second instance on a second physical host |
+| Wrong record deleted | Name fails or resolves wrongly | Dry-run, owner markers, zone backups before automation |
+| Token leaked | Zone writes by the attacker | Scoped token, rotation, LAN-only API |
+
+## Migration and rollback outline
+
+Migration is a separate approved unit, not this ticket.
+
+1. Export the Pi-hole configuration and record the current resolver addresses.
+2. Stand up Technitium next to Pi-hole, not replacing it.
+3. Mirror the static records and export the new Technitium zones before automation; then enable `dnsweaver` in dry-run, then for real.
+4. Move one client (the Docker host) to Technitium and observe.
+5. Move DHCP and Tailscale split DNS.
+6. Keep Pi-hole configured and stopped for the agreed period.
+
+Rollback: point `daemon.json`, DHCP and Tailscale split DNS back to the Pi-hole addresses, start the Pi-hole containers, and verify resolution. No zone is deleted before the rollback window closes.
+
+## What this does not establish
+
+- No Technitium instance was installed, and no `dnsweaver` run was executed.
+- The second physical host is not available, so host-level redundancy is `NOT VERIFIED`.
+- Pi-hole synchronization state and AdGuard configuration were not inspected (UIs unreachable).
+- Licenses and maintenance status were read from the upstream project pages on the date of this document and must be rechecked at a pinned version before adoption.

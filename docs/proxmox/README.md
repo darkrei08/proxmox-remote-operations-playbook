@@ -90,6 +90,12 @@ The runtime dependency graph between those services, DNS and backup is in
 |---|---|
 | [software-adoption-policy.md](software-adoption-policy.md) | License classes, pre-adoption checklist, register format, and the MinIO case study |
 
+## DNS
+
+| Document | Scope | Source ticket |
+|---|---|---|
+| [dns-architecture.md](dns-architecture.md) | Current resolver state, Technitium target with native clustering, `dnsweaver` record ownership, deletion safety, token permissions and rollback | local #47 (HL-40) |
+
 ## Research and repository identity
 
 | Document | Scope |
