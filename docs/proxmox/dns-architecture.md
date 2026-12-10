@@ -96,8 +96,9 @@ container labels (Traefik Host / dnsweaver.*)
    second physical host (the ThinkCentre when it returns), native clustering enabled,
    `dnsweaver` owning only Docker-derived records.
 3. **Clients:** DHCP hands out both resolvers; Tailscale split DNS points at the
-   Technitium pair instead of the Pi-holes once the pair answers. OPNsense keeps DHCP
-   ownership and dnsmasq lease registration, as decided in map #6.
+   Technitium pair instead of the Pi-holes once the pair answers. OPNsense taking over
+   DHCP (with dnsmasq lease registration) is the target from map #6, not a verified
+   deployment: the current DHCP owner stays unchanged until that migration is done.
 4. **Legacy:** keep the Pi-hole containers stopped but present until the new pair has
    served for an agreed period, then remove them.
 
@@ -106,14 +107,26 @@ cover resolver failure, and a second physical host covers the hypervisor.
 
 ## Deletion safety and record ownership
 
-- Every automated record carries its source label and an owner marker. `dnsweaver`
-  may delete only records it created for a container that no longer exists.
-- Never allow wildcard or zone-wide deletes from automation. Deletion is per record
-  and logged.
-- Run the automation in dry-run first and diff the proposed changes against the zone.
-- Reserve static, human-owned records (gateway, management, PBS, router) so the
-  automation cannot touch them.
-- A stopped `dnsweaver` must leave records in place, not prune them.
+What the upstream documentation states for `dnsweaver`:
+
+- It reads hostnames from container labels (Traefik, Caddy, nginx-proxy, native
+  `dnsweaver.*`, Kubernetes, Proxmox VE, Incus) and creates, updates and deletes the
+  matching records.
+- When the source container stops, its DNS record is cleaned up.
+- Separate instance IDs and non-conflicting record scopes isolate several processes;
+  this is not leader election or active-active HA.
+- Provider credentials can be read from a file (`*_TOKEN_FILE`, e.g. a mounted secret).
+
+Operational safeguards (proposed, not upstream features; each must be tested in the
+pilot before relying on it):
+
+- Confirm in a test whether a stopped `dnsweaver` prunes records or leaves them; do
+  not assume either behavior.
+- Run with a zone snapshot and diff the proposed changes before enabling writes.
+- Reserve static, human-owned records (gateway, management, PBS, router) outside the
+  automation's ownership scope.
+- Never allow wildcard or zone-wide deletes; check the log for every deletion.
+- Use one scoped token per instance and keep the admin token out of the automation.
 
 ## API permissions and secrets
 
@@ -138,7 +151,7 @@ cover resolver failure, and a second physical host covers the hypervisor.
 
 | Failure | Effect | Mitigation |
 |---|---|---|
-| `dnsweaver` stops | New records missing, existing records stay | Alert on container down; no pruning |
+| `dnsweaver` stops | New records missing; whether existing records persist is NOT VERIFIED | Test in the pilot; keep a zone snapshot |
 | Technitium primary down | Secondary serves replicated zones | Native clustering; test failover |
 | Proxmox host down | Both resolvers on it are gone | Second instance on a second physical host |
 | Wrong record deleted | Name fails or resolves wrongly | Dry-run, owner markers, zone backups before automation |
