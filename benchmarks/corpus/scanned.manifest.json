@@ -1,0 +1,95 @@
+{
+  "corpus": "wf06-scanned-v1",
+  "documents": [
+    {
+      "bytes": 5803,
+      "class": "scanned",
+      "expected_text": "scanned fixture 1 language it\nsezione allegato registro registro protocollo totale 0\npratica data allegato allegato documento firma 1\nsezione nota pratica totale totale nota 2\nnota pratica registro sezione importo comune 3\nsezione sezione totale documento protocollo registro 4\ndocumento firma data registro comune data 5\ncittà perché più",
+      "format": "pdf",
+      "id": "scan-it-clean-1",
+      "language": "it",
+      "path": "scan-it-clean-1.pdf",
+      "sha256": "3da2d1317194c8847262f7e3fce36ba273007bc7d9a375876c08434683d35965",
+      "variant": "clean"
+    },
+    {
+      "bytes": 5610,
+      "class": "scanned",
+      "expected_text": "scanned fixture 2 language it\nimporto data firma data allegato data 0\nfirma importo data comune firma data 1\nimporto protocollo protocollo documento registro allegato 2\nfirma documento allegato pratica registro comune 3\ndata registro data data registro protocollo 4\npratica comune pratica nota pratica registro 5\ncittà perché più",
+      "format": "pdf",
+      "id": "scan-it-rotated180-2",
+      "language": "it",
+      "path": "scan-it-rotated180-2.pdf",
+      "sha256": "737043426178996811334fc1c2c92259918132038f05b7bb66ac14bd7dd7c3a2",
+      "variant": "rotated180"
+    },
+    {
+      "bytes": 5850,
+      "class": "scanned",
+      "expected_text": "scanned fixture 3 language it\nallegato documento registro documento firma comune 0\nregistro comune sezione documento totale totale 1\nprotocollo firma sezione pratica nota registro 2\ncomune protocollo pratica protocollo nota pratica 3\nregistro documento pratica sezione importo registro 4\ntotale nota protocollo comune protocollo totale 5\ncittà perché più",
+      "format": "pdf",
+      "id": "scan-it-low_contrast-3",
+      "language": "it",
+      "path": "scan-it-low_contrast-3.pdf",
+      "sha256": "b2320f4a2ee4c10200ec2a69a4042980267c672a88f30417dc2bafd120dc2775",
+      "variant": "low_contrast"
+    },
+    {
+      "bytes": 6574,
+      "class": "scanned",
+      "expected_text": "scanned fixture 1 language en\nnote attachment register protocol signature municipality 0\ndate attachment date section signature attachment 1\nmunicipality signature note section attachment practice 2\ndocument practice register municipality document municipality 3\ntotal total date date document signature 4\nregister amount section attachment date attachment 5",
+      "format": "pdf",
+      "id": "scan-en-clean-1",
+      "language": "en",
+      "path": "scan-en-clean-1.pdf",
+      "sha256": "910081faa4dc84dc961a15241db92f775367e59b95b823695c55940971d5800b",
+      "variant": "clean"
+    },
+    {
+      "bytes": 5778,
+      "class": "scanned",
+      "expected_text": "scanned fixture 2 language en\nsignature attachment document protocol document document 0\nsection signature total date document attachment 1\nregister municipality note date amount date 2\namount section date note note document 3\nregister practice amount section attachment note 4\ndocument document amount practice practice attachment 5",
+      "format": "pdf",
+      "id": "scan-en-rotated180-2",
+      "language": "en",
+      "path": "scan-en-rotated180-2.pdf",
+      "sha256": "ec625a918091fd9683c3316cbb93d113b3e65b07f3bdfef791538e27e3745e72",
+      "variant": "rotated180"
+    },
+    {
+      "bytes": 6183,
+      "class": "scanned",
+      "expected_text": "scanned fixture 3 language en\nnote register amount register document municipality 0\nmunicipality attachment note section register date 1\ndocument municipality document amount practice document 2\namount document municipality total amount practice 3\nattachment document signature total section signature 4\nattachment register attachment attachment attachment register 5",
+      "format": "pdf",
+      "id": "scan-en-low_contrast-3",
+      "language": "en",
+      "path": "scan-en-low_contrast-3.pdf",
+      "sha256": "54daeed5ce8b2c094af5be9332059ef12719bb1239605e7180f21c0e7009bd2a",
+      "variant": "low_contrast"
+    },
+    {
+      "bytes": 5078,
+      "class": "scanned",
+      "expected_text": "scanned fixture 4 language it\nregistro totale sezione totale pratica allegato 0\nregistro totale comune firma documento pratica 1\nallegato documento firma protocollo importo registro 2\nallegato pratica nota nota nota registro 3\ncomune firma comune pratica firma comune 4\nnota comune documento comune totale allegato 5\ncittà perché più",
+      "format": "png",
+      "id": "scan-it-clean-4",
+      "language": "it",
+      "path": "scan-it-clean-4.png",
+      "sha256": "0c00a2b3ced3eb2009adec5dc0c7bc98f7d2230412dd0583c10ebd82220c4d86",
+      "variant": "clean"
+    },
+    {
+      "bytes": 4665,
+      "class": "scanned",
+      "expected_text": "scanned fixture 4 language en\nattachment amount document register section attachment 0\namount section date date document total 1\nsection date document date document total 2\namount section document note practice municipality 3\nattachment protocol practice note register register 4\nmunicipality document protocol total municipality total 5",
+      "format": "png",
+      "id": "scan-en-clean-4",
+      "language": "en",
+      "path": "scan-en-clean-4.png",
+      "sha256": "bd32c59953dbfd37e2c1ad6ee75da59848ec3177a1fe240d06de33ed50b61681",
+      "variant": "clean"
+    }
+  ],
+  "generator": "generate_scanned.py",
+  "generator_seed": 20261210
+}
