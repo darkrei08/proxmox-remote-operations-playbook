@@ -17,3 +17,6 @@ artifacts/
 
 # Local semantic index.
 .codegraph/
+
+# Local Archify working artifacts; deliverables live under docs/assets/.
+.archify/

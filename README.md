@@ -12,6 +12,10 @@ A consolidated local playbook for repeatable Proxmox VM operations, Windows gues
 
 Domain-first documentation under `docs/`, tool-native automation at the repository root, and one canonical home per artifact: a document describes a playbook, role, or script and links to it instead of duplicating it. The layout, the placement rule for new files, and the alternatives that were rejected are recorded in [Repository architecture](docs/repository-architecture.md).
 
+![Repository architecture: operator reads the domain guides in docs/, which describe and link the Ansible control plane (playbooks/, roles/, inventory/) and the scripts/ and templates/ helpers; both act on the Proxmox VE host outside the repository and record outcomes in odd/ evidence](docs/assets/proxmox-playbook-architecture.svg)
+
+_Diagram generated with [Archify](https://github.com/tt-a1i/archify). The Proxmox host is the target of approved tasks, not part of this repository._
+
 ## Technology categories
 
 | Category | Covers | Primary home |
