@@ -4,7 +4,9 @@ Status: sections 1-5 are the original **DESIGN ONLY** preparation (nothing
 executed beyond read-only `--help` output and status queries). Gate 2A was
 later authorized and executed as recorded in section 6: one verify job was
 created, no verification run was executed. Section 7 (Gate 2B restore drill)
-remains **WAITING APPROVAL** and has not been executed. Section 8 (A1,
+remains **WAITING APPROVAL** and has not been executed (an A3 dated
+qualification subsection appended to section 7 names a qualified source
+candidate and its preconditions; it executed no restore). Section 8 (A1,
 2026-12-10) records a read-only investigation of the PBS backup job errors
 reported at Gate 2A; it changed nothing on the host. Creating a verify job,
 running verification, restoring a guest, and changing any schedule each need
@@ -757,6 +759,197 @@ Gate 2B explicitly NOT authorized by silence; approve with: restore drill <one-t
 - No verification run and no file-level restore.
 - No sentinel file was read or hashed, in the source guest or anywhere.
 - No schedule, job, retention, or configuration change of any kind.
+### A3 source qualification (2026-12-10, issue #26) - WAITING APPROVAL
+
+Read-only qualification pass on 2026-12-10 evening (host clock +01:00).
+No restore, guest creation or start, unlock, snapshot, or host change was
+executed. Methods: PBS backup-volume listing through the PVE storage
+listing (aggregates only), hypervisor config flags per guest, and
+read-only `pct exec` inspection inside running container candidates
+(service classes, listening-port classes, cron/timer counts, directory
+size classes, mount classes; no unit name, address, port number beyond
+well-known classes, file content, or credential value was recorded).
+All sizes below are rounded aggregates; all identifiers stay placeholders
+(table at the top of this document).
+
+#### Qualified source
+
+| Item | Observed (rounded) |
+|---|---|
+| Sanitized role | Overlay/tunnel container, smaller of the two running guests in that inventory role class (`guest-inventory.md`) |
+| Most recent snapshot | From the 2026-12-10 02:00 backup run, age under 1 day at qualification; series of 4 snapshots (recent three about 0.64 GiB logical, oldest about 1.14 GiB) |
+| Logical snapshot size | About 0.64 GiB |
+| Virtual disk | 2.00 GiB, about 58.5% allocated on the thin pool (about 1.2 GiB written) |
+| Source guest state | Running at qualification time |
+| Config | 1 core, 512 MiB memory, 512 MiB swap, unprivileged, 1 network device, root disk only: no mount-point devices, no device passthrough, protection flag clear |
+
+Exclusions applied, in order:
+
+- The stale-locked guest of section 8 (A1) is excluded explicitly. It is
+  still the single locked guest (`backup` lock present) and its only PBS
+  snapshot is the incomplete 2026-12-08 one, which is also why its series
+  looked smallest by logical size. It must not be used, and no unlock is
+  proposed or bundled here.
+- Any protected guest, any Forge/Herdr guest, the NAS VM, the PBS
+  appliance container, the DNS-role guests, and the Docker host are
+  excluded by role class and by live config hostname class; the qualified
+  source matches none of those classes.
+- Running candidates with device passthrough or mount-point devices were
+  excluded (restored copies would claim host devices or shares).
+
+Next candidates examined and not chosen: the second overlay/tunnel twin
+(about 0.73 GiB logical, same 1 core / 512 MiB shape, same service
+profile) is the fallback if the smaller twin is ever disqualified; the
+next running candidate (about 1.50 GiB logical, 2 cores, 2048 MiB) was
+rejected for qualification because it runs one application-class service
+whose name is withheld here and holds application data classes of
+512 MiB-1 GiB under its application directory and 100-512 MiB under its
+home directory. Stopped candidates were not entered (starting a guest is
+a mutation) and their inside state is `NOT VERIFIED` by this pass.
+
+#### Statelessness evidence for the qualified source
+
+Measured read-only inside the running source guest:
+
+| Check | Result (classes and counts only) |
+|---|---|
+| Running services | 11 total: 9 system-base (including remote-admin and scheduler classes), 1 tunnel/mesh client service, 1 local mail relay service; 0 failed units |
+| Process classes | System-base, tunnel/mesh client, and unnamed kernel/application-internal processes only; no database, container-runtime, web-server, or file-server process class |
+| Binaries present (checked list) | Tunnel client and local mail relay only; container runtime binaries absent (0 running containers), no database or web-server binary in the checked list |
+| Listening sockets | 10 total (3 loopback, 7 non-loopback; 4 TCP, 6 UDP): 1 remote-admin, 2 mail, 1 other well-known, 6 ephemeral; 0 web, 0 DNS, 0 database, and 0 file-sharing port classes |
+| Cron and timers | Root crontab 0 active lines; system cron files present at the usual small counts; 7 active timers, system-class or unmatched by any workload pattern (no database, backup, web, or tunnel timer class) |
+| Data directory size classes | `/var` and `/var/lib` in the 100-512 MiB class; `/opt`, `/srv`, `/root`, `/home`, `/usr/local` each under 10 MiB; `/var/lib` subdirectories are system-state (one at 10-100 MiB), cache (10-100 MiB), log (under 10 MiB), and 13 other-state directories each under 10 MiB; no database-state or container-state directory class present |
+| Mail queue state | Local mail spool files 0, queue shows the empty-queue status line only |
+| Tunnel configuration state | Tunnel service is invoked in remotely managed form (a token-style argument is present; no local config-file or credentials-file argument); the usual tunnel state/config directories under the system config roots and the guest home directory are absent; one nonstandard tunnel configuration location holds 2 small files (under 10 MiB class) |
+| Mounted shares | None: no mount-point devices in the hypervisor config and 0 external (network/filesystem-passthrough) mounts inside the guest |
+| Root filesystem | About 703 MiB used of about 1946 MiB total (`df`, rounded) |
+
+Verdict: **EVIDENCE FOR STATELESS** in the data sense required by
+section 3 criterion 2: no database, file-server, container, web, or
+application-data service was found, no mounted share exists, the mail
+queue is empty, and no application data directory exceeds the
+under-10 MiB class outside system/cache areas. One caveat is recorded
+plainly: the tunnel client holds deployment configuration (its unit
+override and the small configuration location above), so losing the
+guest loses that configuration and would require re-provisioning it
+from the operator's tunnel administration, even though it holds no user
+data and no local tunnel state directory was found. If the operator
+counts that configuration as unique state, the correct conclusion is
+`NO QUALIFIED SOURCE` from this pass and Gate 2B must not proceed on
+this candidate; that judgement is part of the approval sentence below.
+The rejected next candidate above is the counterexample that keeps this
+verdict honest: size alone would have ranked it third, while its
+application service and data classes disqualify it.
+
+#### Drill preconditions at qualification time (2026-12-10 19:19 +01:00)
+
+| Item | Observed | Status |
+|---|---|---|
+| Thin-pool data | 75.16% of 816.21 GiB | PASS (below the 85% abort limit) |
+| Volume group free | 8.00 GiB of 952.87 GiB | PASS for thin target only; thick target remains forbidden |
+| PBS filesystem | 15.64% used of about 2 TiB | PASS (recorded) |
+| MemAvailable | 8.4 GiB at the final recheck, but 7.6-8.6 GiB across rechecks in the same evening window | BORDERLINE: at or below the 8 GiB abort threshold at times; must pass at execution moment |
+| Load average | 23.05 / 24.67 / 24.54 on 16 cores | Recorded; host was busy at qualification time, prefer a quieter window at execution |
+| Active tasks | 0 running tasks, 0 heavy (backup/verify/GC/prune) tasks | PASS (must be 0 heavy at execution too) |
+| PBS/PVE schedules | GC daily 03:00; prune daily 03:30; verify job Sun 05:00; enabled backup daily 02:00; disabled backup daily 07:00 (all rechecked read-only) | PASS (recorded) |
+| SATA CRC (disk-health log, aggregate) | Latest run 2026-12-10 19:12: delta 0 against the prior run, cumulative maximum counter 7,570, reallocated/pending nonzero on 0 disks; the 17:53 run that day recorded +85 against the 2026-12-08 baseline, with no further growth at 19:12 | PASS at latest run; abort on any new jump (see below) |
+| Disposable VMID availability | A free ID exists in the 9000-9999 range | PASS (existence only; resolved via next-id query at execution, never recorded) |
+
+#### Proposed drill with the qualified source (NOT RUN)
+
+Resource caps and isolation, before first boot: restored config capped
+at the source shape (1 core, 512 MiB memory, 512 MiB swap; option
+spellings confirmed in `man pct` on 2026-12-10), autostart disabled,
+disks on `<target-storage>` only, and every network device deleted (no
+NIC at all, no bridge). If any network device cannot be removed, do not
+start the guest; destroy it instead.
+
+Exact redacted command shape (`<drill-vmid>` is a fresh unused ID
+resolved at execution and used once; `<backup-volume-id>` is the most
+recent snapshot of the qualified series from the listing at execution
+time):
+
+```bash
+date -Is
+/usr/bin/time -p pct restore <drill-vmid> <backup-volume-id> --storage <target-storage>
+date -Is
+pct config <drill-vmid>
+pct set <drill-vmid> --onboot 0
+pct set <drill-vmid> --cores 1 --memory 512 --swap 512
+pct set <drill-vmid> --delete net0        # repeat for every net* device listed
+pct config <drill-vmid>                   # confirm: no net device remains
+date -Is
+pct start <drill-vmid>
+pct status <drill-vmid>
+```
+
+Timing checkpoints, each stamped with `date -Is` into the drill log
+(kept outside this repository): pre-flight start, restore start,
+restore end (restore duration = recovery-time data point), guest start,
+OS-ready observed, checks end, destroy end.
+
+Boot check: from the console, confirm only that the guest reaches its
+login prompt / OS-ready banner class while disconnected. No credential
+is entered and no network service is contacted; a guest that needs a
+network to reach that state fails criterion 5 and is destroyed, not
+attached to a bridge.
+
+Integrity check (read-only commands; hash values go only to the drill
+log outside this repository). Before the drill, record the source
+hashes; after boot, hash the same files in the drill guest and compare.
+Any mismatch is a failed drill even if the guest boots:
+
+```bash
+pct exec <source-vmid> -- sha256sum /etc/os-release /etc/hostname <sentinel-file>
+pct exec <drill-vmid> -- sha256sum /etc/os-release /etc/hostname <sentinel-file>
+df -h /                                                          # in drill guest, via exec or console
+journalctl -b -p err --no-pager                                  # in drill guest: filesystem/IO error classes only
+```
+
+`<sentinel-file>` is one small stable operator-chosen file inside the
+source guest, recorded in the drill log. The `df`/journal output is
+read for error classes only; no addresses, unit names beyond classes, or
+file contents are copied into this repository.
+
+Cleanup (drill guest only, triple-checked against the drill log), then
+confirm the production guests are untouched by count and by the pre-drill
+config comparison recorded in the drill log:
+
+```bash
+pct status <drill-vmid>   # shutdown only if reported running
+pct shutdown <drill-vmid> 2>/dev/null || true
+pct destroy <drill-vmid> --purge 1 --destroy-unreferenced-disks 1
+pct list
+test ! -e /etc/pve/lxc/<drill-vmid>.conf && echo absent-ok
+pvesm list <target-storage>
+lvs | grep <drill-vmid>
+```
+
+Abort conditions (stop before creating anything, or destroy the drill
+guest untouched if already created): thin-pool data at or above 85%;
+MemAvailable below 8 GiB; any active backup, GC, prune, or verify task;
+a SATA CRC jump against the previous disk-health run; any network
+device that cannot be removed; any hash mismatch or filesystem error at
+boot checks. On abort after creation, run the cleanup block above and
+record the abort reason; do not widen the drill's access to make it pass.
+
+End state remains **WAITING APPROVAL**. Operator confirmation template
+(one sentence, sent explicitly; it also covers the tunnel-configuration
+caveat above):
+
+> I approve Gate 2B restore drill from the overlay/tunnel container
+> source (smaller of the pair) to a disposable NIC-less guest, with
+> destroy cleanup afterwards.
+
+### A3 NOT RUN
+
+- No restore, guest creation/start, destroy, unlock, or lock change.
+- No sentinel hash was taken in this pass; the hash commands above are
+  listed for the approved drill only.
+- No schedule, retention, prune, GC, verify-job, or notification change.
+- No entry into stopped guests, the NAS guest, or any protected guest;
+  inside state of stopped guests remains `NOT VERIFIED`.
+- No `git push`, merge, or tag.
 
 ## 8. A1 investigation: PBS backup job errors (2026-12-10, issue #26)
 
