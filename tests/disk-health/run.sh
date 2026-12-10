@@ -32,9 +32,10 @@ new_case() {
 #!/bin/sh
 dev=""; mode=""
 for a in "$@"; do
-    case $a in /dev/*) dev=$a ;; -i) mode=i ;; -A) mode=A ;; --scan) mode=scan ;; esac
+    case $a in /dev/*) dev=$a ;; -i) mode=i ;; -A) mode=A ;; --scan) mode=scan ;; --scan-open) mode=scan-open ;; esac
 done
 [ "$mode" = scan ] && { cat "$FIXTURE/scan"; exit 0; }
+[ "$mode" = scan-open ] && { cat "$FIXTURE/scan-open" 2>/dev/null; exit 0; }
 [ "$mode" = i ] && [ -f "$FIXTURE/info_rc" ] && exit "$(cat "$FIXTURE/info_rc")"
 [ "$mode" = A ] && [ -f "$FIXTURE/attrs_rc" ] && { cat "$FIXTURE/A_${dev##*/}" 2>/dev/null; exit "$(cat "$FIXTURE/attrs_rc")"; }
 cat "$FIXTURE/${mode}_${dev##*/}" 2>/dev/null
@@ -97,6 +98,7 @@ fi
 # 6 no devices
 new_case no-devices
 : > "$dir/fixture/scan"
+: > "$dir/fixture/scan-open"
 run
 expect_rc 2 && ok
 
@@ -195,6 +197,21 @@ printf 'garbage\n' > "$dir/state/SER1.crc"
 printf '%s' "$(attrs 4 0 0)" > "$dir/fixture/A_sda"
 run
 expect_rc 2 && expect_log 'state-corrupt' && [ "$(cat "$dir/state/SER1.crc")" = 4 ] && ok
+
+# 19 --scan reports SATA as scsi: fall back to --scan-open and keep the disk
+new_case scan-open-fallback
+printf '/dev/sda -d scsi # /dev/sda, SCSI device\n' > "$dir/fixture/scan"
+printf '/dev/sda -d sat # /dev/sda, ATA device\n' > "$dir/fixture/scan-open"
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+run
+expect_rc 0 && expect_log '/dev/sda serial=SER1' && ok
+
+# 20 both scans empty: still fail closed with the existing message and exit code
+new_case both-scans-empty
+: > "$dir/fixture/scan"
+: > "$dir/fixture/scan-open"
+run
+expect_rc 2 && grep -q 'no ATA devices found by smartctl --scan' "$dir/out" && ok
 
 printf '\n%s passed, %s failed\n' "$pass" "$failed"
 [ "$failed" -eq 0 ]
