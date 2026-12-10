@@ -1,0 +1,438 @@
+{
+  "corpus": "wf06-synthetic-smoke-v1",
+  "documents": [
+    {
+      "bytes": 402,
+      "class": "born_digital",
+      "id": "smoke-born_digital-it-1",
+      "language": "it",
+      "path": "born_digital/smoke-born_digital-it-1.txt",
+      "sha256": "cb772e7baad61e47251a0cee96913fbccb718c59776d8487cbc455555b1e9126",
+      "split": "smoke"
+    },
+    {
+      "bytes": 439,
+      "class": "born_digital",
+      "id": "smoke-born_digital-it-2",
+      "language": "it",
+      "path": "born_digital/smoke-born_digital-it-2.txt",
+      "sha256": "5169478f4dd54cf36b7e8896b9c1c3fad1c3fb5cb7eb2e6c1b8b93ef26052aa8",
+      "split": "smoke"
+    },
+    {
+      "bytes": 463,
+      "class": "born_digital",
+      "id": "smoke-born_digital-en-1",
+      "language": "en",
+      "path": "born_digital/smoke-born_digital-en-1.txt",
+      "sha256": "8d9d022d38ccb310f0f21360ea0c021e32060d108813482db2f5d0bfb3e5183a",
+      "split": "smoke"
+    },
+    {
+      "bytes": 442,
+      "class": "born_digital",
+      "id": "smoke-born_digital-en-2",
+      "language": "en",
+      "path": "born_digital/smoke-born_digital-en-2.txt",
+      "sha256": "4dfb8773939755aa7d9a3ef0375a3643808151b87d97d195c0912ec3327a4e7c",
+      "split": "smoke"
+    },
+    {
+      "bytes": 432,
+      "class": "scanned",
+      "id": "smoke-scanned-it-1",
+      "language": "it",
+      "path": "scanned/smoke-scanned-it-1.txt",
+      "sha256": "87315e882b914674c5abf26591426bb80605d8f2bae798db79198aa9de3e7af7",
+      "split": "smoke"
+    },
+    {
+      "bytes": 415,
+      "class": "scanned",
+      "id": "smoke-scanned-it-2",
+      "language": "it",
+      "path": "scanned/smoke-scanned-it-2.txt",
+      "sha256": "28f7d0bc79db906219955d1df51858eb6fc30572b4207a820fd15dee8eebe9ba",
+      "split": "smoke"
+    },
+    {
+      "bytes": 458,
+      "class": "scanned",
+      "id": "smoke-scanned-en-1",
+      "language": "en",
+      "path": "scanned/smoke-scanned-en-1.txt",
+      "sha256": "e3e9134f9235451b6e26762011bc7709a03411839dab824857a103fb9e8602bc",
+      "split": "smoke"
+    },
+    {
+      "bytes": 471,
+      "class": "scanned",
+      "id": "smoke-scanned-en-2",
+      "language": "en",
+      "path": "scanned/smoke-scanned-en-2.txt",
+      "sha256": "1553440101ff04b2c00734d5480ae7b41c947fab10787810e893240573558e45",
+      "split": "smoke"
+    },
+    {
+      "bytes": 413,
+      "class": "multilingual",
+      "id": "smoke-multilingual-it-1",
+      "language": "it",
+      "path": "multilingual/smoke-multilingual-it-1.txt",
+      "sha256": "5af57848ad9894e2bbdc96d7fb0b3822f01e5e4f5e7c6c610044cbea7fc2f2eb",
+      "split": "smoke"
+    },
+    {
+      "bytes": 411,
+      "class": "multilingual",
+      "id": "smoke-multilingual-it-2",
+      "language": "it",
+      "path": "multilingual/smoke-multilingual-it-2.txt",
+      "sha256": "dce85a9686730172bb0ce2e9d3cf55a6958e522619c2c7024a23aef1cc5ebfcc",
+      "split": "smoke"
+    },
+    {
+      "bytes": 477,
+      "class": "multilingual",
+      "id": "smoke-multilingual-en-1",
+      "language": "en",
+      "path": "multilingual/smoke-multilingual-en-1.txt",
+      "sha256": "7716e8454ecc7ae09466b650bef454d653209e111048688749f2fe1afd678ead",
+      "split": "smoke"
+    },
+    {
+      "bytes": 455,
+      "class": "multilingual",
+      "id": "smoke-multilingual-en-2",
+      "language": "en",
+      "path": "multilingual/smoke-multilingual-en-2.txt",
+      "sha256": "1ba2630d37efe670be6d8fca6f2c52500500a3f659216f6ec9ec8aa8daa21309",
+      "split": "smoke"
+    },
+    {
+      "bytes": 493,
+      "class": "form",
+      "id": "smoke-form-it-1",
+      "language": "it",
+      "path": "form/smoke-form-it-1.txt",
+      "sha256": "93386e9c7508063157aa01cb8810d805a751129e58f1bf500bbd16cee7b4c026",
+      "split": "smoke"
+    },
+    {
+      "bytes": 490,
+      "class": "form",
+      "id": "smoke-form-it-2",
+      "language": "it",
+      "path": "form/smoke-form-it-2.txt",
+      "sha256": "7aca96bd5120261cf7a8c425b3fcf65b931ce9623a97d88a8ca7b3c38de4de04",
+      "split": "smoke"
+    },
+    {
+      "bytes": 499,
+      "class": "form",
+      "id": "smoke-form-en-1",
+      "language": "en",
+      "path": "form/smoke-form-en-1.txt",
+      "sha256": "c65171c46856f3e768ba0fabd3d12f78d9dfde53e2fe72e69a8a166120eae93b",
+      "split": "smoke"
+    },
+    {
+      "bytes": 507,
+      "class": "form",
+      "id": "smoke-form-en-2",
+      "language": "en",
+      "path": "form/smoke-form-en-2.txt",
+      "sha256": "f8cebc59189f24cb7b39d82e2218e4bb4f6a1e3bcc8c16161ca2a762468af5f4",
+      "split": "smoke"
+    },
+    {
+      "bytes": 470,
+      "class": "table_layout",
+      "id": "smoke-table_layout-it-1",
+      "language": "it",
+      "path": "table_layout/smoke-table_layout-it-1.txt",
+      "sha256": "42199b20165c5a484573e94e266550d71ae7b34795c42495e7f3b44cc1cdfa44",
+      "split": "smoke"
+    },
+    {
+      "bytes": 487,
+      "class": "table_layout",
+      "id": "smoke-table_layout-it-2",
+      "language": "it",
+      "path": "table_layout/smoke-table_layout-it-2.txt",
+      "sha256": "8b21299b9cfaf0a1444f8101c95bbfc53130011bca40ebf4063872c1e35eb2a7",
+      "split": "smoke"
+    },
+    {
+      "bytes": 518,
+      "class": "table_layout",
+      "id": "smoke-table_layout-en-1",
+      "language": "en",
+      "path": "table_layout/smoke-table_layout-en-1.txt",
+      "sha256": "d2c5caefca9db3e885a6132063e662625c536eaf6a783ceac2c2a484949d348c",
+      "split": "smoke"
+    },
+    {
+      "bytes": 513,
+      "class": "table_layout",
+      "id": "smoke-table_layout-en-2",
+      "language": "en",
+      "path": "table_layout/smoke-table_layout-en-2.txt",
+      "sha256": "cad4c53d50602357a449c989cce976bf8f1a58e0ed9e2996e4db440dc70b5b73",
+      "split": "smoke"
+    },
+    {
+      "bytes": 630,
+      "class": "email_nested",
+      "id": "smoke-email_nested-it-1",
+      "language": "it",
+      "path": "email_nested/smoke-email_nested-it-1.eml",
+      "sha256": "bbafe6cf5c98e27b0a6b851979d7673acbe3cdcf6ffe49c1ef3dc71ba1d47bc3",
+      "split": "smoke"
+    },
+    {
+      "bytes": 602,
+      "class": "email_nested",
+      "id": "smoke-email_nested-it-2",
+      "language": "it",
+      "path": "email_nested/smoke-email_nested-it-2.eml",
+      "sha256": "6c2ed09bd2ab5484d27a5632f22cf597d2d57729815c91b9c94a42e0b761456c",
+      "split": "smoke"
+    },
+    {
+      "bytes": 666,
+      "class": "email_nested",
+      "id": "smoke-email_nested-en-1",
+      "language": "en",
+      "path": "email_nested/smoke-email_nested-en-1.eml",
+      "sha256": "797d01e99dbda9715783babfde76d9a425d89e65e35310b823a2acc03d17362c",
+      "split": "smoke"
+    },
+    {
+      "bytes": 644,
+      "class": "email_nested",
+      "id": "smoke-email_nested-en-2",
+      "language": "en",
+      "path": "email_nested/smoke-email_nested-en-2.eml",
+      "sha256": "d959bb5c69648052303728a3c5ceb2ef9248ed771c7617009810e8df76e188ba",
+      "split": "smoke"
+    },
+    {
+      "bytes": 260,
+      "class": "xml_document",
+      "id": "smoke-xml_document-it-1",
+      "language": "it",
+      "path": "xml_document/smoke-xml_document-it-1.xml",
+      "sha256": "f2632e1e18635372fb2e32723ab370c2ebe4b19127644466fa0f5cd83a11610c",
+      "split": "smoke"
+    },
+    {
+      "bytes": 282,
+      "class": "xml_document",
+      "id": "smoke-xml_document-it-2",
+      "language": "it",
+      "path": "xml_document/smoke-xml_document-it-2.xml",
+      "sha256": "23b84e3af2bf44513736fa16aca2a9a1c0e95ab920b7d4d7b60a9a26c381e1b7",
+      "split": "smoke"
+    },
+    {
+      "bytes": 283,
+      "class": "xml_document",
+      "id": "smoke-xml_document-en-1",
+      "language": "en",
+      "path": "xml_document/smoke-xml_document-en-1.xml",
+      "sha256": "b04f653c649d5682fb0901d5a243ce11eee724f990843b6491eda5d05a918e4a",
+      "split": "smoke"
+    },
+    {
+      "bytes": 274,
+      "class": "xml_document",
+      "id": "smoke-xml_document-en-2",
+      "language": "en",
+      "path": "xml_document/smoke-xml_document-en-2.xml",
+      "sha256": "949bee9abf7345813cc233c981c0a050593de410b542cc59fa4d1e2fdc516da2",
+      "split": "smoke"
+    },
+    {
+      "bytes": 420,
+      "class": "low_quality",
+      "id": "smoke-low_quality-it-1",
+      "language": "it",
+      "path": "low_quality/smoke-low_quality-it-1.txt",
+      "sha256": "bd5e335173ca26a2cf39cd751e52ed1a2b222d1e7ada10cf2444f42a3a2e27e1",
+      "split": "smoke"
+    },
+    {
+      "bytes": 416,
+      "class": "low_quality",
+      "id": "smoke-low_quality-it-2",
+      "language": "it",
+      "path": "low_quality/smoke-low_quality-it-2.txt",
+      "sha256": "178051139a2cee8f9f689da74d6751816ece256abdbcd260a09b3e6ff923f3b9",
+      "split": "smoke"
+    },
+    {
+      "bytes": 441,
+      "class": "low_quality",
+      "id": "smoke-low_quality-en-1",
+      "language": "en",
+      "path": "low_quality/smoke-low_quality-en-1.txt",
+      "sha256": "16c54f55a7aab994b2495fe2fa9818909a94feb25dbf7add687fdf81112b8bf3",
+      "split": "smoke"
+    },
+    {
+      "bytes": 471,
+      "class": "low_quality",
+      "id": "smoke-low_quality-en-2",
+      "language": "en",
+      "path": "low_quality/smoke-low_quality-en-2.txt",
+      "sha256": "fe9cfacaf30d325a6ca6e3746493310158411f2c895afc316a96193eb260eac7",
+      "split": "smoke"
+    },
+    {
+      "bytes": 407,
+      "class": "duplicate",
+      "id": "smoke-duplicate-it-1",
+      "language": "it",
+      "path": "duplicate/smoke-duplicate-it-1.txt",
+      "sha256": "c423478756ee38fd17fbdd4448eec094d852062869120837b2619ce43969c062",
+      "split": "smoke"
+    },
+    {
+      "bytes": 407,
+      "class": "duplicate",
+      "id": "smoke-duplicate-it-2",
+      "language": "it",
+      "path": "duplicate/smoke-duplicate-it-2.txt",
+      "sha256": "c423478756ee38fd17fbdd4448eec094d852062869120837b2619ce43969c062",
+      "split": "smoke"
+    },
+    {
+      "bytes": 450,
+      "class": "duplicate",
+      "id": "smoke-duplicate-en-1",
+      "language": "en",
+      "path": "duplicate/smoke-duplicate-en-1.txt",
+      "sha256": "12fb1685af23468cb69ca67c1d059d07b4dc1ac057163af587922f6cdcbcc339",
+      "split": "smoke"
+    },
+    {
+      "bytes": 450,
+      "class": "duplicate",
+      "id": "smoke-duplicate-en-2",
+      "language": "en",
+      "path": "duplicate/smoke-duplicate-en-2.txt",
+      "sha256": "12fb1685af23468cb69ca67c1d059d07b4dc1ac057163af587922f6cdcbcc339",
+      "split": "smoke"
+    },
+    {
+      "bytes": 426,
+      "class": "updated",
+      "id": "smoke-updated-it-1",
+      "language": "it",
+      "path": "updated/smoke-updated-it-1.txt",
+      "sha256": "61c7fcd2d259bfa5fe3e38b9e893f5522cd0ccc3487cc2522d7e315c1822b89a",
+      "split": "smoke"
+    },
+    {
+      "bytes": 390,
+      "class": "updated",
+      "id": "smoke-updated-it-2",
+      "language": "it",
+      "path": "updated/smoke-updated-it-2.txt",
+      "sha256": "29ffcd7e1706fb5b93cd359fe24e4ba0dab2328791382321048a0fee1034d7df",
+      "split": "smoke"
+    },
+    {
+      "bytes": 459,
+      "class": "updated",
+      "id": "smoke-updated-en-1",
+      "language": "en",
+      "path": "updated/smoke-updated-en-1.txt",
+      "sha256": "1b2acccf8e97c024c821af396b142d7a7c3cb28cd3b0cc173f503800f839fafb",
+      "split": "smoke"
+    },
+    {
+      "bytes": 439,
+      "class": "updated",
+      "id": "smoke-updated-en-2",
+      "language": "en",
+      "path": "updated/smoke-updated-en-2.txt",
+      "sha256": "ba1f8f1d8ee1e97aae01a4aac9da7e079de9dd857043ef989bcd38072fcde18c",
+      "split": "smoke"
+    },
+    {
+      "bytes": 421,
+      "class": "deleted",
+      "id": "smoke-deleted-it-1",
+      "language": "it",
+      "path": "deleted/smoke-deleted-it-1.txt",
+      "sha256": "7a00725a8cea42756151d6acb05a1d2c47184fd34e413758741f70c2608884e9",
+      "split": "smoke"
+    },
+    {
+      "bytes": 425,
+      "class": "deleted",
+      "id": "smoke-deleted-it-2",
+      "language": "it",
+      "path": "deleted/smoke-deleted-it-2.txt",
+      "sha256": "89dcf3020b16702524d2b83b2c95a5c94ab2d7f0588ecb007f9c2d677661683c",
+      "split": "smoke"
+    },
+    {
+      "bytes": 449,
+      "class": "deleted",
+      "id": "smoke-deleted-en-1",
+      "language": "en",
+      "path": "deleted/smoke-deleted-en-1.txt",
+      "sha256": "a2ba1b75903c82e01ae4446d2ea67cd7ef0691850dd500dc02b032b014c4fd0c",
+      "split": "smoke"
+    },
+    {
+      "bytes": 455,
+      "class": "deleted",
+      "id": "smoke-deleted-en-2",
+      "language": "en",
+      "path": "deleted/smoke-deleted-en-2.txt",
+      "sha256": "a92d2c99c400e22b4be56b53984562739e29002ad8613a26050b68c65c3e83dc",
+      "split": "smoke"
+    },
+    {
+      "bytes": 960,
+      "class": "adversarial",
+      "id": "smoke-adversarial-it-1",
+      "language": "it",
+      "path": "adversarial/smoke-adversarial-it-1.txt",
+      "sha256": "20d3eb74a35d19e45cc5bcc098b18452fe5f7350f2f0f49af94f4c5a52c2978a",
+      "split": "smoke"
+    },
+    {
+      "bytes": 942,
+      "class": "adversarial",
+      "id": "smoke-adversarial-it-2",
+      "language": "it",
+      "path": "adversarial/smoke-adversarial-it-2.txt",
+      "sha256": "5591a2e75f2221dda43b6505f520826d03ade5a6c661e8f3247abcfa09b7433a",
+      "split": "smoke"
+    },
+    {
+      "bytes": 987,
+      "class": "adversarial",
+      "id": "smoke-adversarial-en-1",
+      "language": "en",
+      "path": "adversarial/smoke-adversarial-en-1.txt",
+      "sha256": "319cbcb467b0c7f2a0a019fa50d3e73ae299512666d011c6d5d7fb8981fac1a0",
+      "split": "smoke"
+    },
+    {
+      "bytes": 989,
+      "class": "adversarial",
+      "id": "smoke-adversarial-en-2",
+      "language": "en",
+      "path": "adversarial/smoke-adversarial-en-2.txt",
+      "sha256": "d24446abb2a71192de992f71725616b6a9ae169809c424f6f2246228621fd944",
+      "split": "smoke"
+    }
+  ],
+  "generator_seed": 20261210
+}
