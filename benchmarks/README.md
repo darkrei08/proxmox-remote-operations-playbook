@@ -22,6 +22,14 @@ contains byte-identical twins; `adversarial` contains binary garbage;
 `low_quality` simulates degraded scan text. Fixture generation for real
 PDF/scanned variants belongs to the harness step (#88).
 
+Note: `xml_document` fixtures are NOT natively consumed by Paperless
+3.5.1 (it has no builtin XML parser); XML transport/semantics are
+downstream per WF-08. In the full 48-document smoke corpus the 4
+`xml_document` fixtures therefore stay unprocessed by native Paperless
+(by design, not a scaffold defect); the disposable 6-document smoke run
+(five txt + one xml, runs b3fe0edc/fe1d5687) correspondingly consumed
+5/6, with the XML fixture remaining in `consume/`.
+
 ## Measurement protocol (WF-16)
 
 Every run records: OCR accuracy (Italian first), field-extraction

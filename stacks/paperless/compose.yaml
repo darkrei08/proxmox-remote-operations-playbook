@@ -1,6 +1,12 @@
-# Paperless-ngx V0-1 scaffold (issue #87): digest-pinned, loopback only,
-# restricted egress by default (internal network: no NAT egress; host
-# firewall policy is still required for a hard deny - see README).
+# Paperless-ngx V0-1 scaffold (issue #87, amended): digest-pinned,
+# loopback-only publish by default on the default bridge network.
+# Egress restriction is opt-in via compose.offline.yaml + host firewall
+# (WF-11); it is not the base default.
+# Explicit amendment of #87 acceptance, with runtime evidence (smoke
+# run b3fe0edc): `internal: true` in the base network plus a published
+# port never binds on Compose 2.26.1-4 (host curl returned 000 while
+# curl inside the webserver returned 200), so the base no longer sets
+# internal networks.
 # Secrets come from .env only (see .env.example); never hardcode them here.
 services:
   webserver:
@@ -25,7 +31,7 @@ services:
       PAPERLESS_TIME_ZONE: ${PAPERLESS_TIME_ZONE:-Europe/Rome}
       PAPERLESS_OCR_LANGUAGE: ${PAPERLESS_OCR_LANGUAGE:-ita+eng}
       # Tesseract baseline behaviour (WF-02/WF-05); no cloud OCR in V0 (WF-11).
-      PAPERLESS_OCR_MODE: ${PAPERLESS_OCR_MODE:-skip}
+      PAPERLESS_OCR_MODE: ${PAPERLESS_OCR_MODE:-auto}
     ports:
       - "127.0.0.1:${PAPERLESS_PORT:-8000}:8000"
     volumes:
@@ -76,7 +82,3 @@ volumes:
   media:
   export:
   db-data:
-
-networks:
-  default:
-    internal: true

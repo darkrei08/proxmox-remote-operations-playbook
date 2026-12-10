@@ -3,7 +3,14 @@
 # Honest limit: Compose internal networks remove NAT egress for these
 # services, but host-level firewall policy is still required for a hard
 # deny. Update checks must never be on the processing path (WF-11).
-# The webserver port stays published on loopback only (compose.yaml).
+#
+# WARNING: under internal networks the published host port does not
+# materialise on Compose 2.26 (runtime evidence: smoke run b3fe0edc;
+# host curl 000 vs container curl 200). Do not assume the loopback
+# publish from compose.yaml stays reachable with this override.
+# For smoke access, use `docker exec` curl against 127.0.0.1:8000
+# inside the webserver, or a disposable bridge override (smoke only;
+# reopens egress for the webserver only).
 networks:
   default:
     internal: true
