@@ -67,6 +67,12 @@ Charted from a read-only audit of the WTR Pro node under map
 Nothing in this section has been applied to the host. Every proposal carries its
 baseline and rollback value and needs its own approved unit.
 
+## Docker management
+
+| Document | Scope | Source ticket |
+|---|---|---|
+| [docker-management-platform-decision.md](docker-management-platform-decision.md) | Controller comparison, the keep-Dockhand decision, the BSL boundary and the Komodo exit path | local #45 (HL-20) |
+
 ## Boundaries
 
 - Proxmox node: `pve.example`.
