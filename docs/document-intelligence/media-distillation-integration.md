@@ -162,8 +162,9 @@ OCR over slides/frames reuses WF-05 exactly once per kept frame: RapidOCR ONNX (
 fallback/benchmark; Apache-2.0 code, weights NOT VERIFIED) or PaddleOCR classic, with a
 Tesseract TSV probe for confidence per WF-05 L2 (PROPOSED). Output lands as provenance-local
 blocks `{frame_hash, t_ms, bbox, text, confidence}` beside Paperless - never as Paperless
-`content`, and never a second Paperless OCR writer (flobernd remains the sole Paperless-side
-OCR, WF-03/WF-05).
+`content`, and never a second Paperless OCR writer (the Paperless-side writer selected under
+the WF-16 gates - Tesseract baseline until flobernd's gates pass, per the plugin matrix
+supersession note - remains the only one, WF-03/WF-05).
 
 ## 5. Captions to CJ-1, and timestamp citations
 

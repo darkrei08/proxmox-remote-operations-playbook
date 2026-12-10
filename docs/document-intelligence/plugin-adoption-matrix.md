@@ -8,6 +8,10 @@ project-published, never measured. Baseline: Paperless-ngx **v3.5.1** (see the
 [capability baseline](paperless-capability-baseline.md)); licences per the
 [licence register](licence-register.md).
 
+## Supersession note (WF-16, 2026-12-10)
+
+The **ADOPT (parser-scoped)** verdict for flobernd below is superseded as a *permanent selection* by WF-16 (`roadmap-and-implementation-plan.md`): native Tesseract/OCRmyPDF is the V0 reproducible baseline and fallback, and flobernd becomes the primary alternative candidate gated on pinned-v3.5.1 compatibility, Italian accuracy, CPU-only execution, measured peak memory, latency/throughput, original preservation, failure recovery, and licence/security review. The adoption mechanics - parser entry point, score partition, single-writer table - stand unchanged; what changed is that no engine is permanently selected before the benchmark compares actual results. The same supersession applies to WF-05's "default engine" wording and to the WF-09/WF-10 pointers that name flobernd as the incumbent OCR writer: read "the Paperless-side OCR writer selected under the WF-16 gates (Tesseract baseline until then)".
+
 ## Matrix
 
 | Candidate (latest release; open issues incl. PRs; contributors) | Mutates in Paperless | Integration point | Fully offline? | Runtime / documented memory | v3.5.1 compatibility evidence | Verdict |

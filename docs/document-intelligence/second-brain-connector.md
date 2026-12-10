@@ -83,7 +83,7 @@ two produced a spec that quarantined every legitimately new root with a differin
 Cross-root deduplication is therefore an **additional connector policy**, declared as such,
 not the WF-04 invariant:
 
-- **Policy `cross_root_hash_dedup` (PROPOSED, per boundary class):** if a new root's
+- **Policy `cross_root_hash_dedup` (PROPOSED, scoped to one deployment namespace within one boundary class):** if a new root's
   `original_file` hash already exists as an accepted document under a different natural key
   **in the same boundary class**, the connector records it as an alias of the existing
   backend document (no second segmentation/embedding) and notes the alias in provenance.
@@ -111,7 +111,7 @@ Two-tier provenance, never mixed for one version:
   checksum recorded. Tier P supersedes Tier T for that version.
 
 No second OCR path, stated precisely: the connector never runs OCR and is never given OCR
-output. flobernd/PaddleOCR inside Paperless is the sole OCR (plugin matrix). A Tier P
+output. The Paperless-side OCR writer selected under the WF-16 gates (Tesseract/OCRmyPDF baseline until flobernd's benchmark gates pass - see the plugin matrix supersession note) is the sole OCR (plugin matrix). A Tier P
 re-parse is a *layout* pass over already-OCR'd text with its OCR stage off (WF-05), not an
 OCR route; if a future WF-05 class ever required OCR inside a re-parse, that class would need
 an explicit exception recorded in WF-05 and here, and the "no second OCR" claim would be

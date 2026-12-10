@@ -23,6 +23,9 @@ One focused document per subject, linked from this README.
 | [Second Brain connector contract](second-brain-connector.md) | Paperless-to-Second-Brain hybrid transport, change classes, identity and reconciliation (WF-09, #72) |
 | [Downstream consumption](downstream-consumption.md) | How consumers vendor versioned contracts and scaffolds offline, with the drift check (WF-15, #78) |
 | [Media Distillation integration](media-distillation-integration.md) | The WF-04 mapping for media, the provisional ASR default and gate, fixed windows with VAD sub-cuts, timestamp citations, and the acquisition rights gate (WF-10, #73) |
+| [Cloud provider policy](cloud-provider-policy.md) | Local-first and provider-extensible; cloud disabled in V0 with fail-closed institutional denial (WF-11, #74) |
+| [Isolation architecture](isolation-architecture.md) | Independent deployments per boundary; option A generically, option B mandatory for real APT workloads (WF-13, #76) |
+| [Roadmap and implementation plan](roadmap-and-implementation-plan.md) | Smallest viable V0 with acceptance gates, V0.1/V0.2, the APT downstream release, and the P1 signature/PEC tickets (WF-16, #79) |
 
 Rules inherited from the map, repeated here because they bind every document in this
 directory:

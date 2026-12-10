@@ -13,8 +13,12 @@ which this document does not re-open.
 - Paperless `content` is whole-document text only; per-page text, bounding boxes, reading
   order and tables are absent at v3.5.1 (`src/documents/models.py:250-258,295`). Anything
   coordinate-bearing lives only in the backend page+bbox store.
-- flobernd/paperless-paddleocr already owns Paperless-side OCR text for scans (parser score
-  15); toweosp (BENCHMARK) owns mail MIME only (score 30); the built-in Tesseract rasterised
+- flobernd/paperless-paddleocr owns Paperless-side OCR text for scans (parser score
+  15) **subject to the WF-16 supersession**: WF-16 makes native Tesseract/OCRmyPDF the
+  reproducible V0 baseline/fallback and flobernd a benchmark-gated candidate (see the
+  supersession note in the plugin adoption matrix). Until its gates pass, "flobernd" in
+  these routes reads as "the Paperless-side OCR writer selected under the WF-16 gates";
+  the single-writer partition itself is unchanged; toweosp (BENCHMARK) owns mail MIME only (score 30); the built-in Tesseract rasterised
   parser is the fallback for types flobernd does not claim. Backend re-parse is therefore
   only for classes that need layout, never the default path.
 - MinerU and Chandra weights are benchmark-only by licence. All VLM OCR needs a GPU
