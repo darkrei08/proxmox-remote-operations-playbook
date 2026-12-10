@@ -43,6 +43,7 @@ The Proxmox tickets mapped from P-Erdr (source issues #59, #63, #64, #137) are d
 |---|---|---|
 | [lxc-capability.md](lxc-capability.md) | Safe LXC capability evidence and the Docker-only fallback | [#59](https://github.com/darkrei08/pi-herdr-orchestration/issues/59) |
 | [pbs-verification.md](pbs-verification.md) | PBS version gate and backup verification | [#63](https://github.com/darkrei08/pi-herdr-orchestration/issues/63) |
+| [pbs-restore-drill.md](pbs-restore-drill.md) | PBS verify-job design and isolated restore-drill procedure (design only, NOT RUN) | none: host-verified design |
 | [compatibility-matrix.md](compatibility-matrix.md) | LXC/VM compatibility matrix and safety boundary | [#64](https://github.com/darkrei08/pi-herdr-orchestration/issues/64) |
 | [retention-plan.md](retention-plan.md) | Redacted RAM, retention, Docker and thin-pool planning | [#137](https://github.com/darkrei08/pi-herdr-orchestration/issues/137) |
 | [backup-inventory.md](backup-inventory.md) | Backup inventory, recovery dependency graph, untested restores and single-failure-domain risks | [#46](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/46) |
