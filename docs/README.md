@@ -9,6 +9,7 @@ This directory is the canonical documentation surface for the consolidated Proxm
 | Proxmox | [docs/proxmox/README.md](proxmox/README.md) | Host access, guests, automation evidence, compatibility, backup, retention, and test status |
 | Windows | [docs/windows/README.md](windows/README.md) | VM build, VirtIO, graphics, optimization, evidence, and known limits |
 | Remote access | [docs/remote-access/README.md](remote-access/README.md) | Tailscale, browser access, CLI login, SSH forwarding, troubleshooting, and security |
+| Document intelligence | [docs/document-intelligence/README.md](document-intelligence/README.md) | Generic Paperless-based Document Intelligence Stack: ownership, contracts, hardware profiles, licensing and downstream integration (map #63) |
 
 Repository-level documents:
 
