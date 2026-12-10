@@ -38,7 +38,7 @@ Read-only examples:
 ```bash
 ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'qm list'
 ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'pct list'
-ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'pvesm list TrueNAS-NFS --content iso'
+ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'pvesm list <storage> --content iso'
 ssh -o BatchMode=yes -o IdentitiesOnly=yes root@pve.example 'qm config 136'
 ```
 

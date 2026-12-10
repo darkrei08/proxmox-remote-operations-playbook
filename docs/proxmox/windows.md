@@ -11,12 +11,12 @@ Current Windows guest:
 | Firmware | OVMF, q35, TPM 2.0 |
 | CPU/RAM | 4 vCPU `cpu: host`, 8 GiB |
 | Disk | 64 GiB SATA SSD, `discard=on` |
-| NIC | VirtIO, MAC `BC:24:11:69:F1:18` |
+| NIC | VirtIO, MAC `<virtio-nic-mac>` |
 | Guest agent | `QEMU-GA` Running, Automatic |
 | Drivers | virtio-win 0.1.302 guest tools installed |
 | Previous VM | VM <windows-vmid> deleted with `--purge`, no backup |
 
-The VM was installed from the WinUtil-modified ISO `TrueNAS-NFS:iso/win11-modified.iso`. Both `virtio-win-0.1.285.iso` and `virtio-win-0.1.302.iso` remain available in the same TrueNAS-NFS ISO storage.
+The VM was installed from the WinUtil-modified ISO `<storage>:iso/win11-modified.iso`. Both `virtio-win-0.1.285.iso` and `virtio-win-0.1.302.iso` remain available in the same <storage> ISO storage.
 
 ## Access
 

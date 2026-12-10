@@ -152,7 +152,7 @@ One physical quantity appears with different numbers in this directory. They are
 | PBS NFS filesystem | 15.64% of 2 TiB | `pvesm status` on the PVE node | 2026-12-10 | Filesystem blocks used on the NFS mount; includes index files, GC-pending chunks and anything else in the dataset, and is not capped by the dataset quota | `NOT VERIFIED` as the same quantity |
 | Thin-pool data | 75.02% of 816.21 GiB | audit batch `lvs`-family read | host audit | `data_percent` of the thin pool | `NOT VERIFIED` current |
 | Thin-pool data | 81.95% of 816 GiB | `lvs -o lv_name,data_percent` | 2026-12-08 | `data_percent` of the same thin pool | `PASS` (recorded) |
-| UDMA CRC, suspect disk | 7411 -> 7485 -> 7570 | `smartctl -A`, attribute 199 | 2026-12-08 to the 3 Gb/s test | Cumulative lifetime counter, dimensionless | `PASS` (monotonic timeline, not a conflict) |
+| UDMA CRC, suspect disk | 7411 -> 7485 -> 7570 | `smartctl -A`, attribute 199 | 2026-12-07 to 2026-12-09 | Cumulative lifetime counter, dimensionless | `PASS` (monotonic timeline, not a conflict) |
 
 The two PBS figures differ by accounting, not necessarily by time: datastore content excludes filesystem overhead and files outside the datastore, while `pvesm status` reports the whole NFS filesystem. The two thin-pool figures use the same command family and the same 816 GiB pool, so a different value means either a different measurement time or a different LV being read; the documents do not record which. Both are resolved by re-running both commands in the same minute, not by editing one number. The UDMA CRC values are not a discrepancy: the counter only grows, and each document recorded it at a different time.
 

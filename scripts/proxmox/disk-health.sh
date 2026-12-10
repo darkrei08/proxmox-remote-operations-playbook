@@ -38,6 +38,10 @@ alert() {
     fi
 }
 
+logline() {
+    printf '%s\n' "$1" >> "$LOG" 2>/dev/null || printf 'disk-health: cannot write %s\n' "$LOG" >&2
+}
+
 fail() {
     printf 'disk-health: %s\n' "$1" >&2
     alert "UNKNOWN $1"
@@ -57,6 +61,10 @@ else
     printf 'disk-health: flock not found, running without a lock\n' >&2
 fi
 
+if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt "$MAX_LOG_BYTES" ]; then
+    mv "$LOG" "$LOG.1" 2>/dev/null || unknown=1
+fi
+
 devices=$(smartctl --scan 2>/dev/null | awk '$1 ~ /^\/dev\// {dev=$1; type=""; for (i=2;i<=NF;i++) if ($i=="-d") {type=$(i+1); break} if (type=="ata" || type=="sat") print dev}')
 [ -n "$devices" ] || fail "no ATA devices found by smartctl --scan"
 
@@ -65,7 +73,7 @@ for d in $devices; do
     serial=$(printf '%s' "$info" | jq -r '.serial_number // empty' 2>/dev/null)
     if [ $((st & 3)) -ne 0 ] || [ -z "$serial" ]; then
         unknown=1
-        printf '%s %s UNKNOWN smartctl -i exit=%s\n' "$(date -Is)" "$d" "$st" >> "$LOG" 2>/dev/null
+        logline "$(date -Is) $d UNKNOWN smartctl -i exit=$st"
         alert "UNKNOWN $d cannot read identity (smartctl exit=$st)"
         continue
     fi
@@ -87,8 +95,7 @@ for d in $devices; do
     done
     if [ $((st & 3)) -ne 0 ] || [ -n "$degraded" ]; then
         unknown=1
-        printf '%s %s serial=%s UNKNOWN smartctl -A exit=%s missing:%s\n' \
-            "$(date -Is)" "$d" "$serial" "$st" "${degraded:- none}" >> "$LOG" 2>/dev/null
+        logline "$(date -Is) $d serial=$serial UNKNOWN smartctl -A exit=$st missing:${degraded:-none}"
         alert "UNKNOWN $d serial=$serial smartctl exit=$st missing:${degraded:-none}"
         # Keep the previous valid CRC baseline: do not write state here.
         continue
@@ -96,7 +103,16 @@ for d in $devices; do
 
     f="$STATE/$serial.crc"
     old=$(cat "$f" 2>/dev/null)
-    [ -n "$old" ] || old=$crc
+    corrupt=""
+    case $old in
+        '') old=$crc ;;
+        *[!0-9]*)
+            corrupt=" state-corrupt"
+            unknown=1
+            alert "UNKNOWN $d corrupt state $f, resetting to $crc"
+            old=$crc
+            ;;
+    esac
     reset=""
     if [ "$crc" -lt "$old" ]; then
         reset=" counter-reset(old=$old)"
@@ -111,11 +127,8 @@ for d in $devices; do
         continue
     fi
 
-    if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt "$MAX_LOG_BYTES" ]; then
-        mv "$LOG" "$LOG.1" 2>/dev/null || unknown=1
-    fi
-    if ! printf '%s %s serial=%s crc=%s(+%s) realloc=%s pending=%s%s\n' \
-        "$(date -Is)" "$d" "$serial" "$crc" "$delta" "$realloc" "$pending" "$reset" >> "$LOG"; then
+    if ! printf '%s %s serial=%s crc=%s(+%s) realloc=%s pending=%s%s%s\n' \
+        "$(date -Is)" "$d" "$serial" "$crc" "$delta" "$realloc" "$pending" "$reset" "$corrupt" >> "$LOG"; then
         unknown=1
         alert "UNKNOWN $d cannot write log $LOG"
         continue

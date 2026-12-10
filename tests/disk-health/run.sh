@@ -36,7 +36,7 @@ for a in "$@"; do
 done
 [ "$mode" = scan ] && { cat "$FIXTURE/scan"; exit 0; }
 [ "$mode" = i ] && [ -f "$FIXTURE/info_rc" ] && exit "$(cat "$FIXTURE/info_rc")"
-[ "$mode" = A ] && [ -f "$FIXTURE/attrs_rc" ] && { cat "$FIXTURE/attrs" 2>/dev/null; exit "$(cat "$FIXTURE/attrs_rc")"; }
+[ "$mode" = A ] && [ -f "$FIXTURE/attrs_rc" ] && { cat "$FIXTURE/A_${dev##*/}" 2>/dev/null; exit "$(cat "$FIXTURE/attrs_rc")"; }
 cat "$FIXTURE/${mode}_${dev##*/}" 2>/dev/null
 exit 0
 EOF
@@ -47,8 +47,9 @@ EOF
 
 run() {
     FIXTURE=$dir/fixture PATH=$dir/bin:$PATH \
-        DISK_HEALTH_STATE=$dir/state DISK_HEALTH_LOG=$dir/log \
+        DISK_HEALTH_STATE=$dir/state DISK_HEALTH_LOG=${LOG_PATH:-$dir/log} \
         DISK_HEALTH_LOCK_WAIT=${LOCK_WAIT:-5} \
+        DISK_HEALTH_MAX_LOG_BYTES=${MAX_LOG_BYTES:-1048576} \
         sh "$SCRIPT" >"$dir/out" 2>&1
     rc=$?
 }
@@ -155,6 +156,47 @@ LOCK_WAIT=1 run
 expect_rc 2 && ok
 kill "$holder" 2>/dev/null
 wait "$holder" 2>/dev/null
+
+# 14 missing jq
+new_case no-jq
+rm -f "$dir/bin/jq"
+FIXTURE=$dir/fixture PATH=$dir/bin DISK_HEALTH_STATE=$dir/state \
+    DISK_HEALTH_LOG=$dir/log /bin/sh "$SCRIPT" >"$dir/out" 2>&1
+rc=$?
+expect_rc 2 && ok
+
+# 15 bounded log rotation
+new_case log-rotation
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+printf '0123456789\n' > "$dir/log"
+MAX_LOG_BYTES=1 run
+expect_rc 0 && [ -f "$dir/log.1" ] && [ "$(wc -l < "$dir/log")" -eq 1 ] && ok
+
+# 16 both alert and unknown -> exit 3
+new_case exit-both
+printf '/dev/sda -d ata # /dev/sda, ATA device\n/dev/sdb -d ata # /dev/sdb, ATA device\n' > "$dir/fixture/scan"
+printf '%s' "$info" > "$dir/fixture/i_sda"
+printf '%s' "$info" > "$dir/fixture/i_sdb"
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sdb"
+printf '8' > "$dir/fixture/attrs_rc"
+printf 'not json' > "$dir/fixture/A_sdb"
+run
+expect_rc 3 && ok
+
+# 17 log write failure
+new_case log-write-failure
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+mkdir -p "$dir/logdir"
+LOG_PATH=$dir/logdir run
+expect_rc 2 && ok
+
+# 18 corrupt state file is reported and reset, not trusted
+new_case corrupt-state
+printf 'garbage\n' > "$dir/state/SER1.crc"
+printf '%s' "$(attrs 4 0 0)" > "$dir/fixture/A_sda"
+run
+expect_rc 2 && expect_log 'state-corrupt' && [ "$(cat "$dir/state/SER1.crc")" = 4 ] && ok
 
 printf '\n%s passed, %s failed\n' "$pass" "$failed"
 [ "$failed" -eq 0 ]

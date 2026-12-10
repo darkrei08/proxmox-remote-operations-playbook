@@ -71,7 +71,7 @@ free -h
 | QEMU Guest Agent | `QEMU-GA` Running, Automatic |
 | VirtIO NIC | `Red Hat VirtIO Ethernet Adapter` Up |
 | Red Hat drivers | Net, System, SCSIAdapter, Display, HIDClass present |
-| `net0` | changed from e1000 to VirtIO, MAC `BC:24:11:69:F1:18` preserved |
+| `net0` | changed from e1000 to VirtIO, MAC `<virtio-nic-mac>` preserved |
 | `sata1` | `discard=on` added |
 | balloon target | left at 8192; free-page reporting already reclaims unused pages |
 | CPU/NUMA/hugepages | not changed |

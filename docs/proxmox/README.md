@@ -100,8 +100,8 @@ The runtime dependency graph between those services, DNS and backup is in
 ## Boundaries
 
 - Proxmox node: `pve.example`.
-- Protected containers: CT `128` and `129`; do not touch them.
-- Test guests use VMIDs `130`, `133`, `134`, and `136`.
+- Protected containers: CT `<protected-vmid-a>` and `<protected-vmid-b>`; do not touch them.
+- Test guests use VMIDs from the reserved test range `<test-vmid-range>`.
 - VM <windows-vmid> was deleted with `--purge` after verification; no backup or snapshot was created.
 - Windows build and tuning details live in [Windows operations](../windows/README.md).
 

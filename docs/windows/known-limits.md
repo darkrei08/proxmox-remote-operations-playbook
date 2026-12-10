@@ -8,7 +8,7 @@ Read this before applying the guide to production.
 - Official Windows 11 ISO `CCCOMA_X64FRE_IT-IT_DV9`.
 - WinUtil-modified ISO `CTOS_MODIFIED`, SHA-256 `4080d364d3e634d43fba5e0bc61f801acb7722a04cef3c0a9d5d389f0ccb56ca`.
 - `virtio-win-0.1.302.iso`, SHA-256 `303f7ae40dad495d6ae474fdc571df58958a4dbc5c37a522d80f9a203867949d`.
-- Old `virtio-win-0.1.285.iso` left in the same TrueNAS-NFS ISO directory.
+- Old `virtio-win-0.1.285.iso` left in the same <storage> ISO directory.
 - QEMU Guest Agent, VirtIO NIC, balloon free-page reporting, and Red Hat drivers verified in the guest.
 - Host RAM pressure observed: 15 GiB swap fully used during the test window.
 
