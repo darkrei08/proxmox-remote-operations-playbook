@@ -653,6 +653,111 @@ result, not a reason to attach the drill guest to a production network.
 - All host interaction for section 7 was read-only listing, config-flag,
   and `man`/`--help` inspection.
 
+### Refresh 2026-12-10 (later, Gate 3 data)
+
+Read-only re-measure later on 2026-12-10 (host time 19:32-19:38 +01:00,
+PVE 9.3.1), using the [Gate 3 inventory](gate3-readonly-inventory.md)
+(merged PR #110, live pass about 19:16 the same evening) plus bounded
+read-only host queries. Nothing was restored, created, started, stopped,
+destroyed, verified, or hashed in this refresh. **Gate 2B remains NOT RUN
+and WAITING APPROVAL.** Aggregates only; no identifier resolved here is
+recorded, and the section-7 figures above are left as history.
+
+Refreshed aggregates (then = section 7 preparation vs now):
+
+| Item | Then (section 7) | Now (refresh) |
+|---|---|---|
+| Thin-pool data | 75.06% of about 816 GiB | 75.16% of 816.21 GiB (Gate 3 live figure, unchanged at refresh) |
+| Thin-pool free | about 204 GiB (about 203.6 GiB by calculation) | about 202.7 GiB (`pvesm status` available 212,594,407 KiB; calculation from 75.16% agrees) |
+| VG free | 8.00 GiB of 952.87 GiB | 8.00 GiB of 952.87 GiB, unchanged; a thick target remains forbidden |
+| Candidate config class | 1 core, 512 MiB, 2.00 GiB virtual, no passthrough, not protected, no infrastructure-name flag | Still qualifies on all of those checks (`pct config` aggregates, consistent with the Gate 3 inventory); it remains the smallest of that class by snapshot size and written data |
+| Most recent snapshot | 2026-12-10 02:00 run, age 0 days at preparation | Same snapshot still the most recent at refresh: 2026-12-10, completed age 0 days (about 0.7 days elapsed) |
+| Snapshot series | 4 snapshots aged 0, 1, 2, 13 days | Unchanged: 4 snapshots dated 2026-12-10, 2026-12-09, 2026-12-08, and 2026-11-27 (completed ages 0, 1, 2, 13 days) |
+| Most-recent logical snapshot size | about 0.64 GiB | 0.636 GiB |
+| Written data on source disk | about 1.2 GiB (about 58% of 2.00 GiB) | about 1.17 GiB (58.49% of the 2.00 GiB logical volume) |
+| Expected drill footprint | below 5 GiB written | Unchanged: below 5 GiB written, thin target only |
+
+Command spellings on the installed PVE 9.3.1 (`man pct`, read-only):
+
+- CONFIRMED: `pct restore <vmid> <ostemplate> [OPTIONS]` exists, with
+  `--storage <storage ID>` among its options.
+- CONFIRMED: `pct set` has `--delete <string>`, "A list of settings you
+  want to delete", so the per-device `pct set <drill-vmid> --delete net0`
+  shape in section 7 stands.
+- CONFIRMED: `pct destroy` has `--purge <boolean>` (default 0) and
+  `--destroy-unreferenced-disks <boolean>`, as used in the cleanup shape.
+- REFUTED: there is no `proxmox-backup-manager backup-info` subcommand on
+  PBS 4.2.14 (the command exists in no form in the installed usage;
+  neither a backup-info nor a snapshot-list subcommand is offered). The
+  bounded listing behind the aggregates above is therefore the host-side
+  `pvesm list <pbs-storage>` volume listing (section 3 placeholder),
+  reduced server-side to counts, dates, and sizes; no volume identifier
+  was brought into this document.
+
+Resource gates at refresh time (actuals, thresholds from section 6;
+re-sample immediately before any execution, as section 9 already warns):
+
+| Gate | Actual now | Threshold (section 6) | Result |
+|---|---|---|---|
+| MemAvailable | 8,519,492 KiB to 8,873,048 KiB (about 8.1-8.5 GiB of 62 GiB; samples at 19:32 and 19:38) | abort below 8 GiB | PASS at sample time, narrow and flapping (section 9 re-sampled below 8 GiB minutes after a pass); the approval-time warning below applies |
+| Load average (16 cores) | 22.27 / 22.26 / 23.01 at 19:32; 19.58 / 20.77 / 22.16 at 19:38 | abort above 24 (cores x 1.5) | PASS, narrow margin |
+| Swap | 1,336 KiB to 3,260 KiB free of 15 GiB | no explicit section 6 abort threshold | Recorded warning only: swap is effectively full |
+| Thin-pool data | 75.16% | abort at or above 85% | PASS |
+
+Sentinel file class: `<sentinel-file>` must be a small STATIC,
+package-owned file whose content does not change at boot. `/etc/hostname`
+is unsuitable inside LXC (rewritten at boot with the drill hostname,
+which would cause a false mismatch); use e.g. `/etc/os-release` from the
+source guest, confirmed static at execution time. Nothing was hashed in
+this refresh. At execution time, and only then, hash the chosen sentinel
+from the source guest read-only (agent/console or a file-level restore,
+per section 3), record the hash only in the drill log outside this
+repository, and compare it against the same path hashed inside the drill
+guest after boot. If the chosen sentinel is absent in the source guest
+at execution time, stop and select another static package-owned file of
+the same class before restoring; do not substitute a file after boot.
+
+```text
+CONCISE APPROVAL REQUEST - Gate 2B restore drill (NOT authorized yet)
+Source class: smallest recent container-class snapshot series; 1 core /
+512 MiB, 2 GiB virtual, no passthrough devices, not protected, not
+infrastructure-named; no identifiers are recorded in the repository.
+Snapshot: the then-most-recent snapshot of that same series, re-measured
+at execution time (at refresh: the 2026-12-10 snapshot, completed age 0
+days, series ages 0/1/2/13 days).
+Target: existing thin-provisioned storage class only (<target-storage>);
+no thick target (VG free is 8.00 GiB). Expected footprint: under 5 GiB
+written (about 1.2 GiB restored data plus first-boot margin, against
+about 202.7 GiB thin-pool free at refresh).
+Isolation: delete every net* device before first start and confirm none
+remains; no bridge is attached. Caps: 1 core / 512 MiB, no larger than
+the source config.
+Checks: timed restore (timestamps plus /usr/bin/time -p around
+pct restore); disconnected boot to OS-ready; sentinel sha256 of a static
+package-owned file (e.g. /etc/os-release; NOT /etc/hostname, which LXC
+rewrites at boot) hashed read-only from the source guest at execution
+time and compared in the drill guest. The operator must also confirm at
+approval time that the source guest is non-critical and stateless
+(NOT VERIFIED by configuration inspection alone).
+Cleanup: pct destroy <drill-vmid> --purge 1
+--destroy-unreferenced-disks 1, then verify absence of the drill guest
+and its volumes.
+Stop conditions: any network device cannot be removed (do not start;
+destroy instead); sentinel hash mismatch (failed drill); or the
+re-measured margins are gone - MemAvailable below 8 GiB, load average
+above 24 on 16 cores, or thin-pool data at or above 85% (stop before
+creating anything, and re-sample: one earlier sample passed memory by
+minutes and the next failed it, section 9).
+Gate 2B explicitly NOT authorized by silence; approve with: restore drill <one-time>
+```
+
+### Gate 2B refresh NOT RUN
+
+- No restore, guest creation, guest start, guest stop, or destroy.
+- No verification run and no file-level restore.
+- No sentinel file was read or hashed, in the source guest or anywhere.
+- No schedule, job, retention, or configuration change of any kind.
+
 ## 8. A1 investigation: PBS backup job errors (2026-12-10, issue #26)
 
 Read-only investigation of the backup errors recorded in section 6. No lock
