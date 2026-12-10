@@ -61,7 +61,15 @@ if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt "$MAX_LOG_BYTES" ]; then
     mv "$LOG" "$LOG.1" 2>/dev/null || unknown=1
 fi
 
-devices=$(smartctl --scan 2>/dev/null | awk '$1 ~ /^\/dev\// {dev=$1; type=""; for (i=2;i<=NF;i++) if ($i=="-d") {type=$(i+1); break} if (type=="ata" || type=="sat") print dev}')
+# Some hosts report SATA disks as "-d scsi" from --scan; --scan-open is the
+# fallback that still exposes them as ata/sat. The first scan wins when it
+# already finds devices.
+ata_devices() {
+    smartctl "$@" 2>/dev/null | awk '$1 ~ /^\/dev\// {dev=$1; type=""; for (i=2;i<=NF;i++) if ($i=="-d") {type=$(i+1); break} if (type=="ata" || type=="sat") print dev}'
+}
+
+devices=$(ata_devices --scan)
+[ -n "$devices" ] || devices=$(ata_devices --scan-open)
 [ -n "$devices" ] || fail "no ATA devices found by smartctl --scan"
 
 for d in $devices; do
