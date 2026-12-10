@@ -1,0 +1,9 @@
+# Offline override (WF-11 offline invariant, WF-16 restricted egress):
+# the default network is internal, so these services get no NAT egress.
+# Honest limit: Compose internal networks remove NAT egress for these
+# services, but host-level firewall policy is still required for a hard
+# deny. Update checks must never be on the processing path (WF-11).
+# The webserver port stays published on loopback only (compose.yaml).
+networks:
+  default:
+    internal: true

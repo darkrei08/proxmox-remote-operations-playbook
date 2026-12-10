@@ -2,9 +2,10 @@
 
 **Status:** Decided (WF-16, issue #79, operator decision 2026-12-10). **Evidence:** this
 roadmap consolidates WF-01 to WF-15 as recorded in this directory; it is a plan, not a
-completion claim. **NOT RUN:** no scaffold has been built, no benchmark executed, and no
-implementation ticket has been created in GitHub yet (section 8 lists them; creating them is
-the first implementation step, not a done item).
+completion claim. **NOT RUN:** no benchmark has been executed and no stack has been booted.
+Implementation tickets #87-#103 were created in GitHub on 2026-12-10 and are tracked on map
+#63; the V0-1 scaffold code (`stacks/paperless/`) and the benchmark foundation
+(`benchmarks/`) landed with them, unbooted and unmeasured.
 
 ## Principle
 
@@ -165,6 +166,6 @@ No new shared-core repository until two concrete integrations justify extraction
   silently implement everything itself.
 - Proceed autonomously through unblocked, ordinary tickets. Escalate only material
   architectural, security, financial or deployment decisions - the class of WF-11/WF-13/WF-16.
-- The first implementation step is creating the V0/P1 tickets above as GitHub issues with
-  scope, dependencies and acceptance commands, then V0-1. That step is **NOT RUN** by this
-  decision document.
+- Creating the V0/P1 tickets above as GitHub issues with scope, dependencies and acceptance
+  commands, then V0-1, was the first implementation step: done 2026-12-10 as issues #87-#103
+  (see the backlog comment on map #63).

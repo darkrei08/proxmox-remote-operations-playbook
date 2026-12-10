@@ -1,0 +1,15 @@
+# Profile A override (WF-12/WF-06): APT workstation, whole stack inside the
+# 6 GB WSL2 cap. One heavy OCR worker at a time is enforced by the Paperless
+# consumer settings; these limits are guardrails, not the enforcement.
+# Sum of mem_limit: 3072m + 1024m + 256m = 4352m (~4.25 GiB), well under 6 GB,
+# leaving headroom for WSL2/Docker overhead. See README.md for justification.
+services:
+  webserver:
+    mem_limit: 3072m
+    cpus: "4.0"
+  db:
+    mem_limit: 1024m
+    cpus: "1.0"
+  broker:
+    mem_limit: 256m
+    cpus: "0.5"
