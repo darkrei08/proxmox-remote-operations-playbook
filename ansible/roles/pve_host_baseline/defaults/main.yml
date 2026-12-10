@@ -1,0 +1,37 @@
+---
+# Approved baseline only (Ticket K, issue #35): the Gate A disk-health
+# collector and the Gate 2A PBS verify-job read-back. Nothing else.
+
+# Source artifact in this repository (repo root relative to
+# ansible/playbooks/). The collector script itself is the source of
+# truth; its constants (thresholds, log/state paths) are NOT overridden.
+pve_host_baseline_disk_health_source: "{{ playbook_dir }}/../../scripts/proxmox/disk-health.sh"
+pve_host_baseline_disk_health_dest: "/usr/local/bin/disk-health.sh"
+pve_host_baseline_disk_health_mode: "0755"
+
+# SHA-256 of scripts/proxmox/disk-health.sh at the approved baseline.
+# If the reviewed script changes, update this pin in the same reviewable
+# change; a mismatch fails the run before anything is copied.
+pve_host_baseline_disk_health_expected_sha256: "f4b34983bd07a7533e4d6977d9a5c006c728fcb22c499ffe4e35c5366cd24322"
+
+pve_host_baseline_disk_health_state_dir: "/var/lib/disk-health"
+pve_host_baseline_disk_health_state_mode: "0755"
+
+# Single cron.d entry, unchanged from Gate A: 17 6 * * * root.
+# ansible.builtin.cron expects the bare file name under /etc/cron.d.
+pve_host_baseline_disk_health_cron_file_name: "disk-health"
+pve_host_baseline_disk_health_cron_user: "root"
+pve_host_baseline_disk_health_cron_minute: "17"
+pve_host_baseline_disk_health_cron_hour: "6"
+pve_host_baseline_disk_health_cron_day: "*"
+pve_host_baseline_disk_health_cron_month: "*"
+pve_host_baseline_disk_health_cron_weekday: "*"
+pve_host_baseline_disk_health_cron_job: "/usr/local/bin/disk-health.sh"
+
+# PBS verify-job read-back only (Gate 2A). Creation is OUT of scope:
+# this role never creates, updates, removes, or runs a verify job.
+pve_host_baseline_pbs_job_id: "weekly-verify"
+pve_host_baseline_pbs_schedule: "Sun 05:00"
+pve_host_baseline_pbs_outdated_after: 30
+pve_host_baseline_pbs_read_threads: 1
+pve_host_baseline_pbs_verify_threads: 4
