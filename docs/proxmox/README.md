@@ -67,6 +67,7 @@ Charted from a read-only audit of the WTR Pro node under map
 |---|---|
 | [host-optimization-audit.md](host-optimization-audit.md) | Sanitized live inventory, pressure baselines, reconciliation with older docs |
 | [memory-and-swap-policy.md](memory-and-swap-policy.md) | Memory budget, swap/zswap/zram options, overcommit and KSM proposals |
+| [truenas-arc-analysis.md](truenas-arc-analysis.md) | TrueNAS ARC/L2ARC read-only baseline (issue #24): hit ratios, L2ARC byte return, dataset classes, ranked ARC caps with guest-vs-host RAM accounting; no change applied |
 | [agent-admission-control.md](agent-admission-control.md) | Pi/Herdr admission policy built on PSI and swap churn |
 | [thin-pool-reconciliation.md](thin-pool-reconciliation.md) | Thin-pool reconciliation (OPS-21, design + measurement only): fresh pool/VG aggregates, reconciliation of the 75% readings against the unreproduced 81.95%, threshold headroom and separate approval gates. No storage change authorized |
 | [benchmark-plan.md](benchmark-plan.md) | Scenarios, metrics and procedure that judge every host change |
