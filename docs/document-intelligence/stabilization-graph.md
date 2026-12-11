@@ -63,6 +63,19 @@ repository or data transfer, no cloud processing — none of these are
 authorized by this graph. Quiet-host benchmarks and the APT workstation
 run each need their own explicit window/authorization.
 
+## Release acceptance commands (STAB-08, #210)
+
+```bash
+bash scripts/checks/check-compatibility-drift.sh   # WF-15 manifest vs compose pins
+python3 -m unittest tests.paperless.test_allowed_hosts tests.paperless.test_guarded_restore tests.paperless.test_offline_usable
+python3 benchmarks/e2e_smoke_check.py --dry-run   # full live E2E per #203 (disposable)
+docker compose --env-file stacks/paperless/.env.example -f stacks/paperless/compose.yaml config -q
+```
+
+Manifest: [compatibility-manifest.json](compatibility-manifest.json).
+Cross-repo revisions are recorded as observed `main` HEADs with dates;
+anything not read is `NOT VERIFIED` in the manifest, never invented.
+
 ## Verification (this document)
 
 - `gh issue view` #201-#214 states as listed; PR merges #198/#199/#200/
