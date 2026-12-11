@@ -159,6 +159,14 @@ Issue #92 therefore remains open only for: the R3 update-check
 residual (bounded probes only; frontend NOT RUN) and the
 cross-deployment row (NOT SATISFIED as a boundary control - see R5
 framing). All other rows are PROVEN or SUPERSEDED-PROVEN above.
+-> **SUPERSEDED 2026-12-11 (second residuals run, below):** R3 is
+PROVEN at config/backend/frontend-code level with the offline
+profile now forcing `PAPERLESS_ENABLE_UPDATE_CHECK=false` (browser
+execution still NOT RUN); cross-deployment restore is REFUSED on
+the documented guard path (`stacks/paperless/restore_guard.py`,
+measured below), while direct importer bypass remains an operator
+shell action, not a boundary (owner reframing still needed for
+#92 closure).
 
 ## Residuals run 2026-12-11
 
@@ -226,6 +234,65 @@ containers/volumes/networks (nor any `paperless-*` leftovers), ports
 18081-18083 free (`ss`). Ephemeral `--rm` image container for the
 R3 code re-check left nothing. Nothing committed by this run; the
 only worktree change is this evidence doc.
+
+## Second residuals run 2026-12-11 (guard + offline update-check)
+
+Same sequential disposable-stack method (projects
+`paperless-r92a/b/c`, ports 18081/18082/18083, profile-a, digest-
+pinned 3.5.1, generated per-stack secrets never printed, temp dir
+removed after). Fixtures (2 this run): `smoke-born_digital-it-1.txt`
+(host sha256 `cb772e7baad61e47...`, content_len 402) and
+`scan-it-clean-4.png` (`0c00a2b3ced3eb20...`, 337). A reached 2/2
+with content (login poll 15); `document_exporter` exit 0 (7 files:
+2 originals + archive PDF + 2 thumbnails + `manifest.json` +
+`metadata.json`); set stamped `deploy-a` by
+`stacks/paperless/restore_guard.py stamp` (exit 0, sidecar
+`.deployment-id` inside the export dir; the importer ignores it,
+measured on C below).
+
+### R3 update-check (offline profile now forces disabled)
+
+`compose.offline.yaml` now sets
+`PAPERLESS_ENABLE_UPDATE_CHECK=false` on the webserver. Measured on
+offline stack B: `printenv PAPERLESS_ENABLE_UPDATE_CHECK` ->
+`false`; authenticated `GET /api/ui_settings/` ->
+`settings.update_checking.backend_setting=false`. Frontend bundle
+in the pinned image (static inspection, this run): the settings
+migration sets `UPDATE_CHECKING_ENABLED` from
+`backend_setting != "default"` as `backend_setting.toString() ===
+"true"` (so `false`), its default is `false`, and the app calls
+`checkForUpdates()` (public GitHub API ping) only behind
+`settingsService.get(UPDATE_CHECKING_ENABLED) && ...`. B logs
+(`--tail 500`): 0 update-check lines. Egress probe inside B:
+`curl https://example.com` -> HTTP 000, curl exit 6 (DNS-class,
+internal network). **Browser execution of the UI: NOT RUN** - the
+frontend verdict is from the shipped bundle code plus the live
+`backend_setting=false`, not from loading the Angular app in a
+browser. Nothing on the ingestion/processing path contacts an
+update check in any probe (this run + R3 above).
+
+### Cross-deployment restore refused (guard path, measured)
+
+| Probe | Expected | Actual | Verdict |
+|---|---|---|---|
+| Guard `check` A-set (`deploy-a`) vs fresh offline B as `deploy-b`, observed target count 0 | REFUSE before importer runs | exit 3 `REFUSE cross_deployment backup=deploy-a target=deploy-b`; B count after = 0 (importer never invoked) | **PROVEN refused on documented path** |
+| Guard `check` A-set vs fresh C as `deploy-a` (clean rebuild of same deployment), count 0 | ALLOW, then importer reproduces | exit 0 ALLOW; importer exit 0; C count 2/2, checksums + content_len MATCH A (`cb772e7b...`/402, `0c00a2b3...`/337) | **PROVEN** |
+| Guard `check` same set vs C after restore, count 2 | REFUSE non-empty | exit 4 `REFUSE target_not_empty count=2` | **PROVEN refused** |
+| Guard unit tests (`tests/paperless/test_restore_guard.py`) | allow/refuse matrix incl. missing/ambiguous sidecar and missing count | 7 unittest cases PASS, exit 0 | **PASS** |
+
+Honest limit unchanged: the guard is a pre-flight on the
+documented restore path. An operator with shell access can still
+bypass it and run the native importer directly into a non-empty
+foreign deployment (#93 test 6 partial-mutation behaviour), so
+the importer itself remains NOT a boundary control. #92 closure
+on this row still needs the owner reframing/acceptance noted in
+R5; what is now proven is refusal *in test* on the documented
+path, with zero mutation (count stayed 0 on B).
+
+Cleanup, measured: `docker compose down -v` rc 0 for
+`paperless-r92a/b/c` (finally-block re-ran all three); no
+`paperless-*` containers left (`docker ps -a --filter
+name=paperless-` empty); temp dir removed.
 
 ## Cleanup - measured this run
 
