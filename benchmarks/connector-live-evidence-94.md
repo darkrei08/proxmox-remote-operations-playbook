@@ -16,7 +16,7 @@ evidence and the disposable-stack config fix only.
 | Reconcile scheduler | PASS (in-engine implementation) | Backend PR #3 (`ca13848a21d7958169254bf1f3a96ce1e52e0f5d`): `startScheduler`/`stopScheduler`, 6 lifecycle tests. Deployed host/cadence remains an operator decision |
 | Minimal permission set (dedicated connector user) | PASS (pinned live) | Exactly `documents.view_document` suffices for list/get/trash; tags endpoint 403 (not used by client); create 403 |
 | Live `archive_checksum` equivalence via API | NOT VERIFIED | API v10 does not expose `archive_checksum` on version entries or the root (verified live on txt/pdf/png). DB-level presence PASS for the OCR'd PNG (value recorded below); the connector tuple component therefore stays `null` live |
-| Postgres connector store adapter | NOT VERIFIED | In-memory `Map` store unchanged; no adapter built (backend decision, not attempted here) |
+| Postgres connector store adapter | NOT VERIFIED (superseded by the 2026-12-11 closure addendum below) | Was: in-memory `Map` store only; adapter since built in the backend, see addendum |
 
 ## Disposable stack (exact commands)
 
@@ -170,6 +170,59 @@ npm test
 Manual `reconcile()` also ran live against the disposable stack
 (HTTP 200, classifications `create`/`alias`, cursor advanced) during
 the driver passes above.
+
+## Closure addendum (2026-12-11, #94 V0-7 residual)
+
+Backend Postgres connector store adapter (`pi-second-brain-backend`,
+commit `9c82ec421569cfc9e3f95b8c5d229784c6bbad3a`, branch
+`feat/pg-store-94` on base `dev` `8862860`; verified in an isolated
+worktree on branch `test/94-v07-connector` at the same commit, no new
+backend commit in this closure):
+
+```text
+node --test test/connectors/paperless.test.js \
+  test/connectors/paperless-scheduler.test.js \
+  test/connectors/postgres-connector-store.test.js
+# tests 32 / pass 32 / fail 0, exit 0   (fake-pool unit tests)
+
+npm test
+# tests 207 / pass 173 / fail 0 / skipped 34, exit 0
+# (34 skipped = DB-gated integration tests; worktree needs the main
+#  checkout's node_modules for the declared `pg` dependency)
+```
+
+Live disposable-Postgres integration (synthetic password only, port
+bound to loopback, container removed afterwards):
+
+```bash
+docker run --rm -d --name pg-conn94 -e POSTGRES_PASSWORD=synthetic \
+  -p 127.0.0.1:15494:5432 postgres:16          # exit 0
+docker exec pg-conn94 pg_isready -U postgres  # accepting connections
+TEST_DATABASE_URL=postgres://postgres:synthetic@127.0.0.1:15494/postgres \
+  node --test test/integration/postgres-connector-store.test.js
+# tests 1 / pass 1 / fail 0, exit 0
+docker rm -f pg-conn94                        # exit 0, no leftover
+docker ps --filter name=pg-conn94             # empty
+```
+
+Verdict: Postgres store adapter PASS (opt-in via `CONNECTOR_STORE=postgres`;
+in-memory store remains the default). Supersedes the NOT VERIFIED row
+above and spec section 8.
+
+Live Paperless revoke/restore/kill-webhook drill: NOT RUN in this
+closure. Shipped as a runnable script instead:
+`benchmarks/connector_live_drill_94.py` (localhost-only, synthetic
+docs, env-only tokens). Verified here without network:
+`--dry-run` exit 0; non-localhost `PAPERLESS_URL` refused exit 2;
+missing env exit 2; `py_compile` OK. The live bound "revoked material
+stops serving within one reconciliation", restore tuple equality,
+kill-webhook convergence and the mass-loss guard therefore remain
+PASS (offline synthetic, backend WF-09 tests 2/3/4/8) / NOT VERIFIED
+(live) until that drill is run on a disposable stack.
+
+Live `archive_checksum`: accepted limitation (spec section 9), not an
+open defect: API v10 exposes no such field and the connector is
+API-only by contract, so the live tuple component stays `null`.
 
 ## Teardown (verified)
 

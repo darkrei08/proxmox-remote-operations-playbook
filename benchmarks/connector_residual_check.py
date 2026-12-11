@@ -17,7 +17,13 @@ Residual verdicts this checker guards (issue #94; live follow-up
   incl. 6 scheduler tests, backend PR #3).
 - live webhook payload delivery: PASS (disposable v3.5.1 stack;
   Paperless "Webhook sent", connector 200 + ingestion).
-- Postgres connector store adapter: NOT VERIFIED (in-memory store only).
+- Postgres connector store adapter: PASS (opt-in adapter, backend
+  9c82ec4; fake-pool unit tests + disposable postgres:16 integration;
+  in-memory store stays the default). Spec section 9 supersedes the
+  section 8 row.
+- Live revoke/restore/kill-webhook drill: NOT VERIFIED live (offline
+  WF-09 tests 2/3/4/8 PASS); runnable drill shipped as
+  benchmarks/connector_live_drill_94.py (dry-run only in this closure).
 - dedicated connector-user minimal permission set: PASS pinned live
   (documents.view_document only for list/get/trash).
 - reconcile scheduler cadence: PASS in-engine implementation
@@ -87,9 +93,10 @@ def main() -> int:
 
     rows.append(check(
         "Postgres connector store adapter",
-        "NOT VERIFIED",
-        "NOT VERIFIED" if "postgres store adapter: not verified" in spec else "missing",
-        "connector-store.js is in-memory Maps (interface only)"))
+        "PASS",
+        "PASS" if "postgres store adapter: pass" in spec else "missing",
+        "backend 9c82ec4 opt-in adapter; unit 32/32 incl. fake-pool PG, "
+        "disposable postgres:16 integration 1/1 exit 0; default stays in-memory"))
 
     rows.append(check(
         "dedicated connector-user minimal permission set",
@@ -110,6 +117,13 @@ def main() -> int:
         "NOT VERIFIED" if "live archive_checksum equivalence: not verified" in spec else "missing",
         "offline tuple path only; no live instance compared"))
 
+    drill = REPO / "benchmarks" / "connector_live_drill_94.py"
+    rows.append(check(
+        "live drill script present (runnable, localhost-guarded)",
+        "PASS",
+        "PASS" if drill.is_file() and "NOT VERIFIED" in drill.read_text(encoding="utf-8") else "missing",
+        "benchmarks/connector_live_drill_94.py; live run NOT RUN (dry-run exit 0)"))
+
     evidence = REPO / "benchmarks" / "connector-live-evidence-94.md"
     rows.append(check(
         "live evidence doc present (commands/exit codes/output)",
@@ -126,11 +140,13 @@ def main() -> int:
             "archive_checksum_offline": "PASS",
             "wf09_tests_offline": "PASS",
             "live_webhook": "PASS",
-            "postgres_adapter": "NOT VERIFIED",
+            "postgres_adapter": "PASS",
+            "live_drill_script": "PASS",
+            "live_revoke_restore_kill_drill": "NOT VERIFIED",
             "minimal_perms": "PASS",
             "scheduler_cadence": "PASS",
             "live_archive_checksum": "NOT VERIFIED",
-        "live_webhook_evidence_doc": "PASS",
+            "live_webhook_evidence_doc": "PASS",
         },
     }))
     return 1 if mismatches else 0

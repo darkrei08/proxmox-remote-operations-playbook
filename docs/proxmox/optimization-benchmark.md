@@ -116,7 +116,8 @@ Every B arm in section 4: `NOT RUN`.
 Append-only dated record, 2026-12-11 midday. Master-collected read-only
 (`pvesh /cluster/resources`, ~12:20 CET, busy window), top 14 running
 guests sorted by CPU descending. This is an **instantaneous snapshot**,
-not peaks over time: true per-guest peaks from RRD history remain
+not peaks over time: measured RRD peaks for the four dominant guests
+follow the snapshot table below; the remaining guests' peaks remain
 `NOT RUN` (fog, section 6). Role labels use only the placeholders
 vocabulary of [guest-inventory.md](guest-inventory.md) and
 [service-dependency-graph.md](service-dependency-graph.md); no guest
@@ -150,7 +151,31 @@ Observation at sample time: one LXC guest dominates CPU (74.9%) and
 memory footprint (24368 of 38512 MiB allocated; 38512 MiB = 37.6 GiB
 configured); the two VMs are modest (14.4% and 3.7% CPU); every other
 row in this top-14 sample is below 1% CPU. This says nothing about
-peaks over time: per-guest peak history from RRD remains `NOT RUN`.
+peaks over time; measured RRD peaks for the four dominant guests are
+recorded in the dated record immediately below.
+
+#### Per-guest RRD peaks 2026-12-11 — cf=MAX (busy window)
+
+Append-only dated record, 2026-12-11 ~13:2x CET. Master-collected
+read-only (`pvesh rrddata`, busy window load ~27). RRD `cf=MAX` over
+the hour/day windows as labelled; these are peaks of period averages,
+not instant peaks. Role mapping is the same (type, configured memory)
+mapping as the snapshot table above; no guest IDs, addresses, or
+hostnames are recorded.
+
+| Role | Type / configured (MiB) | Hour MAX cpu | Hour MAX mem (MiB) | Day MAX cpu | Day MAX mem (MiB) |
+|---|---|---|---|---|---|
+| Protected Herdr guest (agent-pool) | lxc / 38512 | 83.5% | 27004 | 95.0% | 30548 |
+| Windows test VM | qemu / 8192 | 17.8% (60 samples) | 3281 (60 samples) | not recorded | not recorded |
+| `<truenas-vm>` | qemu / 24000 | 4.9% (60 samples) | 18977 (60 samples) | not recorded | not recorded |
+| `<docker-host>` | lxc / 16256 | 8.0% | 1434 | 18.5% | 2057 |
+
+Interpretation: the agent-pool guest is the host's dominant load (day
+peak 95.0% cpu, 30548 MiB, ~30 GiB mem), consistent with load averages
+20-30 while all other measured guests stay <=18.5% cpu in their recorded
+windows (`<docker-host>` day peak 18.5%; Windows test VM and
+`<truenas-vm>` hour peaks 17.8% and 4.9%). The remaining guests' peaks
+remain `NOT RUN` (all <1% instantaneous at snapshot).
 
 ## 2. Workload profiles (comparable, repeatable)
 
@@ -428,7 +453,10 @@ under its own gate (section 4 gives the measurement each one owes):
 Unresolved fog carried forward: busy-window P0 executed 2026-12-11
 (section 1 dated subsection); **quiet-host P0 still `NOT RUN`** (true idle
 baseline remains fog), storage latency percentiles (no `fio`/`iostat` row
-run yet), boot time, per-guest peaks NOT RUN (instantaneous snapshot 2026-12-11 recorded; RRD peak history still pending), guest-internal pressure of the Windows VM and
+run yet), boot time, per-guest peaks measured for the four dominant
+guests (RRD cf=MAX, 2026-12-11, section 1 dated peaks record;
+remaining guests' peaks NOT RUN, all <1% instantaneous at snapshot),
+guest-internal pressure of the Windows VM and
 protected guest (`NOT VERIFIED` by boundary), ARC persistence mechanism
 on the NAS guest build, thin-pool days-to-full (not estimable from two
 points ~1 day apart), and end-to-end discard return.
