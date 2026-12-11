@@ -16,6 +16,7 @@ One focused document per subject, linked from this README.
 | [Licence register](licence-register.md) | Licence verdict per candidate, code and model weights separately (WF-14, #77) |
 | [Plugin adoption matrix](plugin-adoption-matrix.md) | Which Paperless plugins to adopt, benchmark, defer or reject, and the single-writer rules (WF-03, #66) |
 | [Document ingestion contract](ingestion-contract.md) | The minimal versioned manifest every source must honour, with JSON Schema and examples (WF-04, #67) |
+| [#89 ingestion evidence](ingestion-evidence-89.md) | Consolidated byte-identical-originals record for directory, API, and mail-rule paths, with mail retention per WF-08 (V0-2, #89) |
 | [Local inference selection](inference-selection.md) | Runtime and model per hardware profile and task, with the evaluation gate (WF-06, #69) |
 | [Extraction routing](extraction-routing.md) | The decision ladder from raw bytes to text, routes A-F, and failure states (WF-05, #68) |
 | [Provenance standard](provenance-standard.md) | Hash definitions, NT-1 canonicalisation, byte-exact framing, version axes, checkpoints and cache invalidation (WF-07, #70) |
