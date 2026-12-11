@@ -143,50 +143,73 @@ is gated in [sata-link-recovery-plan.md](sata-link-recovery-plan.md) and
 
 ## 4. Ready-to-send email draft
 
-Subject: WTR PRO (AMD 5825U) - one SATA port (ata3) stuck at 1.5 Gb/s with growing UDMA CRC errors - support case request
+To: aoostar-shop@outlook.com
+Subject: WTR PRO 5825U - ata3 stuck at 1.5 Gb/s, CRC 7570, half throughput - support case request (order <ORDER_NUMBER>)
 
 Hello AOOSTAR Support,
 
-I own a WTR PRO with the AMD Ryzen 7 5825U. Exactly one SATA port misbehaves:
-`ata3` / `host2` (port 1 of AHCI function `0000:05:00.1`) negotiates only
-1.5 Gb/s while the other three links run at 6.0 Gb/s, and its disk's
-`UDMA_CRC_Error_Count` has grown to 7570 (0 on the other three disks). SMART
-otherwise reports PASSED with 0 reallocated and 0 pending sectors, so the
-media is clean and only transport fails.
+I am opening a support case for my WTR PRO (AMD Ryzen 7 5825U, purchased
+<PURCHASE_DATE>, order <ORDER_NUMBER>). Exactly one SATA port fails: `ata3` /
+`host2` (port 1 of AHCI function `0000:05:00.1`) is down to 1.5 Gb/s while the
+other three links run at 6.0 Gb/s. The four disks are identical Seagate Exos
+X16 14 TB (firmware SN04) in a TrueNAS pool under Proxmox VE 9.3.1.
 
-Measured facts (Proxmox VE 9.3.1, kernel 7.0.14-30-pve, BIOS 0.33):
+Measured evidence (full bundle attached, sections 1 and 6):
 
-- Kernel signature: `Emask 0x10 (ATA bus error)`, `SError: { RecovData
-  UnrecovData 10B8B BadCRC }`, `irq_stat 0x08000000, interface fatal error`;
-  3005 exceptions and 3005 hard resets on this boot, first Nov 25 16:43,
-  last Dec 09 05:01; 8847 failed READ FPDMA QUEUED commands.
-- PHY counters on the affected disk: ICRC 3206, R_ERR device-to-host data FIS
-  3239, R_ERR device-to-host non-data FIS 1829.
-- We set link power management to `max_performance` on all four ports and
-  persisted it at boot; the CRC counter still moved (7485 to 7570).
-- A 20 GB idle direct read at 1.5 Gb/s added zero errors, but the counter
-  grows under load and the link never retrains above 1.5 Gb/s.
-- `sata_spd_limit` is read-only at runtime, so a 3.0 Gb/s cap would need a
-  `libata.force` boot parameter and a reboot, which we have not done.
+- BIOS 0.33 dated 02/06/2025, kernel 7.0.14-30-pve. Suspect disk serial
+  `<DISK_SERIAL_SUSPECT>`: SMART PASSED, 0 reallocated / 0 pending /
+  0 offline-uncorrectable, but UDMA_CRC_Error_Count 7570 (growth
+  7411 -> 7485 -> 7570 tracked over 2026-12-07..09); the other three disks
+  are at CRC 0. PHY counters: ICRC 3206, R_ERR device-to-host data FIS 3239,
+  non-data FIS 1829, host-to-device 0.
+- Kernel: 3005 `ata3.00: exception` (`Emask 0x10`, `SError: { RecovData
+  UnrecovData 10B8B BadCRC }`) and 3005 hard resets on the current boot;
+  8847 failed READ FPDMA QUEUED commands. The link trains at 6.0 Gb/s at
+  boot, then cascades 6.0 -> 3.0 -> 1.5 Gb/s within 21 seconds during an
+  error burst (2026-11-26 05:02) and stays at 1.5 Gb/s.
+- Benchmark (2048 MiB direct sequential read per disk, idle priority):
+  healthy disks 271 / 279 / 280 MB/s, suspect disk 136 MB/s. CRC delta
+  during idle reads was 0 (also on a 20 GB read) - errors grow under pool
+  load, not on an idle stream - so the media is clean and only transport
+  fails.
+- Already tried: link power management set to `max_performance` on all four
+  ports and persisted at boot; the CRC counter still moved afterwards.
+  `sata_spd_limit` is read-only at runtime, so raising the link needs
+  `libata.force=3:3.0G` plus a reboot, which I have not done without your
+  guidance. No disk swap, reseat, or backplane work has been done either.
 
-Community reports (SESNut, realworldtec/Aoostar-WTR#1) say this is a known
-engineering error on the AMD version, always in the second bay from the top,
-and that replacement backplanes do not fix it. Could you please confirm:
+Context from other owners: SESNut reports this on the AMD version in the
+second bay from the top and replacement backplanes not fixing it; with bay 1
+at the bottom that would be bay 3. Two owners also report AOOSTAR confirming
+a backplane power design limit and that the backplane cannot be upgraded.
+Our drives (4 x 14 TB, cold boot fine) are within the 22 TB rating, so
+spin-up inrush does not look like our fault path - the link fault above is.
 
-1. The official port-to-bay map: is `ata3` the second bay from the top?
-2. Whether a revised backplane revision exists, or replacements are the same
-   board.
-3. The official case channel for Italy and the evidence bundle you want
-   (host serial `<HOST_SERIAL>`, BIOS 0.33, kernel/dmesg extract, CRC delta
-   over a known interval, backplane photos).
-4. Whether a 3.0 Gb/s `libata.force` cap is validated/supported on the AMD
-   board.
-5. Whether any firmware/BIOS fix for the backplane trace is planned.
+Please confirm, and assign a case number:
 
-I can supply the full evidence bundle (section 1 of the attached document,
-with host and disk serials) as soon as you confirm the channel.
+1. Port-to-bay map: is `ata3` bay 3 (second from the top)? I can run the LED
+   test to prove the physical bay if you want that recorded.
+2. Does a revised backplane revision exist (part/revision code, how to
+   identify it), or are replacements the same board? Given the reports
+   above, what remedy do you offer for this fault?
+3. Is a forced 3.0 Gb/s cap (`libata.force=3:3.0G`) validated/supported on
+   the AMD board? On our unit 3.0 Gb/s held only ~21 s during the cascade,
+   so I want your position before rebooting with it on a live pool.
+4. BIOS: should `Aggressive SATA Device Sleep` be Disabled? And which build
+   of BIOS 0.33 is current - ours is dated 02/06/2025, another owner's 0.33
+   is dated 01/28/2026. Is there a newer BIOS/firmware for link training?
+5. Warranty handling for Italy: purchase date above, please confirm
+   coverage and who bears return shipping, and whether a part can be
+   shipped instead of returning the whole unit.
 
-Thank you.
+Evidence I can send with the case: host UUID `<HOST_UUID>` (note: the DMI
+serial fields on this unit read `Default string`, so I will attach the
+order invoice and a photo of the case label as `<HOST_SERIAL>` proof), full
+`smartctl -x` for the suspect and one healthy disk, journal extract,
+CRC/PHY deltas over known intervals, and backplane photos after a planned
+power-down. Tell me if different or additional evidence is required.
+
+Thank you. I can supply the full bundle as soon as you confirm the case.
 
 ## 5. NOT VERIFIED list
 
