@@ -135,7 +135,9 @@ test 6; round-trip into fresh deployments verified in
 `benchmarks/backup-restore-evidence.md`.
 
 **Restore pre-flight guard (#92 residual):** always run
-`restore_guard.py` in this directory before `document_importer`:
+`restore_guard.py` in this directory before `document_importer`, or use the
+supported automated entry point `guarded_restore.sh` (STAB-04, #204), which
+runs the same check and only then invokes the importer:
 
 ```bash
 # after document_exporter, stamp the set with its owning deployment id
