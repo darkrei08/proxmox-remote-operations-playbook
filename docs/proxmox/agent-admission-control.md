@@ -1,7 +1,8 @@
 # Agent admission control on a shared Proxmox host
 
 How Pi/Herdr should decide whether a new agent may start on `pve.example`, using
-signals the host already exposes. This is a policy specification, not a new
+signals the host already exposes. This page summarizes the admission design
+recorded under OPS-20 (ticket #27 is the governing issue); it is not a new
 orchestration framework: Pi/Herdr stays the scheduler, and the policy only answers
 "may this agent start now, or must it wait?".
 
