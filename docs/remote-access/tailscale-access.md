@@ -217,6 +217,8 @@ For a single host, Serve per port is the correct answer and Services are ceremon
 Services the day you have a second machine serving the same thing, or the day you get
 tired of re-pointing bookmarks after a host rename.
 
+## Tailscale SSH section
+
 ## Tailscale SSH: servers only on Linux and macOS
 
 `tailscale ssh` has two halves with different support:
@@ -247,6 +249,9 @@ Short form from a Linux/macOS client:
 ssh -i ~/.ssh/id_ed25519_to_windows -o IdentitiesOnly=yes '<WINDOWS_USER>@<WINDOWS_TAILSCALE_IP>'
 ```
 
+For the full per-platform picture (every OS, keys, tunnels, backup), start at
+the [master cheat sheet](master-cheat-sheet.md).
+
 That exact command was verified live 2026-12-11 (Windows 10.4 `sshd`, key in
 `administrators_authorized_keys`). Expected failure modes and fixes are in the
 [troubleshooting table](ssh-key-access.md#troubleshooting).
@@ -263,3 +268,94 @@ Sources: Tailscale, "Tailscale SSH" and "SSH over Tailscale"
 <https://tailscale.com/docs/reference/ssh-over-tailscale>); live check
 2026-12-11 on the office PC (`tailscale set --ssh` unsupported-on-Windows
 response).
+
+## Funnel: the same host, reachable from the internet
+
+Funnel differs from Serve in exactly one way that matters: anyone on the
+internet can reach it. Use it deliberately, for a specific public endpoint,
+never as a shortcut for "make the UI reachable".
+
+```bash
+tailscale funnel 3000               # public HTTPS on 443 in front of local 3000
+tailscale funnel status
+tailscale funnel 3000 off           # remove the mapping (off removes, as with Serve)
+```
+
+Requirements (all plans, personal tailnets included; feature still beta):
+Tailscale v1.38.3 or later, MagicDNS on, HTTPS certificates for the tailnet,
+and a Funnel permission in the tailnet policy (`nodeAttrs`). First run opens
+an approval flow that provisions the certificate and the policy attribute.
+Only ports 443, 8443, and 10000 may be published, always over TLS, always on
+the `*.ts.net` hostname. If the content should stay inside the tailnet, use
+Serve instead; Funnel is not a wider Serve.
+
+## Relays: how peers reach each other when direct fails
+
+ every pair of tailnet devices tries paths in this order:
+
+1. **Direct** UDP (WireGuard, no relay). Fastest; needs a workable NAT path.
+2. **Peer relay**: another device in your tailnet forwards the traffic. Used
+   when direct fails but a third advertised device can bridge.
+3. **DERP relay**: Tailscale's hosted relays. Always available as the last
+   resort; also used for coordination and initial NAT traversal before the
+   upgrade to direct is attempted. Slower, and traffic still passes through
+   encrypted end-to-end (WireGuard keys never leave the devices), but the
+   relay sees metadata and timing.
+
+Diagnostics:
+
+```bash
+tailscale netcheck        # NAT type, DERP latency map, UDP reachability
+tailscale ping <peer>     # prints the live path type and latency per hop outcome
+tailscale status          # per-peer: direct / peer-relay / relay
+```
+
+Observed on this tailnet, 2026-12-11: herdr to the office Windows PC is
+DERP-only (~68 ms, `direct connection not established`). That is a working
+configuration, not a fault: SSH and tunnels run fine over it. Consider a peer
+relay or a port-forward only if latency or throughput becomes the problem.
+Diagnose "slow" as path type first, firewall second.
+
+## Subnet routers and exit nodes
+
+Both are advertised routes a client opts into. Advertise on the host, approve
+in the admin console, then select on the client.
+
+### Subnet router (reach a LAN segment)
+
+```bash
+# Linux host on the LAN (IP forwarding first):
+sudo sysctl -w net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1
+sudo tailscale set --advertise-routes=192.168.1.0/24
+# console: Machines -> Edit route settings -> approve; policy must allow the route
+# client:
+sudo tailscale set --accept-routes
+```
+
+The subnet router reaches only the advertised segment, never general
+internet traffic. This deployment's audit (see [architecture audit](tailscale-audit.md))
+flags the single subnet router as a resilience item: add a second one on a
+separate physical host before depending on it.
+
+### Exit node (route internet traffic through a chosen host)
+
+```bash
+sudo tailscale set --advertise-exit-node
+# console: approve the exit node
+sudo tailscale set --exit-node=<exit-node-tailscale-ip> --exit-node-allow-lan-access=true
+```
+
+`--exit-node-allow-lan-access=true` keeps the client's own LAN reachable
+while its internet traffic egresses via the exit node. Exit nodes and subnet
+routes compose: a client may accept routes and use an exit node at once.
+
+## Policy: ACLs and Grants gate all of the above
+
+Serve, Funnel, Services, subnet routes, exit nodes, and Tailscale SSH all
+ ultimately answer to the tailnet policy. Being on the tailnet is never
+sufficient by itself: Services need a grant, Funnel needs its `nodeAttrs`
+permission, Tailscale SSH needs an SSH rule, routes need approval plus a
+policy allow. Replace the effective allow-all posture with least-privilege
+grants per destination (flagged in the [architecture audit](tailscale-audit.md)).
+Treat policy changes as code changes: review them like config, test from a
+second device, and re-check `tailscale status` path types after.

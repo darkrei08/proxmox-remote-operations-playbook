@@ -21,6 +21,10 @@ Everything below is written so none of those three can recur silently. Placehold
 server address. Never commit a private key, a `known_hosts` file, or a filled-in
 address: this repository's `.gitignore` already ignores `id_*` and `known_hosts`.
 
+For the one-page version of all of this, plus Android/iOS clients, backups,
+and the Tailscale publishing commands, see the
+[master cheat sheet](master-cheat-sheet.md).
+
 ## Rules, in order
 
 1. **One key per host, named for it.** `id_ed25519_herdr` on the client, never a

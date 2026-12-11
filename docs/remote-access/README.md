@@ -24,6 +24,7 @@ that look like firewall problems and are not.
 
 | Need | Method | Doc |
 |---|---|---|
+| All platforms in one page: open, keys, copy, tunnels, backup, Tailscale publishing | start here | [Master cheat sheet](master-cheat-sheet.md) |
 | Several web UIs on one host | `tailscale serve` per port | [Tailscale access](tailscale-access.md) |
 | A name that survives replacing the host | Tailscale Services | [Tailscale access](tailscale-access.md#tailscale-services) |
 | A browser you and an agent share | one containerized browser, noVNC on loopback, then Serve | [Browser access](browser-access.md) |
