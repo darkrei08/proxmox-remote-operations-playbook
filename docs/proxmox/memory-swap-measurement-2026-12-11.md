@@ -100,6 +100,19 @@ Sustained sampler (20 samples at 15 s intervals, 285 s span):
 
 No trigger fired in either distinct busy window. The conclusion is unchanged:
 the zswap candidate stays on paper, and the status-quo disk swap plus Wave E
-right-sizing remains the recommendation. The remaining open item for #23 is
-not measurement: it is the NOT VERIFIED rollback path (bootloader
-persistence), which the governing policy already records as unverified.
+right-sizing remains the recommendation. The remaining open item for #23 was
+not measurement: it was the rollback path (bootloader persistence). That item
+is resolved 2026-12-11 by read-only host probes and is recorded here:
+bootloader persistence is VERIFIED as classic GRUB - `/boot/grub/grub.cfg`
+exists, `/etc/default/grub` carries
+`GRUB_CMDLINE_LINUX_DEFAULT="quiet amd_iommu=on iommu=pt"` and
+`GRUB_CMDLINE_LINUX=""` with no `zswap.*` parameters today, the running cmdline
+matches that default, and regeneration is `update-grub` into
+`/boot/grub/grub.cfg`. `proxmox-boot-tool status` errors because
+`/etc/kernel/proxmox-boot-uuids` does not exist, so the proxmox-boot-tool
+ESP/UKI path is not in use on this host. Both enabling (add the `zswap.*`
+parameters to `GRUB_CMDLINE_LINUX_DEFAULT`, `update-grub`, reboot window) and
+rollback (remove the parameters, `update-grub`, reboot) therefore have an
+exact, reboot-bound path. Runtime toggling via sysfs remains NOT VERIFIED on
+the current kernel and is not relied on. No kernel parameter was changed by
+this probe, and the trigger verdicts above are unchanged.

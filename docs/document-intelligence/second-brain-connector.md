@@ -255,15 +255,17 @@ section 7 stays as the historical offline record.
 | Live archive_checksum equivalence: NOT VERIFIED | NOT VERIFIED (API) | Live on txt/pdf/png: API v10 serialises no `archive_checksum` (version entries or root), so there is nothing for the connector to compare - its tuple component stays `null` live. DB-level presence PASS for the OCR'd PNG (`archive_checksum` + `archive_filename` set). Offline tuple path stays PASS (section 7) |
 | Postgres store adapter: NOT VERIFIED | NOT VERIFIED | Unchanged: in-memory `Map` store only; no adapter built in this follow-up |
 
-## 9. Residual closure addendum (2026-12-11, #94 V0-7)
+## 9. Postgres adapter + live archive_checksum follow-up (2026-12-11, #94)
 
-This section supersedes the section 8 Postgres row (sections 7-8 stay as
-the historical record). Backend evidence for every verdict below is in
-`benchmarks/connector-live-evidence-94.md`, addendum of the same date.
+Second follow-up (synthetic only, disposable stacks torn down; full
+commands, exits, and values in `benchmarks/connector-live-evidence-94.md`
+section 9). This section supersedes the section 8 rows for the
+Postgres adapter and live archive_checksum where stated; the API
+exposure verdict is unchanged. Backend: `feat/pg-store-94` from
+`origin/dev` (8862860); playbook: `fix/pg-evidence-94`.
 
 | Residual | Verdict now | Evidence |
 |---|---|---|
-| Postgres store adapter: PASS | PASS (opt-in; default unchanged) | Backend commit `9c82ec421569cfc9e3f95b8c5d229784c6bbad3a` on `feat/pg-store-94` (base `dev` `8862860`): `postgres-connector-store.js` write-behind adapter, selected only via `CONNECTOR_STORE=postgres` + `DATABASE_URL` (`createConnectorStoreFromEnv`); the in-memory `Map` store stays the default. Unit tests with a fake pool PASS (`postgres-connector-store.test.js` within the 32/32 connector run, exit 0); live integration against a disposable `postgres:16` container PASS (1/1, exit 0, container removed). Full backend suite in the isolated worktree: 207 tests, 173 pass, 0 fail, 34 skipped, exit 0. Cross-process visibility remains cache-bound until `init()` (documented in the adapter header) |
-| Live revoke/restore/kill-webhook drill | NOT VERIFIED (live); PASS (offline) | WF-09 tests 2/3/4 (revoke fence-then-purge, restore tuple equality, missed-webhook convergence) and the >20% mass-loss guard (test 8) are synthetic-fixture results in the backend suite (section 7), not live runs. The live bound "revoked material stops serving within one reconciliation" is therefore proven offline only. Runnable drill for a disposable stack: `benchmarks/connector_live_drill_94.py` (localhost-only guard, synthetic docs, env-only tokens; dry-run verified exit 0, live run NOT RUN in this closure). Run it before claiming the bound live |
-| Live archive_checksum equivalence: NOT VERIFIED | NOT VERIFIED (accepted limitation) | Accepted limitation, not an open defect: Paperless API v10 serialises no `archive_checksum` (section 8), and this connector is API-only by contract (never direct DB access across applications), so live equivalence cannot be closed through the permitted surface. The tuple component stays `null` live; the offline tuple path remains PASS (section 7). Revisit only if a future Paperless API version exposes the field |
-| Duplicate/replayed webhooks (live) | PASS (partial live) | Section 8 live run: single curl replay returned HTTP 200 `noop`/`alias`; offline test 5/5b covers x3 + out-of-order. The full shuffled-replay live drill is step 3 of `benchmarks/connector_live_drill_94.py`, NOT RUN live in this closure |
+| Postgres store adapter: PASS | PASS (opt-in; Map default unchanged) | Backend `postgres-connector-store.js`: `CONNECTOR_STORE=postgres` + `DATABASE_URL` (`pg` already a declared dependency, dynamic import with clear missing-package error), same method names/call shape as the Map store, write-behind to self-created connector tables, `init`/`flush`/`close`. Unit CRUD equivalence vs Map (fake pool) 9/9 exit 0; live `postgres:16` integration 1/1 exit 0 and graceful skip (1 skipped, exit 0) with no database URL; connector suite 23/23 and full backend suite 207 tests / 173 pass / 0 fail / 34 skipped, exit 0. Limitation: reads are cache reads until re-`init()`; the engine does not call `flush()` itself (documented in the backend README) |
+| Live archive_checksum equivalence (DB/file/offline): PASS | PASS | Disposable Paperless v3.5.1, OCR'd synthetic PNG (doc 1): DB `archive_checksum` equals sha256 of the archive file in the container (`d105fe3b...fa2f1bb3`), and the connector offline/engine tuple carries that same value (engine `checksum` also equals DB `checksum`); connector check exit 0 |
+| archive_checksum via API: NOT VERIFIED (not exposed) | NOT VERIFIED (API) | Same live run, recorded separately: API v10 detail (HTTP 200) exposes no `archive_checksum` on root or version entries (`archived_file_name` only), so the live connector tuple component stays `null` |

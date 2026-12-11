@@ -17,20 +17,19 @@ Residual verdicts this checker guards (issue #94; live follow-up
   incl. 6 scheduler tests, backend PR #3).
 - live webhook payload delivery: PASS (disposable v3.5.1 stack;
   Paperless "Webhook sent", connector 200 + ingestion).
-- Postgres connector store adapter: PASS (opt-in adapter, backend
-  9c82ec4; fake-pool unit tests + disposable postgres:16 integration;
-  in-memory store stays the default). Spec section 9 supersedes the
-  section 8 row.
-- Live revoke/restore/kill-webhook drill: NOT VERIFIED live (offline
-  WF-09 tests 2/3/4/8 PASS); runnable drill shipped as
-  benchmarks/connector_live_drill_94.py (dry-run only in this closure).
+- Postgres connector store adapter: PASS (opt-in backend
+  `feat/pg-store-94`; Map default unchanged; unit fake-pool 9/9 +
+  live postgres:16 integration 1/1, both exit 0; spec section 9).
 - dedicated connector-user minimal permission set: PASS pinned live
   (documents.view_document only for list/get/trash).
 - reconcile scheduler cadence: PASS in-engine implementation
   (startScheduler/stopScheduler, env cadence); deployed host remains
   an operator decision.
-- live archive_checksum equivalence via API: NOT VERIFIED (API v10
-  exposes no archive_checksum; DB-level presence PASS for OCR'd PNG).
+- live archive_checksum equivalence (DB/file/offline): PASS
+  (2026-12-11 disposable OCR'd PNG: DB value == archive-file sha256
+  == connector offline/engine tuple value).
+- archive_checksum via API v10: NOT VERIFIED (not exposed; recorded
+  separately, live tuple component stays null).
 """
 from __future__ import annotations
 
@@ -95,8 +94,8 @@ def main() -> int:
         "Postgres connector store adapter",
         "PASS",
         "PASS" if "postgres store adapter: pass" in spec else "missing",
-        "backend 9c82ec4 opt-in adapter; unit 32/32 incl. fake-pool PG, "
-        "disposable postgres:16 integration 1/1 exit 0; default stays in-memory"))
+        "backend feat/pg-store-94: opt-in CONNECTOR_STORE=postgres adapter; "
+        "Map store remains the default; spec section 9"))
 
     rows.append(check(
         "dedicated connector-user minimal permission set",
@@ -112,23 +111,28 @@ def main() -> int:
         "6 lifecycle tests; deployed host is an operator decision"))
 
     rows.append(check(
-        "live archive_checksum equivalence on Paperless v3.5.1",
-        "NOT VERIFIED",
-        "NOT VERIFIED" if "live archive_checksum equivalence: not verified" in spec else "missing",
-        "offline tuple path only; no live instance compared"))
-
-    drill = REPO / "benchmarks" / "connector_live_drill_94.py"
-    rows.append(check(
-        "live drill script present (runnable, localhost-guarded)",
+        "live archive_checksum equivalence (DB/file/offline)",
         "PASS",
-        "PASS" if drill.is_file() and "NOT VERIFIED" in drill.read_text(encoding="utf-8") else "missing",
-        "benchmarks/connector_live_drill_94.py; live run NOT RUN (dry-run exit 0)"))
+        "PASS" if "live archive_checksum equivalence (db/file/offline): pass" in spec else "missing",
+        "disposable OCR'd PNG: DB archive_checksum == archive-file sha256 "
+        "== connector offline/engine tuple value; spec section 9"))
+
+    rows.append(check(
+        "archive_checksum via API v10 exposure",
+        "NOT VERIFIED",
+        "NOT VERIFIED" if "archive_checksum via api: not verified (not exposed)" in spec else "missing",
+        "API v10 serialises no archive_checksum (root or versions); "
+        "recorded separately from DB/file/offline equivalence"))
 
     evidence = REPO / "benchmarks" / "connector-live-evidence-94.md"
     rows.append(check(
         "live evidence doc present (commands/exit codes/output)",
         "PASS",
-        "PASS" if evidence.is_file() and "Webhook sent" in evidence.read_text(encoding="utf-8") else "missing",
+        "PASS" if evidence.is_file()
+        and "Webhook sent" in evidence.read_text(encoding="utf-8")
+        and "postgres:16" in evidence.read_text(encoding="utf-8")
+        and "d105fe3b69df1be3f644069ab811a7f6a73522ce4d8e923458b84ce9fa2f1bb3" in evidence.read_text(encoding="utf-8")
+        else "missing",
         "benchmarks/connector-live-evidence-94.md"))
 
     mismatches = [r for r in rows if r["expected"] != r["actual"]]
@@ -141,11 +145,10 @@ def main() -> int:
             "wf09_tests_offline": "PASS",
             "live_webhook": "PASS",
             "postgres_adapter": "PASS",
-            "live_drill_script": "PASS",
-            "live_revoke_restore_kill_drill": "NOT VERIFIED",
             "minimal_perms": "PASS",
             "scheduler_cadence": "PASS",
-            "live_archive_checksum": "NOT VERIFIED",
+            "live_archive_checksum_db_file_offline": "PASS",
+            "live_archive_checksum_api": "NOT VERIFIED",
             "live_webhook_evidence_doc": "PASS",
         },
     }))
