@@ -48,11 +48,11 @@ Observed semantics:
  Container paperless-db  Healthy
  Container paperless-webserver  Starting
  Container paperless-webserver  Started
-- [x] paperless login 200: 
-- [x] createsuperuser exit 0: 
-- [x] session login + CSRF: 
+- [x] paperless login 200:
+- [x] createsuperuser exit 0:
+- [x] session login + CSRF:
 - [x] greenmail user created: HTTP 200 {'login': 'synth', 'email': 'synth@example.test'}
-- [x] greenmail SMTP banner 220: 
+- [x] greenmail SMTP banner 220:
 - [x] IMAP CREATE Archive (move target): [b'CREATE completed.']
 - [x] IMAP message present before processing: {'INBOX': [{'uid': '1', 'flags': '\\Recent', 'sha256': 'df290cf388a474f6f3472f932b3bcb10d6edcaed2fb9225bf859fe54febd941f'}], 'Archive': []}
 - [x] mail account created via API: HTTP 201 {'id': 1, 'name': 'synth89-delete', 'imap_server': 'greenmail', 'imap_port': 3143, 'imap_security': 1, 'username': 'synth', 'password': '**********', 'character_set': 'utf-8', 'is_token': False, 'owner': 2, 'user_can_change': True, 'account_type': 1, 'expiration': None}
@@ -80,11 +80,11 @@ Observed semantics:
  Container paperless-db  Healthy
  Container paperless-webserver  Starting
  Container paperless-webserver  Started
-- [x] paperless login 200: 
-- [x] createsuperuser exit 0: 
-- [x] session login + CSRF: 
+- [x] paperless login 200:
+- [x] createsuperuser exit 0:
+- [x] session login + CSRF:
 - [x] greenmail user created: HTTP 200 {'login': 'synth', 'email': 'synth@example.test'}
-- [x] greenmail SMTP banner 220: 
+- [x] greenmail SMTP banner 220:
 - [x] IMAP CREATE Archive (move target): [b'CREATE completed.']
 - [x] IMAP message present before processing: {'INBOX': [{'uid': '1', 'flags': '\\Recent', 'sha256': 'c0bb2b63ee4aaf273d1a00be2189bd7c9f255b38a121a0fa168b0099f7103ad2'}], 'Archive': []}
 - [x] mail account created via API: HTTP 201 {'id': 1, 'name': 'synth89-move', 'imap_server': 'greenmail', 'imap_port': 3143, 'imap_security': 1, 'username': 'synth', 'password': '**********', 'character_set': 'utf-8', 'is_token': False, 'owner': 2, 'user_can_change': True, 'account_type': 1, 'expiration': None}
@@ -112,11 +112,11 @@ Observed semantics:
  Container paperless-db  Healthy
  Container paperless-webserver  Starting
  Container paperless-webserver  Started
-- [x] paperless login 200: 
-- [x] createsuperuser exit 0: 
-- [x] session login + CSRF: 
+- [x] paperless login 200:
+- [x] createsuperuser exit 0:
+- [x] session login + CSRF:
 - [x] greenmail user created: HTTP 200 {'login': 'synth', 'email': 'synth@example.test'}
-- [x] greenmail SMTP banner 220: 
+- [x] greenmail SMTP banner 220:
 - [x] IMAP CREATE Archive (move target): [b'CREATE completed.']
 - [x] IMAP message present before processing: {'INBOX': [{'uid': '1', 'flags': '\\Recent', 'sha256': 'a71f125385aff4c750f9dbd71ba36bc9eb939767ea32405b19f85271b6e9f8d4'}], 'Archive': []}
 - [x] mail account created via API: HTTP 201 {'id': 1, 'name': 'synth89-flag', 'imap_server': 'greenmail', 'imap_port': 3143, 'imap_security': 1, 'username': 'synth', 'password': '**********', 'character_set': 'utf-8', 'is_token': False, 'owner': 2, 'user_can_change': True, 'account_type': 1, 'expiration': None}
@@ -144,11 +144,11 @@ Observed semantics:
  Container paperless-broker  Healthy
  Container paperless-webserver  Starting
  Container paperless-webserver  Started
-- [x] paperless login 200: 
-- [x] createsuperuser exit 0: 
-- [x] session login + CSRF: 
+- [x] paperless login 200:
+- [x] createsuperuser exit 0:
+- [x] session login + CSRF:
 - [x] greenmail user created: HTTP 200 {'login': 'synth', 'email': 'synth@example.test'}
-- [x] greenmail SMTP banner 220: 
+- [x] greenmail SMTP banner 220:
 - [x] IMAP CREATE Archive (move target): [b'CREATE completed.']
 - [x] IMAP message present before processing: {'INBOX': [{'uid': '1', 'flags': '\\Recent', 'sha256': 'a228d84da29b51b83482dea5263aa997f8101cc05582f6946c2f3e2ad421a6fe'}], 'Archive': []}
 - [x] mail account created via API: HTTP 201 {'id': 1, 'name': 'synth89-tag', 'imap_server': 'greenmail', 'imap_port': 3143, 'imap_security': 1, 'username': 'synth', 'password': '**********', 'character_set': 'utf-8', 'is_token': False, 'owner': 2, 'user_can_change': True, 'account_type': 1, 'expiration': None}
@@ -176,11 +176,11 @@ Observed semantics:
  Container paperless-db  Healthy
  Container paperless-webserver  Starting
  Container paperless-webserver  Started
-- [x] paperless login 200: 
-- [x] createsuperuser exit 0: 
-- [x] session login + CSRF: 
+- [x] paperless login 200:
+- [x] createsuperuser exit 0:
+- [x] session login + CSRF:
 - [x] greenmail user created: HTTP 200 {'login': 'synth', 'email': 'synth@example.test'}
-- [x] greenmail SMTP banner 220: 
+- [x] greenmail SMTP banner 220:
 - [x] IMAP CREATE Archive (move target): [b'CREATE completed.']
 - [x] IMAP message present before processing: {'INBOX': [{'uid': '1', 'flags': '\\Recent', 'sha256': 'd4815cba7d4b9830c8011e083b20acf04f2034aa62e701025122dda6817db2ed'}], 'Archive': []}
 - [x] mail account created via API: HTTP 201 {'id': 1, 'name': 'synth89-mark-read', 'imap_server': 'greenmail', 'imap_port': 3143, 'imap_security': 1, 'username': 'synth', 'password': '**********', 'character_set': 'utf-8', 'is_token': False, 'owner': 2, 'user_can_change': True, 'account_type': 1, 'expiration': None}
