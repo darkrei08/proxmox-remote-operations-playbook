@@ -209,7 +209,7 @@ on. If B3 shows arrival, smartd alerting is done with zero config
 change.
 
 **Option 2 (only if a fixed external recipient is wanted):**
-replace the `-M exec` argument with a root-only wrapper (mode `0600`,
+replace the `-M exec` argument with a root-only wrapper (mode `0700`,
 owned by root, on the host only; its recipient literal exists only in
 that host file, never in this repo):
 
@@ -276,7 +276,11 @@ Install steps (each under the one approval below):
    `0755`, via a temporary file moved into place; host `sha256sum`
    must equal the full digest in the table.
 3. Install the root-only notify wrapper at
-   `/usr/local/bin/disk-health-notify`, owner root, mode `0600`. Shape
+   `/usr/local/bin/disk-health-notify`, owner root, mode `0700`. The
+   owner-execute bit is required because the collector (and smartd, for
+   its wrapper) execs this path directly, so a non-executable mode
+   would fail permission-denied at first delivery, while `0700` stays
+   root-only because cron and smartd run as root. Shape
    (text only; the recipient literal is written only into this host
    file at gate time and appears nowhere in the repo):
 
@@ -321,8 +325,8 @@ Install steps (each under the one approval below):
 
 Abort conditions (stop at any step, leave the backup in place, report
 class counts): artifact checksum mismatch at any point; offline gate
-red; pre-check queue non-empty or postfix inactive; wrapper mode not
-`0600`; synthetic run touches real state/log/queue (any count or
+red; pre-check queue non-empty or postfix inactive; wrapper mode not exactly
+`0700`; synthetic run touches real state/log/queue (any count or
 checksum change); exit-code contract differs from the offline cases;
 real-delivery evidence shows `deferred`/`bounced` increase or mailbox
 non-arrival after the queue drains.
@@ -342,7 +346,7 @@ Approval sentence template (the one gated unit; fill the date only):
 
 > Approve the N5 consolidated pack as written on <date>: install
 > `disk-health.sh` SHA-256 `72c903ea6d84...` (prefix) with the
-> root-only notify wrapper (mode `0600`, fixed recipient host-only),
+> root-only notify wrapper (mode `0700`, fixed recipient host-only),
 > cron env `DISK_HEALTH_NOTIFY_CMD` (and optional
 > `DISK_HEALTH_METRICS_FILE`), the synthetic sink checks, one real
 > test send per path (PVE target, PBS target-or-observation, smartd),
