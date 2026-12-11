@@ -1142,9 +1142,11 @@ here).
 Action executed 2026-12-11 under operator approval: `pct unlock` on that
 guest only (`pct unlock <affected-guest-vmid>`, placeholder as elsewhere
 in this document) returned exit status 0; the lock line is gone and the
-guest is running. Its leftover `vzdump` snapshot was kept: its fate
-decision is still pending with the operator, and no deletion is recorded
-or proposed here. There were 0 active tasks at unlock time.
+guest is running. On 2026-12-11 the operator explicitly chose KEEP
+for its leftover `vzdump` guest snapshot. No snapshot deletion was
+performed and none is proposed here; the snapshot remains in place,
+and any future removal needs its own explicit approval. There were
+0 active tasks at unlock time.
 
 The 2026-12-11 02:00 run ending "job errors" is fully explained by this
 guest (locked at 02:39), correcting the preceding addendum's "a different
