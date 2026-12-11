@@ -666,3 +666,112 @@ extents change only if the pool or VG layout itself is changed
 under a separate gate, so no VG-free figure after a hypothetical
 deletion is claimed here. No deletion was executed by this
 inventory.
+
+### Sample point 5: afternoon re-sample, discard and NVMe queue classes (2026-12-11, issue #25)
+
+Append-only addition. Evidence is a strictly read-only host-side
+probe on 2026-12-11 at about 17:21 CET: no `fstrim` was run anywhere,
+no `fio` or other write benchmark was run, no snapshot or disk was
+deleted, no pool or volume was resized, and no guest was entered and
+no host or guest configuration was changed. Guests, storages and
+devices are recorded by class only: no guest name, storage name,
+address, identifier, serial or device path is recorded.
+
+#### Sample point 5 (2026-12-11, about 17:21 CET)
+
+| Reading | When | Data% | Metadata% | VG free |
+|---|---|---|---|---|
+| This ticket (fresh sample) | 2026-12-10, 17:01-17:02 CET | 75.06% | 2.66% | 8 GiB |
+| Follow-up sample | 2026-12-11, about 10:00 CET, busy window | 75.38% | 2.67% | 8.00 GiB of 952.87 GiB |
+| Midday sample | 2026-12-11, about 11:50 CET | 75.37% | 2.67% | 8.00 GiB of 952.87 GiB |
+| Sample point 4 | 2026-12-11, about 13:30 CET | 75.58% | (not stated) | 8.00 GiB |
+| Sample point 5 (this note) | 2026-12-11, about 17:21 CET | 75.91% | 2.69% | 8.00 GiB of 952.87 GiB |
+
+Pool size class is unchanged at the sub-817 GiB thin-pool class,
+and the storage-status class for the thin pool agrees with the
+`lvs` reading at 75.91%. Root filesystem class only: 94G size,
+21% used. Against sample point 4 (75.58% at about 13:30 CET) the
+data move is +0.33 points in about 3.9 hours. Stated as admissible
+arithmetic only, that sub-day window divides to about +2.1
+points/day; this is **NOT A PROJECTION**, and a sub-day window at
+this magnitude captures workload noise, not a rate. Across the
+full series so far (75.06% on 2026-12-10 to 75.91% now, about 1.0
+day) the arithmetic total is +0.85 points, about +0.8 points/day
+over that span, again arithmetic only and **NOT A PROJECTION**.
+Metadata moves 2.67% (midday sample) to 2.69% now, +0.02 points,
+at instrument resolution. VG free is unchanged at 8.00 GiB, still
+below the 24 GiB hard floor and the 48 GiB operating target from
+Wave I decision 4; no extents were freed by this sample.
+
+Days-to-full remains **NOT ESTIMABLE**. The dated points now span
+about 1.0 day in total, below the at-least-three-points-spanning-
+at-least-seven-days condition for any estimate, and growth here is
+workload-driven (backups, updates, large writes), not linear. No
+days-to-full figure is derived from this sample.
+
+#### Per-class counts (host-side aggregation only, 2026-12-11)
+
+| Class | Count / aggregate |
+|---|---|
+| Guests by status (all guests, host list classes only) | 13 running (11 container-class, 2 VM-class), 17 stopped (container-class) |
+| Thin guest LVs in pool | 34 LVs, 889.00 GiB summed virtual size (virtual size exceeds pool size by design on a thin pool) |
+| Thin LVs of running guests | 17 LVs, 683.00 GiB virtual, about 485.2 GiB allocated |
+| Thin LVs of stopped guests | 17 LVs, 206.00 GiB virtual, about 134.3 GiB allocated (reconciles with the sample point 4 stopped-guest total of 134.3 GiB) |
+| Thin volumes with an origin (snapshot class) | 0 |
+| vzdump residual dump files (host dump directories) | 0 files |
+
+The stopped-guest allocated total is unchanged in substance from
+sample point 4. R2 execution still needs operator identification
+of retired versus parked stopped services; no names are recorded
+here and no deletion is proposed by this sample.
+
+#### Discard configuration classes (host-side read, 2026-12-11)
+
+- Storage configuration, by storage class: 2 storage blocks of the
+  thin-LVM class, neither carrying a storage-level discard line.
+  Per-disk discard flags inside guests were not re-read this round
+  (host-side only by design); the sample point 3 per-disk audit by
+  role stands unrevised and is not claimed as re-verified here.
+- LVM configuration: no active (uncommented) `issue_discards` or
+  thin-pool discard setting was found; only the commented built-in
+  defaults are present in the file. Direct `lvmconfig` node queries
+  for those settings returned not-found, which is recorded as
+  evidence that no explicit override is set, not as a failure of
+  the discard path itself.
+- Monitoring class: the LVM monitor service is active and its
+  event daemon is running.
+- Device-mapper thin-pool status: the pool carries the
+  `discard_passdown` token class, so discards presented to the pool
+  are passed down to the underlying device. Guest TRIM execution
+  itself remains the R1 operator gate and was `NOT RUN` here.
+
+#### NVMe queue and health classes (read-only, 2026-12-11)
+
+| Queue / health class | Reading |
+|---|---|
+| I/O scheduler class | `none` selected (the `mq-deadline` alternative is listed but not selected) |
+| Rotational flag | 0 (non-rotational, as expected for this device class) |
+| Request queue depth class (`nr_requests`) | 1023 |
+| Read-ahead class (`read_ahead_kb`) | 128 KiB |
+| Overall SMART health class | PASSED |
+| Critical warning class | 0x00 (none) |
+| Percentage used class | single-digit percent |
+| Media and data integrity errors class | 0 |
+| Unsafe shutdowns class | tens class |
+| Power-on hours class | low-thousands of hours class |
+| Temperature class | mid-30s Celsius class |
+
+No I/O latency measurement was taken: `fio` and latency rows remain
+`NOT RUN` by design for this round, and this sample changes no I/O
+tuning recommendation. The scheduler class above is recorded as
+observed state only; whether `none` versus `mq-deadline` is optimal
+for this workload is `NOT VERIFIED` without a measured latency
+comparison under an approved benchmark ticket.
+
+Restated without softening: data% is 75.91% and rising slowly
+within the day, metadata is 2.69%, VG free is unchanged at
+8.00 GiB below the 24 GiB floor and the 48 GiB target, and no
+option R1-R5 was executed by this sample. R1 (TRIM execution) and
+R2 (retired-guest identification and per-item deletion) remain
+operator gates. Days-to-full stays **NOT ESTIMABLE** on a series
+spanning about one day. This ticket (#25) stays open.
