@@ -7,6 +7,7 @@ Evidence sources: [service-dependency-graph.md](service-dependency-graph.md) (li
 probes from `<docker-host>`, 2026-12-10), [docker-inventory.md](docker-inventory.md),
 and the upstream repositories cited per section. Private addresses and hostnames are
 placeholders; container and service names are kept as observed.
+Interim step (#81): the 2026-12-11 re-probe in [dns-secondary-resolver-evidence.md](dns-secondary-resolver-evidence.md) supersedes the two-instance claim below (`pihole2` absent, `<dns-secondary>` a dead address) and gates the smallest fix plus the isolated Technitium pilot; no DNS configuration was changed.
 
 ## Bottom line
 
