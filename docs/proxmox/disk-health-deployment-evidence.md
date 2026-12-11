@@ -432,3 +432,82 @@ rollback are recorded in the standalone document
 [exporter-decision.md](exporter-decision.md) (the N3 section exceeded
 150 lines, so it lives there instead of being appended here). No
 host install, daemon, or mutation was performed in N3.
+
+### B11-fix note: cron PATH sbin blindness (2026-12-11, issues #31/#55 follow-up)
+
+Offline code, test, and doc change only. No host install or host
+change was made in this ticket.
+
+Evidence timeline (host evidence collected by the master session):
+the daily cron run fired at `2026-12-11 06:17:01` (cron file line
+`17 6 * * * root /usr/local/bin/disk-health.sh`, with no `PATH` or
+`MAILTO` set); in the same second the journal recorded
+`UNKNOWN smartctl not found`; `/var/log/disk-health.log` stayed at
+mtime `2026-12-10 19:12` with no new log lines, and the state-dir
+CRC baselines were untouched since `2026-12-10 19:12` (the lock file
+also dates from Dec 10). Manual login-shell runs on the same host
+worked, so the collector was blind only under cron.
+
+Root cause: the script resolved `smartctl` with
+`command -v smartctl || fail "smartctl not found"` against the
+inherited `PATH`. On Debian/PVE `smartctl` lives in `/usr/sbin`,
+which a cron `PATH` (`/usr/bin:/bin` class) does not include, so the
+run failed closed before device discovery and wrote no log lines.
+
+Fix (`scripts/proxmox/disk-health.sh`, immediately after `set -u`,
+before anything uses an external command):
+
+```sh
+PATH="${PATH:-/usr/local/bin:/usr/bin:/bin}:${DISK_HEALTH_SBIN_DIRS:-/usr/local/sbin:/usr/sbin:/sbin}"
+export PATH
+```
+
+The sbin dirs are appended, never prepended, so an explicitly
+configured `PATH` (including the test fake bin) still wins; no
+dedup is attempted. An unset `PATH` falls back to a standard
+default first, unbound-safe under `set -u`.
+
+External-command coverage, verified against the script source:
+
+- Rescued by the appended sbin dirs: `smartctl` (in `/usr/sbin` on
+  Debian/PVE, the proven failure). `lvs`/`vgs` are sbin-class tools
+  on Debian and gain the same coverage; the capacity reads stay
+  best-effort, so absent LVM tools are still skipped silently.
+- Already covered by a cron `PATH` in `/usr/bin`/`/bin`: `jq`,
+  `flock`, `logger`, `awk`, `sed`, `date`, `cat`, `wc`, `mv`,
+  `mktemp`, `rm`, `mkdir`, `tr`, `cut`.
+- Shell builtins only: `printf`, `[`, `case`, `command`, redirection.
+- Not used by the script (no invocation in source): `grep`, `stat`,
+  `basename`.
+
+Test design (`tests/disk-health/run.sh`, new case 55
+`cron-path-sbin`): the test cannot write the real `/usr/sbin`, so
+the appended list is the env-overridable `DISK_HEALTH_SBIN_DIRS`
+with the standard list as its default (option a). This stays tiny
+(one documented variable, defaulting to the standard dirs) and
+keeps the cron case hermetic and actually exercised everywhere,
+whereas skip-if-unwritable (option b) would leave the cron path
+untested on most development hosts. Case 55 phase 1 runs with a
+curated cron-class `PATH` (symlinks to the `/usr/bin`-class tools,
+no fake bin, no sbin) and the fake `smartctl` only in a fake sbin
+dir named by `DISK_HEALTH_SBIN_DIRS`, and asserts exit `0`, a log
+line, and the CRC baseline written via that fake `smartctl`.
+Phase 2 repeats with a working fake `smartctl` first on `PATH` and
+a broken one in the appended sbin dir, proving append never
+prepends. The existing direct-invocation cases (`no-smartctl`,
+`no-jq`, capacity-missing) now point `DISK_HEALTH_SBIN_DIRS` at a
+nonexistent dir so a real `/usr/sbin` tool cannot leak into a
+curated restricted `PATH`.
+
+Follow-up, noted not done here: set an explicit `PATH` in the
+Ansible-managed cron file as defense in depth. Ansible was not
+edited in this ticket; the script fix alone removes the blindness.
+
+Install remains **GATED**: this fix is not installed on the host
+and ships only bundled with the N1-N4 deploy pack approval.
+Rollback after a future install is the previous script version
+reinstalled to `/usr/local/bin/disk-health.sh`; the state/log
+formats are unchanged, so baselines need no reset.
+
+NOT RUN in this ticket: host install, any host run (cron or
+manual), `git push`, merge, or tag.

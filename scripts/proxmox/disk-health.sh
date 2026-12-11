@@ -32,7 +32,7 @@
 #   DISK_HEALTH_METRICS_FILE, DISK_HEALTH_CAPACITY,
 #   DISK_HEALTH_THIN_DATA_WARN/_CRIT/_STOP,
 #   DISK_HEALTH_THIN_METADATA_WARN/_CRIT/_STOP,
-#   DISK_HEALTH_VG_FREE_WARN/_CRIT/_STOP
+#   DISK_HEALTH_VG_FREE_WARN/_CRIT/_STOP, DISK_HEALTH_SBIN_DIRS
 # When DISK_HEALTH_METRICS_FILE is set, the series collected in this run
 # (hwmon/disk temperatures, CRC total and per-run delta, reallocated and
 # pending sectors, device/alert/unknown gauges, run timestamp) are also
@@ -72,6 +72,15 @@
 # are emitted as disk_health_thin_data_percent,
 # disk_health_thin_metadata_percent and disk_health_vg_free_gib gauges.
 set -u
+
+# Cron starts jobs with a PATH that typically lacks the sbin directories,
+# while on Debian/PVE smartctl lives in /usr/sbin, so a cron run resolved
+# no smartctl and failed before writing any log line (B11-fix). Append
+# the standard sbin dirs (never prepend: an explicitly configured PATH
+# still wins). DISK_HEALTH_SBIN_DIRS overrides the appended list for
+# offline tests; the default is the standard list.
+PATH="${PATH:-/usr/local/bin:/usr/bin:/bin}:${DISK_HEALTH_SBIN_DIRS:-/usr/local/sbin:/usr/sbin:/sbin}"
+export PATH
 
 STATE=${DISK_HEALTH_STATE:-/var/lib/disk-health}
 LOG=${DISK_HEALTH_LOG:-/var/log/disk-health.log}
