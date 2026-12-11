@@ -308,6 +308,14 @@ prior value.
    with `ClientAliveCountMax 3` in a drop-in (today: `0` / `3`). Evidence:
    keepalive disabled today with a 10-99 `Connection closed` class in
    7 days. Rollback: restore `ClientAliveInterval 0` and reload.
+   **Executed 2026-12-11:** the existing key-only drop-in
+   `/etc/ssh/sshd_config.d/99-key-only.conf` (mode `0600`, with a
+   `.bak-20261211` backup of the prior drop-in) was extended with
+   `ClientAliveInterval 60` and `ClientAliveCountMax 3`; `sshd -t` was
+   OK before reload, the ssh service reloaded with rc=0, the effective
+   `clientaliveinterval 60` / `clientalivecountmax 3` were verified, and
+   a fresh publickey login was verified after reload. Rollback: remove
+   the two lines (or restore the `.bak-20261211` backup) and reload.
 3. **Compression off (throughput candidate, measurement first).**
    `Compression no` (today: `yes`) only inside a unit that first measures
    a fixed-size transfer both ways; on a LAN-class path compression
@@ -323,6 +331,16 @@ prior value.
    unit. The throughput claim is directional only (single runs on a busy
    host); after any change, the same fixed transfer must be rerun as the
    after-measurement before claiming an improvement.
+   **Executed 2026-12-11:** `Compression no` was added to the same
+   drop-in; `sshd -t` was OK before reload, the ssh service reloaded
+   with rc=0, and the effective `compression no` was verified.
+   After-measurement: the identical fixed 100 MiB random file, host to
+   workstation via `scp`, took 0.88 s (113.6 MiB/s) in a single run
+   while the host was still busy, against the BEFORE figures above
+   (58.0 MiB/s with `Compression yes`, 77.7 MiB/s client-preview with
+   `Compression=no`). Directional only (single runs, different load);
+   no precise gain percentage is proven. Rollback: remove the
+   `Compression` line and reload.
 4. **fail2ban monitor-jail removal (tied to OPS-17, not standalone).**
    No sshd-jail tuning is proposed on current evidence (3 jails, 0 banned,
    0 failure classes). The only supported jail action is the one already
@@ -330,6 +348,13 @@ prior value.
    ProxMenux monitor jail/filter/ignore files when the monitor itself is
    removed, then reload fail2ban. Rollback: restore the removed files and
    reload.
+   **Executed 2026-12-11: NOT executed.** Pre-flight found
+   `proxmenux-monitor.service` still active/running, so its fail2ban
+   jail (the proxmenux jail/filter/ignore files, 0 banned, 1 total
+   failed) was NOT removed; removal stays tied to the future monitor
+   removal (OPS-17), exactly as this candidate already states.
+   Operator decision recorded: remove the monitor jail files when the
+   monitor is removed; no sshd-jail tuning.
 
 Explicit no-change calls: `AllowTcpForwarding` and `X11Forwarding`
 stay `yes` (agent workflows may depend on them; no evidence supports
