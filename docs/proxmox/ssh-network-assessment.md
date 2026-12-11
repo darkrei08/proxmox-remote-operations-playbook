@@ -194,20 +194,30 @@ because the second NIC is down/unlinked today.
 
 ### NFS mount-option review
 
-Known: 16 host mounts, all `vers=4.2` over TCP, one source class;
-server enables `3 / 4 / 4.1 / 4.2`. NOT VERIFIED: `hard`/`soft`,
-`timeo`, `retrans`, `rsize`/`wsize`, `actimeo`, and explicit `proto`
-per mount; the audits recorded the version/transport class only, so
-no per-mount values are invented here.
+Measured-live 2026-12-11 (read-only `findmnt -t nfs,nfs4`, exit 0;
+`/proc/mounts` NFS lines cross-checked, exit 0): 5 distinct NFSv4
+mounts on this host, all from one source class (`<nfs-source>`
+placeholder; server IP/hostname redacted). Two option-set classes:
+
+- Class A (2 mounts): `rw,relatime,vers=4.2,rsize=1048576,wsize=1048576,hard,proto=tcp,timeo=600,retrans=2,sec=sys,local_lock=none` (plus `namlen=255`, `fatal_neterrors=none`, client/addr fields redacted).
+- Class B (3 mounts): same as A except `rw,noatime,nodiratime` instead of `rw,relatime`.
+
+Per-option verdict (measured-live): `vers=4.2`, `proto=tcp`, `hard`
+(not soft), `timeo=600`, `retrans=2`, `rsize=wsize=1048576` (1 MiB),
+`local_lock=none` (nolock class), no `actimeo` shown (kernel default
+class; exact value NOT VERIFIED from mount line), no explicit
+`minorversion` field shown (implied by `vers=4.2`). This supersedes
+the earlier audit-only class (16 mounts, version/transport only):
+the live host-side count is 5 mounts; the 16-mount figure is
+retained as the prior documented class, not re-measured here.
+Growing/staleness behaviour and mount-option adequacy beyond the
+recorded classes remain NOT VERIFIED.
 
 Review actions only (no mount change proposed):
 
-1. Capture full per-mount options read-only in a future approved probe
-   (host mount table class), so `hard`/`soft` and timeout behaviour are
-   known before any incident forces the question.
-2. Keep `vers=4.2`: it matches the highest version class the server
-   guest enables, already proven by all 16 mounts.
-3. Flag the circular dependency as the real layout risk, not mount
+1. Keep `vers=4.2` / `proto=tcp` / `hard` classes as measured; any
+   tuning needs its own approved unit with a before/after probe.
+2. Flag the circular dependency as the real layout risk, not mount
    options: host guests depend on NFS served by a guest on the same
    host/disk, and the PBS datastore is itself an NFS mount from that
    guest, so storage-guest or host-disk failure takes the NFS path
@@ -224,14 +234,47 @@ Review actions only (no mount change proposed):
 
 ### SATA link (transport-adjacent)
 
-The `ata3` link remains stuck at 1.5 Gbps; the 3.0 Gbps test did not
-run (read-only `sata_spd_limit`, runtime raise impossible per
-[ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md)). Cause
-remains `NOT VERIFIED`: cable, backplane/bay, and drive interface are
-all unresolved. The confirming test is the operator-approved physical
-disk/bay swap window already specified in
+Measured-live 2026-12-11 (read-only probes, exits recorded):
+`lsblk` (exit 0) shows four same-model 12.7T SATA HDDs (`<sata-disk-N>`
+class, serials redacted) plus NVMe boot. Host-side link limit
+(`cat /sys/class/ata_link/link3/sata_spd_limit`, exit 0) reads
+`1.5 Gbps` for ata3/sdc-class port, `<unknown>` (unlimited class) for
+ata1/ata2/ata4. Kernel journal (`journalctl -k -b`, exit 0) shows
+ata3 negotiated 6.0 Gbps at boot, repeated `hard resetting link` /
+interface-fatal BadCRC exceptions (3005 hard-reset lines this boot),
+then `limiting SATA link speed to 3.0 Gbps`, then settled at
+1.5 Gbps / UDMA/33; the matching `sata_spd_limit` persists across
+resets. `dmesg` grep this session returned no ata lines (ring
+exhausted class, exit 0); journal is the evidence source.
+`link_power_management_policy` under `ata_port` is absent (exit 1);
+the live policy lives under `scsi_host` and reads `max_performance`
+for all four hosts (exit 0 class).
+
+SMART read-only (`smartctl -H -A -l error`, exit 0 per disk;
+`hdparm -I` exit 0, read-only): all four SATA disks overall-health
+`PASSED`, `No Errors Logged`. The ata3/sdc-class disk stands out:
+UDMA_CRC_Error_Count (199) raw 7570 (value 200 / worst 195 class)
+versus 0 on the other three; Command_Timeout (188) raw `0 0 23`
+class versus `0 0 0` / `1 1 1` on peers. Whether the CRC count is
+growing cannot be judged from one read: no prior dated baseline is
+recorded in this file, so trend is NOT VERIFIED.
+
+Verdict: link speed class measured-live = 1.5 Gbps (host-limited,
+persistent), CRC class = elevated on this disk only, SMART health =
+PASSED. Cause remains `NOT VERIFIED`: cable, backplane/bay, and
+drive interface are all unresolved. The confirming test is the
+operator-approved physical disk/bay swap window already specified in
 [sata-link-recovery-plan.md](sata-link-recovery-plan.md); referenced
-here, not re-derived, and no cause is claimed.
+here, not re-derived, and no cause is claimed. The earlier 3.0 Gbps
+test note stands per
+[ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md).
+
+NIC baseline refresh (measured-live 2026-12-11, read-only):
+`ip -br link` (exit 0) shows `eno1` UP, second NIC DOWN;
+`ethtool eno1` (exit 0) reads 2500 Mb/s, Full duplex, link detected,
+with rx/tx CRC, length, frame and dropped counters at 0 class
+(`rx_fifo_errors` non-zero class retained as-is; no claim beyond
+the counters).
 
 ## Remote access
 
