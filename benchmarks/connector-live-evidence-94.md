@@ -15,8 +15,9 @@ evidence and the disposable-stack config fix only.
 | Live webhook delivery | PASS | Final run: Paperless `Webhook sent`, connector HTTP 200, document ingested via webhook (doc 7) |
 | Reconcile scheduler | PASS (in-engine implementation) | Backend PR #3 (`ca13848a21d7958169254bf1f3a96ce1e52e0f5d`): `startScheduler`/`stopScheduler`, 6 lifecycle tests. Deployed host/cadence remains an operator decision |
 | Minimal permission set (dedicated connector user) | PASS (pinned live) | Exactly `documents.view_document` suffices for list/get/trash; tags endpoint 403 (not used by client); create 403 |
-| Live `archive_checksum` equivalence via API | NOT VERIFIED | API v10 does not expose `archive_checksum` on version entries or the root (verified live on txt/pdf/png). DB-level presence PASS for the OCR'd PNG (value recorded below); the connector tuple component therefore stays `null` live |
-| Postgres connector store adapter | NOT VERIFIED | In-memory `Map` store unchanged; no adapter built (backend decision, not attempted here) |
+| Live `archive_checksum` equivalence via API | NOT VERIFIED (API) | API v10 does not expose `archive_checksum` on version entries or the root (verified live on txt/pdf/png and again in section 9). Recorded separately from the DB/file/offline equivalence below |
+| Live `archive_checksum` DB/file/offline equivalence | PASS | Section 9: Paperless DB `archive_checksum` equals sha256 of the archive file in the container, and the connector offline/engine tuple carries the same value |
+| Postgres connector store adapter | PASS | Section 9: backend `feat/pg-store-94` implements the opt-in Postgres adapter (env flag, Map default unchanged); unit 9/9 + live postgres:16 integration 1/1, exit 0 |
 
 ## Disposable stack (exact commands)
 
@@ -183,3 +184,81 @@ removed; disposable `.env` deleted; post-checks showed no
 processes left. GGA pre-commit hook ran on both commits (backend:
 first attempt FAILED on stale `.ai/changelog.md`, fixed with a
 changelog entry, second attempt PASSED; no `--no-verify`).
+
+## Postgres adapter + live archive_checksum (2026-12-11 follow-up, #94)
+
+Second follow-up run, same day. Backend branch `feat/pg-store-94`
+from `origin/dev` (8862860) in `darkrei08/pi-second-brain-backend`;
+this branch `fix/pg-evidence-94` in the playbook. Synthetic fixtures
+only; both disposable stacks torn down; no leftover containers.
+
+### Postgres connector store adapter: PASS
+
+`pg` was already a declared dependency (`package.json` `"pg":
+"^8.23.1"`, `node_modules/pg` 8.23.1 verified before writing code),
+so the adapter uses it via dynamic import at `init()` with a clear
+error if the package is missing. New files:
+`src/connectors/paperless/postgres-connector-store.js`
+(`createPostgresConnectorStore` + `createConnectorStoreFromEnv`:
+`CONNECTOR_STORE=postgres` + `DATABASE_URL` selects Postgres, unset/
+`memory`/`map` returns the Map store unchanged, unknown values and
+missing `DATABASE_URL` throw clear errors), unit tests
+`test/connectors/postgres-connector-store.test.js`, integration test
+`test/integration/postgres-connector-store.test.js`. Design: same
+method names and synchronous call shape as the Map store (cache loaded
+by `await store.init()`, write-behind upserts to self-created
+`connector_documents`/`connector_aliases`/`connector_quarantine`/
+`connector_cursor` tables, `await store.flush()` full-sync, `close()`
+flushes). The sync engine is not rewired to call `flush()`; that
+limitation is documented in the backend README.
+
+```bash
+node --test test/connectors/postgres-connector-store.test.js
+# tests 9 / pass 9 / fail 0, exit 0 (CRUD equivalence vs Map, fake-pool round-trip, env-factory cases)
+node --test test/connectors/paperless.test.js test/connectors/paperless-scheduler.test.js
+# tests 23 / pass 23 / fail 0, exit 0
+npm test
+# tests 207 / pass 173 / fail 0 / skipped 34, exit 0 (skipped includes the DB-gated integration file)
+docker run --rm -d --name pg94-it -e POSTGRES_PASSWORD=synthetic94 -p 127.0.0.1:15494:5432 postgres:16
+# exit 0 (image pulled: postgres:16)
+TEST_DATABASE_URL=postgres://postgres:synthetic94@127.0.0.1:15494/postgres node --test test/integration/postgres-connector-store.test.js
+# tests 1 / pass 1 / fail 0, exit 0 (live CRUD + persist + reload + alias delete)
+node --test test/integration/postgres-connector-store.test.js   # no DATABASE_URL set
+# tests 1 / skipped 1, exit 0 (graceful skip)
+docker rm -f pg94-it
+# exit 0; post-check: pg94-it absent from docker ps
+```
+
+### Live archive_checksum (OCR'd PNG): DB/file/offline PASS, API NOT EXPOSED
+
+Disposable stack from `stacks/paperless/` (project `paperless-pg94`,
+`PAPERLESS_PORT=18094`, synthetic `.env`, profile-a override):
+
+```bash
+docker compose -p paperless-pg94 -f compose.yaml -f compose.profile-a.yaml up -d
+# exit 0; login page poll reached 200
+# superuser via createsuperuser --noinput (exit 0 after DJANGO_SUPERUSER_EMAIL set); token via POST /api/token/
+# synthetic PNG (PIL, marker "SYNTHETIC94 ARCHIVE CHECKSUM") via POST /api/documents/post_document/ -> HTTP 200
+docker exec paperless-db psql -U paperless -d paperless -c "SELECT id, checksum, archive_checksum, archive_filename FROM documents_document"
+docker exec paperless-webserver sha256sum <archive file in container>
+node /tmp/pg94-connector-check.mjs   # resolveEffectiveVersion + real engine reconcile vs the live values
+# exit 0
+docker compose -p paperless-pg94 ... down -v
+# exit 0; post-check: no paperless containers, no paperless-pg94 volumes; disposable .env deleted
+```
+
+Recorded values (doc 1, OCR content begins `SYNTHETIC94 ARCHIVE CHECKSUM`):
+`checksum=a15376ee28bdb019359b0777e3e591f1b813db60a87f9acff87fa2e1f7a019b8`,
+DB `archive_checksum=d105fe3b69df1be3f644069ab811a7f6a73522ce4d8e923458b84ce9fa2f1bb3`,
+`archive_filename=0000001.pdf`, archive-file sha256 in the webserver
+container `d105fe3b69df1be3f644069ab811a7f6a73522ce4d8e923458b84ce9fa2f1bb3`
+(equal). Connector check (exit 0): live API effective
+`archive_checksum=null`; offline `resolveEffectiveVersion` with the DB
+value equals DB; engine reconcile (`create`) tuple
+`archive_checksum` equals DB and equals the file sha256; engine tuple
+`checksum` equals DB `checksum`. API v10 detail (HTTP 200): root has
+no `archive_checksum` key, no version entry carries one,
+`archived_file_name` is present (`2026-12-11 pg94-synthetic.pdf`).
+Verdict split: live archive_checksum equivalence (DB/file/offline)
+PASS; archive_checksum via API: NOT VERIFIED (not exposed), so the
+connector live tuple component stays `null` until Paperless exposes it.
