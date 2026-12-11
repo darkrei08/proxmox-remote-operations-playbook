@@ -195,3 +195,40 @@ Operator copy (untracked, create locally, never commit): `ansible/inventories/ho
 Pattern reference: `robert-sandor/ansible-proxmox` (`inventories/sample/` tracked sample plus the same star `.gitignore` exceptions), verified online when this path was adopted. The `community.proxmox` dynamic inventory (`.proxmox.yml`) is noted as a future option only and is NOT adopted here.
 
 A real-host `--check --diff` stays `NOT RUN` under this subsection: it remains a separate approved unit, and nothing here claims a real-host run.
+
+### First real-host check-mode run (2026-12-11, ticket #35)
+
+Separate approved unit (H15). Control host had no `ansible-playbook`
+(`which` exit 1); `ansible-core 2.22.1` was installed ephemerally in a
+`/tmp` venv (pip install exit 0) and removed after the run. Static
+validation without Ansible first: PyYAML parse of all 5 YAML files under
+`ansible/` exit 0; Ansible-inventory section/host-line parse of the
+sample inventory exit 0 (stdlib `configparser` rejects bare host lines
+by design, not an Ansible error); `ansible/ansible.cfg` defaults
+verified (`inventory=./inventories/sample/hosts.ini`,
+`roles_path=./roles`, `retry_files_enabled=false`, `become=false`);
+role layout verified (7 tasks in `tasks/main.yml`: 2 read-back deps, 2
+checksum, state dir, copy, cron; 4 read-only PBS tasks with
+`check_mode: false` on both commands and no create/update/remove/run
+verb); controller script SHA-256 matches the pin
+(`2b0e4e0f...b58d`); tracked-file secret-class grep (private-key
+headers, vault markers, token/password assignments, RFC1918 addresses,
+`herdr-home`/key filenames) found no matches (grep exit 1).
+
+Operator inventory `ansible/inventories/homelab/hosts.ini` (untracked,
+`[pve]` = the real host as `root` via `~/.ssh/herdr-home`, empty `[pbs]`)
+plus a copied `group_vars/all.yml`: `git check-ignore -v` exit 0 for
+both files (rule `ansible/inventories/.gitignore:1:*`),
+`git status --porcelain` empty, `--ignored` shows `!! homelab/`.
+It is never committed.
+
+- `ansible-playbook --syntax-check -i inventories/homelab/hosts.ini playbooks/pve-host-baseline.yml` (from `ansible/`): exit 0.
+- Full check mode exactly as prescribed, `timeout 300 ... --check --diff`: exit 0. Recap `ok=7 changed=1 failed=0 skipped=0 unreachable=0`. Per task: package_facts ok, smartmontools assert ok, controller checksum ok, pin assert ok, state dir ok, collector copy ok (SHA-256 on host confirmed identical post-run), cron `changed`. PBS play skipped (no `[pbs]` hosts in this inventory). No failed task.
+- Sole diff class: `ansible.builtin.cron` would add its one-line `#Ansible: disk-health collector` header above the existing `17 6 * * * root /usr/local/bin/disk-health.sh` entry in `/etc/cron.d/disk-health` (the file today carries hand-owned header/env lines and no Ansible marker). That is the expected, explained first-apply drift for a converged host, not an unexplained change; post-run SSH read-back confirms the host file is untouched (check mode applied nothing).
+
+No apply (non-check) run was made. Any apply remains a separate
+approved unit: review the cron-header diff above first; a second
+check-mode run after an apply should then report `changed=0`, and
+that idempotency claim stays NOT VERIFIED until it is run. PBS
+read-back against a real PBS target also stays NOT RUN (no `[pbs]`
+host in this unit).
