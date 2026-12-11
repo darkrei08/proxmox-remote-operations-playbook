@@ -1,0 +1,26 @@
+# Optional EU DSS signature verdict service (issue #97, P1-SIG-02).
+# Independent from the Paperless stack: enabling or removing this file
+# does not affect stacks/paperless. Loopback-only publish, read-only
+# root filesystem, no extra networks, offline validation (no OCSP/CRL
+# fetching; trust anchors are pinned PEM/DER certs mounted read-only).
+services:
+  dss-validator:
+    build:
+      context: ../../services/dss-validator
+    image: signature-dss-validator:0.1.0
+    container_name: signature-dss-validator
+    hostname: signature-dss-validator
+    restart: "no"
+    environment:
+      DSS_TRUST_ANCHOR_DIR: ${DSS_TRUST_ANCHOR_DIR:-/anchors}
+      PORT: "8080"
+    ports:
+      - "127.0.0.1:${DSS_PORT:-18090}:8080"
+    volumes:
+      - ./trust-anchors:/anchors:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    mem_limit: 1024m
+    cap_drop:
+      - ALL
