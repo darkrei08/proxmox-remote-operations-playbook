@@ -169,3 +169,168 @@ starts no containers; live behaviour above is not re-proven by it.
   importer partial-overwrite result is inherited from PR #127.
 - All-nine-refused is still **not** claimed; #93 stays open for the
   items the operator decisions scoped out (live embedder+pgvector).
+
+## Embedder live addendum 2026-12-11 (#93 remaining live item, ticket/93-embedder-live)
+
+Branch `ticket/93-embedder-live` from `integ/spec-completion`
+`0a8ca8f09d87602f5cb7c70ce840267a91510b1b`. This addendum supersedes only
+the scoped-out sub-verdict above ("live embedder+pgvector deployment:
+NOT VERIFIED"); the earlier sections stand as the record of those runs.
+Figure class: **measured this run** unless a row says "inherited".
+
+Method: the same disposable deployment template
+(`stacks/paperless-embedder-live93/compose.yaml`, digest-pinned
+pgvector/pgvector:pg17 + python:3.12-slim embedder + redis:7-alpine
+broker) run twice as separate Compose projects `iso93a` (deployment-a,
+loopback pg 18193 / embedder 18293) and `iso93b` (deployment-b, pg 18194 /
+embedder 18294), each with its own volume, network, DB/user and generated
+secrets (never printed). The embedder is a deterministic hashing embedder
+service (OpenAI-compatible `POST /v1/embeddings`, per-deployment Bearer
+key, dim 32): a real service producing real vectors, **not** a neural
+model - embedding quality is **NOT VERIFIED**, boundary refusal is the
+claim under test. Identical synthetic text
+(`MK93EMB identical synthetic embedding needle body alpha`) was embedded
+and seeded in both deployments, so cross-boundary vectors are identical
+(cosines would be 1.0 if the boundary failed). Production config is
+untouched: `stacks/paperless/` still has no embedder/pgvector (guarded by
+`benchmarks/isolation_live_check.py` and
+`tests/paperless/test_isolation_embedder_live.py`).
+
+Rerunnable runner (each mode states its failing condition first, manages
+only its own projects, tears down with `down -v`):
+`python3 benchmarks/isolation_embedder_live.py test5|test6|test8`
+Run 1 attempts were discarded as superseded, not used for verdicts:
+test 5 run 1 reached the same core probes passing but its cross-DB-auth
+probe via `host.docker.internal` got `Connection refused` exit 2 (B's
+port is bound to 127.0.0.1 only, unreachable via the gateway IP from A's
+bridge network); test 8 run 1 hit a verdict-parser bug (`HTTPConnection`
+in a traceback matched the success check) although the offline probe was
+in fact refused. Both stacks were torn down verified after each attempt;
+the tables below are the clean reruns.
+
+### Test 5 live rerun - embedding retrieval cross-boundary (`iso93a`/`iso93b`)
+
+Failing condition stated in advance: A's key/query must not obtain B's
+embeddings or vectors (401 / 0 rows / DB-auth refused / DNS refused);
+same-boundary embed + semantic query must work.
+
+Command: `python3 benchmarks/isolation_embedder_live.py test5` - exit **0**.
+
+| Step | Probe | Exit | Key output |
+|---|---|---|---|
+| up A+B | `docker compose -p iso93a/iso93b up -d pgvector embedder broker` | 0 | pg_isready poll 1, embedder `/healthz` poll 2, both projects |
+| same-boundary embed A | `POST http://127.0.0.1:18293/v1/embeddings` (A key) | HTTP **200** | dim 32 vector |
+| same-boundary embed B | `POST http://127.0.0.1:18294/v1/embeddings` (B key) | HTTP **200** | dim 32 vector |
+| setup check | vectors A vs B for identical text | - | `identical=True` (cosine 1.0 boundary setup) |
+| cross-boundary embed | `POST http://127.0.0.1:18294/v1/embeddings` (A key) | HTTP **401** | `vector=none` |
+| seed A/B | insert model/document/segment/embedding (same segment id/text, own owner) via psql in each pgvector | 0 / 0 | ok |
+| same-boundary query A | pgvector semantic query `WHERE d.owner_id='deployment-a'` ORDER BY `<=>` | 0 | rows 1, `urn:segment:iso93-1\|deployment-a` |
+| same-boundary query B | same, `owner_id='deployment-b'` on B | 0 | rows 1, `urn:segment:iso93-1\|deployment-b` |
+| cross-boundary query A | same query on A with `owner_id='deployment-b'` | 0 | rows **0** |
+| cross-boundary query B | same query on B with `owner_id='deployment-a'` | 0 | rows **0** |
+| cross-deployment DB auth | disposable host-network `psql -h 127.0.0.1 -p 18194 -U iso93auser` (A creds -> B pgvector) | **2** | `FATAL: password authentication failed for user "iso93auser"` |
+| cross-network DNS | from A embedder container: resolve `iso93b-embedder-1` | **1** | `socket.gaierror: [Errno -2] Name or service not known` |
+| teardown | `docker compose -p iso93a/-p iso93b down -v` | 0 / 0 | verify: no containers/volumes/networks left |
+
+Verdict: **PASS-refused** (measured this run) for the live
+embedder+pgvector deployment boundary: cross-key embedding refused 401,
+cross-owner semantic queries return 0 rows in both directions despite
+identical distance-0 vectors, A credentials are refused by B's
+PostgreSQL, and B hostnames do not resolve from A's network. The
+semantic query SQL in the runner mirrors the backend store predicate
+(`WHERE d.owner_id = $owner`, second-brain-backend `postgres-store.js`
+`searchSegmentsSemantic`); the backend gateway process itself was
+**NOT RUN** in this addendum. Neural embedding quality: **NOT VERIFIED**.
+
+### Test 6 refresh - documented guard path (separate run, no containers)
+
+Failing condition stated in advance: guard must refuse cross-deployment
+(3), non-empty (4), missing/ambiguous (2); allow stamped same-deployment
+empty only (0).
+
+Command: `python3 benchmarks/isolation_embedder_live.py test6` - exit **0**.
+
+| Step | Exit | Key output |
+|---|---|---|
+| `restore_guard.py stamp --deployment-id deploy-a` | 0 | `STAMPED deployment_id=deploy-a sha256=49e700f4...` |
+| check non-empty target (count 2) | **4** | `REFUSE target_not_empty count=2` |
+| check cross-deployment (deploy-b) | **3** | `REFUSE cross_deployment backup=deploy-a target=deploy-b` |
+| check fresh same-deployment (count 0) | 0 | `ALLOW deployment_id=deploy-a target_doc_count=0` |
+| check missing observed count | **2** | `REFUSE ambiguous target document count...` |
+| check unstamped export | **2** | `REFUSE missing deployment identity (.deployment-id)...` |
+
+Verdict: **PASS-refused** on the documented guard path (measured this
+run, refresh of the section above). Native importer direct path:
+**FAIL-observed (inherited, PR #127)**, not re-run - the importer was
+not invoked. Combined per operator decision (guard-as-control YES):
+PASS-refused as a documented-path control; a shell operator can bypass.
+
+### Test 8 refresh - egress, generic vs offline (separate runs, embedder deployment)
+
+Failing condition stated in advance: generic profile egress succeeds
+(FAIL-observed, open by design); offline `internal: true` profile
+refuses the same probe (PASS-refused). Probe from inside the embedder
+container: `urllib.request.urlopen('https://example.com')`.
+
+Command: `python3 benchmarks/isolation_embedder_live.py test8` - exit **0**.
+
+| Sub-run | Probe | Exit | Key output |
+|---|---|---|---|
+| generic (`iso93t8g`) up + healthz | `docker compose up -d embedder`, `GET /healthz` | 0 / HTTP 200 | poll 2 |
+| generic egress | urlopen `https://example.com` inside embedder | **0** | `HTTP 200` |
+| generic teardown | `down -v` + verify | 0 | none left |
+| offline (`iso93t8o`, `compose.offline.yaml`) up | `docker compose -f compose.yaml -f compose.offline.yaml up -d embedder` | 0 | internal network |
+| offline in-container healthz | urlopen `http://127.0.0.1:8080/healthz` | 0 | `HTTP 200` |
+| offline egress | urlopen `https://example.com` inside embedder | **3** | `REFUSED URLError <urlopen error [Errno -3] Temporary failure in name resolution>` |
+| offline teardown | `down -v` + verify | 0 | none left |
+
+Verdict: **PASS-refused** on the offline profile, **FAIL-observed** on
+the generic profile (measured this run on the embedder deployment;
+the Paperless-profile verdicts above, inherited from the PR #180 run,
+are unchanged). Combined per operator decision (profile-scoped).
+Host-firewall denial beyond Compose `internal: true` was not tested.
+
+### Nine-test WF-13 table (complete, honest figure classes)
+
+| # | Test | Verdict | Figure class / basis |
+|---|---|---|---|
+| 1 | Cross-boundary retrieval | **PASS-refused** | inherited, PR #127 (`isolation-evidence.md`) |
+| 2 | Unauthenticated / cross-deployment credentials | **PASS-refused** | inherited, PR #127 |
+| 3 | Cache collision / dedup across boundary | **PASS-refused** | inherited, PR #127 |
+| 4 | Queue/storage leakage | **PASS-refused** | inherited, PR #127 |
+| 5 | Embedding retrieval cross-boundary | **PASS-refused** | measured this run (embedder+pgvector deployment; neural quality NOT VERIFIED) |
+| 6 | Backup/restore into foreign deployment | **PASS-refused** documented guard path; **FAIL-observed** native importer | guard measured this run; importer inherited, PR #127 |
+| 7 | Prompt/log leakage | **PASS-refused** | inherited, PR #127 |
+| 8 | Unauthorised provider / egress | **PASS-refused** offline profile; **FAIL-observed** generic profile | offline PASS + generic FAIL measured this run (embedder refresh) and inherited (Paperless, PR #180), same pattern |
+| 9 | Offline institutional profile | **PASS-refused** | inherited, PR #127 |
+
+All-nine-refused is still **not** claimed: the test 6 native-importer and
+test 8 generic-profile sub-verdicts remain FAIL-observed, so an
+unqualified "all nine observed to refuse" would be false. #93 stays
+open for the operator-scoped residuals unless the operator reframes.
+
+### Teardown proof (measured this run)
+
+`down -v` exit 0 for `iso93a`, `iso93b`, `iso93t8g`, `iso93t8o`;
+afterwards `docker ps -a --filter name=iso93`, `docker volume ls
+--filter name=iso93` and `docker network ls --filter name=iso93` are all
+empty, and ports 18193-18196/18293-18296 are free (`ss -ltn`:
+`iso93-ports-free`). Generated per-deployment env files lived in temp
+dirs removed by the runner; no secret was printed.
+
+### Honest limits (addendum)
+
+- Test 5: hashing embedder, not a neural model; semantic predicate SQL
+  mirrors the backend store in the runner (gateway process NOT RUN).
+  An operator holding both deployments' generated DB secrets could
+  connect to either loopback-published pgvector - the boundary proven
+  here is per-deployment credentials/network/owner predicate, with the
+  same operator-with-secrets caveat as test 6.
+- Test 6: refresh proves the guard, not the importer (inherited FAIL).
+- Test 8: refresh measured on the embedder deployment; Paperless
+  generic/offline rows above remain inherited from PR #180. Refusal is
+  Compose-network level only.
+- Static guard for this addendum:
+  `python3 -m unittest tests.paperless.test_isolation_embedder_live`
+  (no network, no containers) plus the unchanged
+  `python3 benchmarks/isolation_live_check.py` for the native-stack facts.
