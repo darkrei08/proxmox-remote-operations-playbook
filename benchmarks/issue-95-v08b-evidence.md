@@ -46,6 +46,18 @@ Corpus (pre-existing, re-verified here):
   `email_eml` + `multilingual_txt`. These need a corpus-format change,
   not a measurement run.
 
+Formal amendment recorded 2026-12-11 (owner decision, issue #95):
+Criterion 1 is amended for V0-8b closure. The frozen 240-document
+corpus is accepted as format-class stratification (8 classes x 30,
+IT/EN, SHA-256 per document); WF-06 literal field-label/F1/NER/
+retrieval strata and WF-16 XML/duplicate/updated/deleted/
+adversarial strata remain covered only by the 48-document smoke
+corpus and are NOT claimed inside the 240. The first-180/last-60
+split (held-out = `email_eml` + `multilingual_txt`) is accepted
+as-is; held-out isolation is now enforced mechanically by
+`--split` (below) instead of manual discipline. A literal WF-06
+corpus remains future work outside #95.
+
 Held-out enforcement (new in this change, `run_benchmark.py` v1.2.0):
 
 - `--split dev|heldout|all` added. A manifest carrying per-document
@@ -161,7 +173,7 @@ throughput/latency p50/p95, and injected-recovery behaviour remain
 | Latency p50/p95/max, throughput 17.7 doc/min | M (measured-direct-cli) | same run; latency = first OCR pass only |
 | Child peak RSS 54.9 MiB | M (per-child, RUSAGE_CHILDREN) | same run; not stack RSS |
 | Stack 240/240, sampled RSS 1389.58 MiB, 9.29 doc/min | M as recorded in PR #143 evidence; amended criterion (decision b) | `profile-a-evidence.md`, not re-run here |
-| Sum of compose limits 5888 MiB | P (configuration, rendered by `docker compose config`) | `profile-a-evidence.md` |
+| Sum of compose limits 5888 MiB | M (configuration, rendered locally by `docker compose config`; not a measurement run) | `profile-a-evidence.md` |
 | Literal Profile A 6 GB WSL2 whole-stack peak/CPU/latency/recovery | NOT VERIFIED | exact command above; not run |
 | Field-extraction F1, retrieval quality | NOT VERIFIED (no extractor/labels in corpus) | needs WF-06 literal corpus, see Criterion 1 |
 
