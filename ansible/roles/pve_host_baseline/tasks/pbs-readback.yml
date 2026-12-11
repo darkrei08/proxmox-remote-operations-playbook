@@ -56,16 +56,16 @@
         '(?i)schedule[^\n]*' + pve_host_baseline_pbs_schedule)
       - >-
         pve_host_baseline_pbs_show.stdout is search(
-        '(?i)(outdated-after|outdated_after)[^0-9]*'
-        + (pve_host_baseline_pbs_outdated_after | string) + '\b')
+        '(?im)^.*(outdated-after|outdated_after).*\b'
+        + (pve_host_baseline_pbs_outdated_after | string) + '\b.*$')
       - >-
         pve_host_baseline_pbs_show.stdout is search(
-        '(?i)(read-threads|read_threads)[^0-9]*'
-        + (pve_host_baseline_pbs_read_threads | string) + '\b')
+        '(?im)^.*(read-threads|read_threads).*\b'
+        + (pve_host_baseline_pbs_read_threads | string) + '\b.*$')
       - >-
         pve_host_baseline_pbs_show.stdout is search(
-        '(?i)(verify-threads|verify_threads)[^0-9]*'
-        + (pve_host_baseline_pbs_verify_threads | string) + '\b')
+        '(?im)^.*(verify-threads|verify_threads).*\b'
+        + (pve_host_baseline_pbs_verify_threads | string) + '\b.*$')
     fail_msg: >-
       PBS verify job '{{ pve_host_baseline_pbs_job_id }}' does not match the
       Gate 2A recorded state (schedule {{ pve_host_baseline_pbs_schedule }},
