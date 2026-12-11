@@ -28,7 +28,7 @@ attrs() {
 new_case() {
     name=$1
     dir=$TMP/$name
-    HWMON_PATH=""; TEMP_WARN=""; TEMP_CRIT=""; NOTIFY_CMD=""
+    HWMON_PATH=""; TEMP_WARN=""; TEMP_CRIT=""; NOTIFY_CMD=""; METRICS_FILE=""
     TEMP_CPU_WARN=""; TEMP_CPU_CRIT=""; TEMP_NVME_WARN=""; TEMP_NVME_CRIT=""
     TEMP_HDD_WARN=""; TEMP_HDD_CRIT=""; TEMP_GENERIC_WARN=""; TEMP_GENERIC_CRIT=""
     mkdir -p "$dir/bin" "$dir/fixture/hwmon" "$dir/state"
@@ -67,6 +67,7 @@ run() {
         DISK_HEALTH_LOCK_WAIT=${LOCK_WAIT:-5} \
         DISK_HEALTH_MAX_LOG_BYTES=${MAX_LOG_BYTES:-1048576} \
         DISK_HEALTH_NOTIFY_CMD=${NOTIFY_CMD:-} \
+        DISK_HEALTH_METRICS_FILE=${METRICS_FILE:-} \
         sh "$SCRIPT" >"$dir/out" 2>&1
     rc=$?
 }
@@ -402,6 +403,44 @@ new_case gpu-at-warn
 hwmon_fixture amdgpu 85000 edge
 HWMON_PATH=$dir/hwmon run
 expect_rc 0 && expect_log 'hwmon amdgpu/edge temp=85C WARN threshold=85' && ok
+
+# 40 metrics file unset (the default for every case above): no file anywhere
+new_case metrics-unset
+printf '%s' "$(attrs 0 0 0 37)" > "$dir/fixture/A_sda"
+run
+expect_rc 0 && expect_log 'crc=0(+0)' && [ ! -e "$dir/metrics.prom" ] && [ -z "$(find "$dir" -name '*.prom' -print)" ] && ok
+
+# 41 metrics file set: Prometheus text format, no serial label, atomic rename
+new_case metrics-enabled
+printf '10\n' > "$dir/state/SER1.crc"
+printf '%s' "$(attrs 12 0 0 37)" > "$dir/fixture/A_sda"
+mkdir -p "$dir/hwmon/hwmon3"
+printf 'k10temp\n' > "$dir/hwmon/hwmon3/name"
+printf '55000\n' > "$dir/hwmon/hwmon3/temp1_input"
+printf 'Tctl\n' > "$dir/hwmon/hwmon3/temp1_label"
+METRICS_FILE=$dir/metrics.prom HWMON_PATH=$dir/hwmon run
+expect_rc 1 && expect_log 'crc=12(+2)'
+grep -q '^# TYPE disk_health_crc_errors_total counter$' "$dir/metrics.prom" || fail "metrics lacks TYPE counter"
+grep -q '^disk_health_crc_errors_total{device="sda"} 12$' "$dir/metrics.prom" || fail "metrics lacks crc total"
+grep -q '^disk_health_crc_errors_delta{device="sda"} 2$' "$dir/metrics.prom" || fail "metrics lacks crc delta"
+grep -q '^disk_health_reallocated_sectors_total{device="sda"} 0$' "$dir/metrics.prom" || fail "metrics lacks realloc"
+grep -q '^disk_health_pending_sectors_total{device="sda"} 0$' "$dir/metrics.prom" || fail "metrics lacks pending"
+grep -q '^disk_health_disk_temperature_celsius{device="sda"} 37$' "$dir/metrics.prom" || fail "metrics lacks disk temp"
+grep -q '^disk_health_hwmon_temperature_celsius{sensor="k10temp/Tctl",class="cpu"} 55$' "$dir/metrics.prom" || fail "metrics lacks hwmon temp"
+grep -q '^disk_health_devices_total 1$' "$dir/metrics.prom" || fail "metrics lacks devices_total"
+grep -q '^disk_health_alert 1$' "$dir/metrics.prom" || fail "metrics lacks alert gauge"
+grep -q '^disk_health_unknown 0$' "$dir/metrics.prom" || fail "metrics lacks unknown gauge"
+grep -Eq '^disk_health_run_timestamp_seconds [0-9]+$' "$dir/metrics.prom" || fail "metrics lacks numeric timestamp"
+! grep -qvE '^(#.*|disk_health_[a-z_]+(\{[^}]*\})? [0-9]+)$' "$dir/metrics.prom" || fail "metrics has a malformed sample line"
+! grep -q 'SER1' "$dir/metrics.prom" || fail "metrics leaks the serial"
+for f in "$dir"/.disk-health-metrics.*; do [ -e "$f" ] && fail "leftover metrics temp $f"; done
+ok
+
+# 42 metrics path unwritable: optional side channel, exit contract unchanged
+new_case metrics-write-failure
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+METRICS_FILE=$dir/no-such-dir/metrics.prom run
+expect_rc 0 && expect_log 'crc=0(+0)' && [ ! -e "$dir/no-such-dir/metrics.prom" ] && ok
 
 printf '\n%s passed, %s failed\n' "$pass" "$failed"
 [ "$failed" -eq 0 ]

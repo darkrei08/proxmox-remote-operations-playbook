@@ -415,3 +415,20 @@ host temperature re-read, SMART self-test or write-mode SMART
 command, real notification delivery, `git push`, merge, or tag.
 The branch stays in `DEVELOPMENT` pending explicit merge
 authorization.
+
+### N3 pointer: B11 + exporter decision (2026-12-11, issue #31)
+
+Read-only SSH observed at `2026-12-11 01:46+01:00` (host clock).
+B11 verdict: **NOT YET DUE**. The log contains 0 lines dated
+`2026-12-11` (present: `2026-12-10`, 18 lines, last block at 19:12
+with CRC deltas all `+0`), and no CRON record for today up to the
+observation time. The next expected scheduled run is
+`2026-12-11 06:17`; the cron file still holds exactly 1 schedule
+entry. The installed artifact remains the Gate A one (SHA-256 prefix
+`f4b34983bd07`, mode `755`); the N1/N2/N3 code is not installed. The
+full exporter-presence classes, the Option A decision with metric
+mapping, footprint/security notes, and the gated install plan with
+rollback are recorded in the standalone document
+[exporter-decision.md](exporter-decision.md) (the N3 section exceeded
+150 lines, so it lives there instead of being appended here). No
+host install, daemon, or mutation was performed in N3.

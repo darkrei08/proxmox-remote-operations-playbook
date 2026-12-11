@@ -28,7 +28,17 @@
 # Environment overrides exist for offline tests:
 #   DISK_HEALTH_STATE, DISK_HEALTH_LOG, DISK_HEALTH_MAX_LOG_BYTES,
 #   DISK_HEALTH_LOCK_WAIT, HWMON_ROOT, DISK_HEALTH_TEMP_WARN,
-#   DISK_HEALTH_TEMP_CRIT, DISK_HEALTH_NOTIFY_CMD
+#   DISK_HEALTH_TEMP_CRIT, DISK_HEALTH_NOTIFY_CMD,
+#   DISK_HEALTH_METRICS_FILE
+# When DISK_HEALTH_METRICS_FILE is set, the series collected in this run
+# (hwmon/disk temperatures, CRC total and per-run delta, reallocated and
+# pending sectors, device/alert/unknown gauges, run timestamp) are also
+# written to that path in Prometheus text exposition format, via a temp
+# file in the same directory renamed into place. Unset/empty means no
+# file and exactly the previous behaviour. A failed metrics write is
+# logged via alert() but, like the notify hook, never changes the
+# exit-code contract. Runs that fail before the write leave the previous
+# file untouched; its run timestamp is the staleness signal then.
 # Temperature thresholds are per sensor class (defaults below): CPU/GPU
 # (k10temp/amdgpu or an "edge" label) 85/90, NVMe hwmon 60/70, ATA HDD
 # (SMART 194/190) 45/55, any other hwmon chip 60/70. Each class can be
@@ -56,6 +66,8 @@ TEMP_GENERIC_CRIT=${DISK_HEALTH_TEMP_GENERIC_CRIT:-70}
 # Optional notify executable (a single command path, e.g. a wrapper);
 # empty/unset means no notification attempt, exactly as before.
 NOTIFY_CMD=${DISK_HEALTH_NOTIFY_CMD:-}
+# Optional metrics textfile path; empty/unset means no file is written.
+METRICS_FILE=${DISK_HEALTH_METRICS_FILE:-}
 case $TEMP_CPU_WARN in ''|*[!0-9]*) TEMP_CPU_WARN=85 ;; esac
 case $TEMP_CPU_CRIT in ''|*[!0-9]*) TEMP_CPU_CRIT=90 ;; esac
 case $TEMP_NVME_WARN in ''|*[!0-9]*) TEMP_NVME_WARN=60 ;; esac
@@ -73,6 +85,8 @@ case $TEMP_CRIT in *[!0-9]*) TEMP_CRIT= ;; esac
 LOCK=$STATE/lock
 alerted=0
 unknown=0
+metrics_lines=""
+metrics_disks=0
 
 alert() {
     if command -v logger >/dev/null 2>&1; then
@@ -108,6 +122,67 @@ temp_id() {
     printf '%s' "$1" | tr -s '[:space:]' '_' | cut -c1-48
 }
 
+metric_label() {
+    # Label-safe token: anything outside a conservative set becomes _.
+    printf '%s' "$1" | tr -c 'a-zA-Z0-9_./-' '_'
+}
+
+append_metric() {
+    [ -n "$METRICS_FILE" ] || return 0
+    mline=$(printf '%s' "$1")
+    metrics_lines="$metrics_lines$mline
+"
+}
+
+write_metrics() {
+    [ -n "$METRICS_FILE" ] || return 0
+    case $METRICS_FILE in
+        */*) mdir=${METRICS_FILE%/*}; [ -n "$mdir" ] || mdir=/ ;;
+        *) mdir=. ;;
+    esac
+    mtmp=$(mktemp "$mdir/.disk-health-metrics.XXXXXX" 2>/dev/null) || {
+        alert "UNKNOWN cannot create metrics temp in $mdir for $METRICS_FILE"
+        return 0
+    }
+    mts=$(date +%s 2>/dev/null)
+    case $mts in ''|*[!0-9]*) mts=0 ;; esac
+    if ! {
+        printf '# HELP disk_health_hwmon_temperature_celsius Hwmon temperature in degrees Celsius.\n'
+        printf '# TYPE disk_health_hwmon_temperature_celsius gauge\n'
+        printf '# HELP disk_health_disk_temperature_celsius ATA disk temperature in degrees Celsius.\n'
+        printf '# TYPE disk_health_disk_temperature_celsius gauge\n'
+        printf '# HELP disk_health_crc_errors_total UDMA_CRC counter absolute value.\n'
+        printf '# TYPE disk_health_crc_errors_total counter\n'
+        printf '# HELP disk_health_crc_errors_delta UDMA_CRC growth in this run.\n'
+        printf '# TYPE disk_health_crc_errors_delta gauge\n'
+        printf '# HELP disk_health_reallocated_sectors_total Reallocated sectors count.\n'
+        printf '# TYPE disk_health_reallocated_sectors_total counter\n'
+        printf '# HELP disk_health_pending_sectors_total Pending sectors count.\n'
+        printf '# TYPE disk_health_pending_sectors_total counter\n'
+        printf '# HELP disk_health_devices_total Disks with a valid SMART reading in this run.\n'
+        printf '# TYPE disk_health_devices_total gauge\n'
+        printf '# HELP disk_health_alert 1 when this run raised an alert condition.\n'
+        printf '# TYPE disk_health_alert gauge\n'
+        printf '# HELP disk_health_unknown 1 when this run had an unknown/collection error.\n'
+        printf '# TYPE disk_health_unknown gauge\n'
+        printf '# HELP disk_health_run_timestamp_seconds Run timestamp of the series in this file.\n'
+        printf '# TYPE disk_health_run_timestamp_seconds gauge\n'
+        printf 'disk_health_devices_total %s\n' "$metrics_disks"
+        printf 'disk_health_alert %s\n' "$alerted"
+        printf 'disk_health_unknown %s\n' "$unknown"
+        printf 'disk_health_run_timestamp_seconds %s\n' "$mts"
+        printf '%s' "$metrics_lines"
+    } > "$mtmp" 2>/dev/null; then
+        rm -f "$mtmp"
+        alert "UNKNOWN cannot write metrics temp for $METRICS_FILE"
+        return 0
+    fi
+    if ! mv "$mtmp" "$METRICS_FILE" 2>/dev/null; then
+        rm -f "$mtmp"
+        alert "UNKNOWN cannot write metrics $METRICS_FILE"
+    fi
+}
+
 read_hwmon() {
     if [ ! -d "$HWMON" ]; then
         logline "$(date -Is) hwmon UNKNOWN root=$HWMON unavailable"
@@ -131,13 +206,16 @@ read_hwmon() {
             deg=$(millideg "$(cat "$input" 2>/dev/null)")
             # Per-class thresholds; the legacy pair, when set, overrides.
             case $chip/$label in
-                k10temp*|amdgpu*|*/edge) class_warn=$TEMP_CPU_WARN; class_crit=$TEMP_CPU_CRIT ;;
-                nvme*) class_warn=$TEMP_NVME_WARN; class_crit=$TEMP_NVME_CRIT ;;
-                *) class_warn=$TEMP_GENERIC_WARN; class_crit=$TEMP_GENERIC_CRIT ;;
+                k10temp*|amdgpu*|*/edge) class_warn=$TEMP_CPU_WARN; class_crit=$TEMP_CPU_CRIT; class_name=cpu ;;
+                nvme*) class_warn=$TEMP_NVME_WARN; class_crit=$TEMP_NVME_CRIT; class_name=nvme ;;
+                *) class_warn=$TEMP_GENERIC_WARN; class_crit=$TEMP_GENERIC_CRIT; class_name=generic ;;
             esac
             [ -n "$TEMP_WARN" ] && class_warn=$TEMP_WARN
             [ -n "$TEMP_CRIT" ] && class_crit=$TEMP_CRIT
             [ "$class_crit" -ge "$class_warn" ] || class_crit=$class_warn
+            if [ -n "$deg" ]; then
+                append_metric "disk_health_hwmon_temperature_celsius{sensor=\"$(metric_label "$sensor")\",class=\"$class_name\"} $deg"
+            fi
             if [ -z "$deg" ]; then
                 logline "$(date -Is) hwmon $sensor UNKNOWN temperature unavailable"
             elif [ "$deg" -ge "$class_crit" ]; then
@@ -284,6 +362,16 @@ for d in $devices; do
         continue
     fi
 
+    if [ -n "$METRICS_FILE" ]; then
+        device_label=$(metric_label "${d##*/}")
+        append_metric "disk_health_crc_errors_total{device=\"$device_label\"} $crc"
+        append_metric "disk_health_crc_errors_delta{device=\"$device_label\"} $delta"
+        append_metric "disk_health_reallocated_sectors_total{device=\"$device_label\"} $realloc"
+        append_metric "disk_health_pending_sectors_total{device=\"$device_label\"} $pending"
+        [ -n "$hdd_temp" ] && append_metric "disk_health_disk_temperature_celsius{device=\"$device_label\"} $hdd_temp"
+        metrics_disks=$((metrics_disks + 1))
+    fi
+
     if [ "$temp_status" = critical ]; then
         alerted=1
         alert "ALERT $d serial=$serial temp=${hdd_temp}C critical threshold=$hdd_crit"
@@ -294,6 +382,8 @@ for d in $devices; do
         alert "ALERT $d serial=$serial crc=+$delta realloc=$realloc pending=$pending smart=$((st & 0xfc))$reset"
     fi
 done
+
+write_metrics
 
 if [ "$alerted" -eq 1 ] && [ "$unknown" -eq 1 ]; then exit 3; fi
 if [ "$alerted" -eq 1 ]; then exit 1; fi
