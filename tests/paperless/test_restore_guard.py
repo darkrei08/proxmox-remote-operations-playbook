@@ -31,9 +31,9 @@ class TestRestoreGuard(unittest.TestCase):
             capture_output=True, text=True, timeout=60,
         )
 
-    def stamp(self, deployment_id="deploy-a"):
+    def stamp(self, deployment_id="deploy-a", *extra):
         return self.run_cli("stamp", "--export-dir", str(self.export),
-                            "--deployment-id", deployment_id)
+                            "--deployment-id", deployment_id, *extra)
 
     def check(self, target="deploy-a", count="0"):
         args = ["check", "--export-dir", str(self.export),
@@ -74,6 +74,44 @@ class TestRestoreGuard(unittest.TestCase):
         self.assertEqual(self.stamp().returncode, 0)
         self.assertEqual(self.check(count=None).returncode, 2)
         self.assertEqual(self.check(count="-1").returncode, 2)
+
+    def test_restamp_different_id_refused_without_flag(self):
+        self.assertEqual(self.stamp().returncode, 0)
+        before = (self.export / ".deployment-id").read_text(encoding="utf-8")
+        proc = self.stamp("deploy-b")
+        self.assertEqual(proc.returncode, 5, proc.stdout + proc.stderr)
+        self.assertIn("restamp_refused", proc.stdout)
+        self.assertEqual(
+            (self.export / ".deployment-id").read_text(encoding="utf-8"), before)
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_restamp_different_id_allowed_with_force_flag(self):
+        self.assertEqual(self.stamp().returncode, 0)
+        proc = self.stamp("deploy-b", "--force-restamp")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.check(target="deploy-b").returncode, 0)
+        self.assertEqual(self.check(target="deploy-a").returncode, 3)
+
+    def test_tampered_set_file_modified_refused_at_check(self):
+        self.assertEqual(self.stamp().returncode, 0)
+        (self.export / "manifest.json").write_text("{tampered}\n", encoding="utf-8")
+        proc = self.check()
+        self.assertEqual(proc.returncode, 6, proc.stdout + proc.stderr)
+        self.assertIn("hash_mismatch", proc.stdout)
+
+    def test_tampered_set_file_added_refused_at_check(self):
+        self.assertEqual(self.stamp().returncode, 0)
+        (self.export / "extra.txt").write_text("added\n", encoding="utf-8")
+        proc = self.check()
+        self.assertEqual(proc.returncode, 6, proc.stdout + proc.stderr)
+        self.assertIn("hash_mismatch", proc.stdout)
+
+    def test_restamp_same_id_updates_hash(self):
+        self.assertEqual(self.stamp().returncode, 0)
+        (self.export / "manifest.json").write_text("[1]\n", encoding="utf-8")
+        self.assertEqual(self.check().returncode, 6)
+        self.assertEqual(self.stamp().returncode, 0)
+        self.assertEqual(self.check().returncode, 0)
 
     def test_stamp_requires_manifest_and_valid_id(self):
         empty = Path(self.tmp.name) / "empty"

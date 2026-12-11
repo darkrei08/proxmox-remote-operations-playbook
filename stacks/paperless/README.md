@@ -143,11 +143,21 @@ python3 stacks/paperless/restore_guard.py check \
 
 Exit 0 ALLOW only for same-deployment into an empty target; exit 2
 missing/ambiguous metadata, 3 cross-deployment, 4 non-empty target
-all REFUSE before the importer runs. The deployment id is an
+all REFUSE before the importer runs. Exit 5 REFUSE `restamp_refused`
+when `stamp` would change the deployment_id of an existing sidecar
+without `--force-restamp` (same-id re-stamp is allowed and refreshes
+the hash). Exit 6 REFUSE `hash_mismatch` when the backup set changed
+after stamping. The sidecar (`.deployment-id`) carries the
+deployment id plus `sha256:<hash>`, a SHA-256 over the sorted
+relative-path + per-file-SHA-256 list of every file in the export
+dir (sidecar excluded); `check` recomputes it, so a file added or
+modified after stamp is refused. The deployment id is an
 operator-managed label (not a secret): a clean rebuild of the same
 deployment is provisioned with the same id. Bypassing the guard and
 running the importer directly remains possible with shell access, so
-the guard is a documented-path control, not a replacement for
+the guard is a control on the documented restore path, not a
+security boundary against a shell operator (operator decision,
+recorded on PR #165 / issue #92), and not a replacement for
 deployment separation. Measured drill: `benchmarks/backup-restore-evidence.md`
 (second residuals run, 2026-12-11).
 
