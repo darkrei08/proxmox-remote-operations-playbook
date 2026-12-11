@@ -246,7 +246,7 @@ and a client selects it. Neither is on by default.
 ```bash
 # Linux host on the LAN (IP forwarding first):
 sudo sysctl -w net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1
-sudo tailscale set --advertise-routes=192.168.1.0/24
+sudo tailscale set --advertise-routes=<lan-subnet>
 # console: Machines -> Edit route settings -> approve; policy must allow the route
 # client:
 sudo tailscale set --accept-routes
