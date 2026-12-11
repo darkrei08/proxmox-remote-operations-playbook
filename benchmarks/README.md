@@ -68,7 +68,15 @@ run completes (even with NOT RUN rows), 2 when tesseract is missing entirely.
 ```bash
 python3 benchmarks/run_benchmark.py --out report.json
 python3 benchmarks/run_benchmark.py --class scanned --limit 2 --out report.json
+python3 benchmarks/run_benchmark.py --manifest benchmarks/corpus/full.manifest.json \
+    --corpus-root benchmarks/corpus/full --split dev --out report.json
 ```
+
+Split discipline (#95 V0-8b): split-bearing manifests (the full corpus)
+refuse to run without an explicit `--split dev|heldout|all`; `--split dev`
+is the development path and never touches held-out documents. Reports
+record the split, per-row `split`, and measured-row latency percentiles
+(p50/p95/max of the first OCR pass). See `issue-95-v08b-evidence.md`.
 
 Figure labelling: harness figures are **measured-direct-cli** - direct
 tesseract CLI on generated fixtures, NOT the Paperless stack (no
