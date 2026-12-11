@@ -219,6 +219,12 @@ prior value.
    login before closing the first, console access available. Rollback:
    restore `PasswordAuthentication yes` / `PermitRootLogin yes` (today's
    effective values) and reload.
+   **Executed 2026-12-11:** drop-in installed and validated (`sshd -t` OK
+   before reload), service reloaded, effective values now
+   `passwordauthentication=no` and `permitrootlogin=without-password`
+   (prohibit-password); a fresh publickey root login was verified after
+   reload from a new connection, and a held session was kept open during
+   the reload per the gate. Candidates 2-4 remain NOT executed.
 2. **Server keepalive (stability, minor).** Set `ClientAliveInterval 60`
    with `ClientAliveCountMax 3` in a drop-in (today: `0` / `3`). Evidence:
    keepalive disabled today with a 10-99 `Connection closed` class in
