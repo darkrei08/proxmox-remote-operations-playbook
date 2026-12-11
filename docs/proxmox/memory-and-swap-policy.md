@@ -264,7 +264,7 @@ procedure (see "Never remove occupied swap" above).
 | Option | Parameters for this host | How it would be enabled (NOT executed) | Reboot? | Interaction with the full swap and hibernation | Main risks |
 |---|---|---|---|---|---|
 | A. Status quo disk swap | 16 GiB disk, `swappiness=10` (already live and persisted) | none; verify with `sysctl vm.swappiness vm.vfs_cache_pressure` and `swapon --show` | no | disk swap stays 99.99% full; further swap-outs have ~2 MiB of slots until pages are swapped in or consumers shrink. No hibernation impact. | every new swap-out waits for a slot or fails into reclaim; latency under burst. Rollback is the current state itself. |
-| B. Bounded zswap in front of the same disk swap | Start `max_pool_percent=5` (3.11 GiB cap on 62.22 GiB), ceiling 10 (6.22 GiB) for the benchmark; current configured-but-disabled value is 20 (12.44 GiB), too large against the budget above. Compressor `lzo` is the verified current value; `lz4`/`zstd` module files exist but zswap compressor availability is NOT VERIFIED, so the approved window must confirm the compressor name before relying on it. No `zpool` parameter exists on this kernel. | Kernel cmdline: `zswap.enabled=1 zswap.max_pool_percent=5 zswap.compressor=lzo`, then update bootloader config with the host's normal mechanism (exact bootloader path NOT VERIFIED here) and reboot with guests stopped in the documented order. Runtime toggling via `/sys/module/zswap/parameters/enabled` is NOT VERIFIED on 7.0.x and is not relied on. Disable/rollback: remove the three parameters (or set `zswap.enabled=0`), reboot; previous state `enabled=N`, compressor `lzo`, pool 20. | yes, for the deterministic path | zswap compresses new swap-outs in RAM before touching disk; it does not evacuate pages already on the full disk swap, and disk slots still free only via swap-in. Hibernation unaffected (none configured; a future resume area would bypass zswap). | pool RAM competes with guests (cap is the control); CPU cost of compression under agent load; `MemAvailable` falls by the compressed amount plus overhead. |
+| B. Bounded zswap in front of the same disk swap | Start `max_pool_percent=5` (3.11 GiB cap on 62.22 GiB), ceiling 10 (6.22 GiB) for the benchmark; current configured-but-disabled value is 20 (12.44 GiB), too large against the budget above. Compressor `lzo` is the verified current value; `lz4`/`zstd` module files exist but zswap compressor availability is NOT VERIFIED, so the approved window must confirm the compressor name before relying on it. No `zpool` parameter exists on this kernel. | Kernel cmdline: `zswap.enabled=1 zswap.max_pool_percent=5 zswap.compressor=lzo`, then add them to `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub` and regenerate with `update-grub` into `/boot/grub/grub.cfg` (classic GRUB persistence VERIFIED 2026-12-11; see the conditional candidate below), and reboot with guests stopped in the documented order. Runtime toggling via `/sys/module/zswap/parameters/enabled` is NOT VERIFIED on 7.0.x and is not relied on. Disable/rollback: remove the three parameters from `GRUB_CMDLINE_LINUX_DEFAULT`, run `update-grub`, reboot; previous state `enabled=N`, compressor `lzo`, pool 20. | yes, for the deterministic path | zswap compresses new swap-outs in RAM before touching disk; it does not evacuate pages already on the full disk swap, and disk slots still free only via swap-in. Hibernation unaffected (none configured; a future resume area would bypass zswap). | pool RAM competes with guests (cap is the control); CPU cost of compression under agent load; `MemAvailable` falls by the compressed amount plus overhead. |
 | C. zram primary + disk fallback | zram 8 GiB at priority 100, disk swap smaller at priority 10 (existing proposal kept 4 GiB disk; shrinking the live 16 GiB device is a separate migration, see below), `swappiness=100` was the earlier proposal and must be benchmarked, not assumed. 8 GiB is 12.9% of RAM as a device size; actual RAM consumed is the compressed size, workload-dependent and NOT VERIFIED on this host. | Runtime trial (not executed): `modprobe zram`, then `zramctl --find --size 8G --algorithm lz4`, `mkswap /dev/zram0`, `swapon --priority 100 /dev/zram0`; if the trial tests the earlier swappiness proposal, also set it at runtime only: `sysctl -w vm.swappiness=100` (reverted by the rollback below). `lz4` backend is built (`CONFIG_ZRAM_BACKEND_LZ4=y`) but runtime load is NOT VERIFIED. Persistence: no `systemd-zram-setup` service exists on this host, so a unit/config must be created and verified in the approved window; do not assume a drop-in exists. Disable/rollback: `swapoff /dev/zram0`, `zramctl --reset /dev/zram0`, `rmmod zram` (only when `SwapUsed` on zram is 0); restore `vm.swappiness=10`. | no for a runtime trial; yes to shrink/recreate the disk swap or to make zram persistent via boot config | new swap-outs prefer zram, relieving disk pressure going forward, but the 99.99%-full disk swap is not drained by this either. Reducing disk swap to 4 GiB requires first bringing disk `SwapUsed` below 4 GiB by shrinking consumers (see migration steps above), then recreating the partition in a reboot window. Hibernation: zram cannot hold a hibernation image; keep a disk resume area if hibernation is ever adopted (currently none). | worst case zram fills with incompressible pages and consumes close to its 8 GiB device size of RAM, taken from the same pool as guests; priority-100 + `swappiness=100` can also swap actively-used pages. |
 | D. Guest right-sizing only (no swap mechanism change) | Keep A (disk swap, `swappiness=10`); shrink consumers toward the budget reserves above: agent admission first, NAS ARC cap inside the VM after measurement, then the two large container bands | NOT executed examples: `qm set <vmid> memory=<MiB> balloon=<MiB>` for the NAS VM (guest restart required for a memory change; balloon changes apply at runtime where the guest driver supports them), `pct set <ctid> memory=<MiB>` for containers (applies to the cgroup limit; guest process OOM inside the container is the failure mode) | guest restart for VM memory changes; host reboot not required | reduces swap-out pressure at the source so the full disk swap can drain naturally as pages swap in and are not re-evicted; does not endanger the occupied swap. No hibernation impact. | undersizing a guest trades host PSI for guest-internal OOM/stalls (NAS ARC shrink can raise NFS latency); requires the per-guest peak time series listed as NOT VERIFIED below. |
 
@@ -305,11 +305,12 @@ snapshot only.
   the window. `SwapFree` still < 100 MiB after 30 min of B or C is a fail criterion for
   that option, not an abort, since neither option drains already-swapped pages.
 - Rollback per option: A - none (current state). B - remove the `zswap.*` cmdline
-  parameters (or set `zswap.enabled=0`), reboot with guests stopped in the documented
-  order, confirm `enabled=N` and values back to the pre-trial record. C - `swapoff` the
-  zram device only after its `SwapUsed` reaches 0 (reduce consumers first if needed),
-  reset/remove zram, restore `vm.swappiness=10`, confirm `swapon --show` matches the
-  pre-trial state. D - restore the previous guest memory/balloon values with `qm set`
+  parameters from `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub` and run
+  `update-grub` (or set `zswap.enabled=0` there), reboot with guests stopped in the
+  documented order, confirm `enabled=N` and values back to the pre-trial record.
+  C - `swapoff` the zram device only after its `SwapUsed` reaches 0 (reduce
+  consumers first if needed), reset/remove zram, restore `vm.swappiness=10`,
+  confirm `swapon --show` matches the pre-trial state. D - restore the previous guest memory/balloon values with `qm set`
   / `pct set` and restart affected guests in the documented order.
 - Pass bar: an option replaces A only if, in the same workload window, memory PSI
   `full` avg300 and the 5-minute swap rate both fall versus the A baseline, minimum
@@ -331,8 +332,10 @@ snapshot only.
   Windows guest paging beyond the balloon `freemem` sample (4.69 GiB free at sample),
   and container-internal pressure beyond cgroup peaks.
 - zswap runtime toggling (`/sys/module/zswap/parameters/enabled` writes), zswap
-  compressors other than the current `lzo` value, the exact bootloader mechanism for
-  persisting cmdline parameters, and the exact sysfs paths for live zswap pool size.
+  compressors other than the current `lzo` value, and the exact sysfs paths for
+  live zswap pool size. (Bootloader persistence was removed from this list on
+  2026-12-11: classic GRUB via `/etc/default/grub`, VERIFIED - see the
+  conditional candidate below.)
 - zram runtime load and backends on this host, actual compressed RAM consumed at any
   device size, and a persistence unit path (no `systemd-zram-setup` service was found
   at the standard locations).
@@ -508,16 +511,27 @@ unchanged disk swap. Exact configuration shape, as text only:
   built-in here; this kernel has no `zpool` parameter, so none is sent);
 - unchanged: disk swap 16.00 GiB at priority -1, `vm.swappiness=10`,
   `vm.overcommit_memory=1`, `accept_threshold_percent` default 90;
-- persistence via the host bootloader is NOT VERIFIED: the exact bootloader
-  mechanism must be identified and recorded inside the approval gate before
-  any reboot, and zram is not enabled at the same time.
+- persistence via the host bootloader VERIFIED 2026-12-11 (read-only host
+  probes, no kernel parameter changed): classic GRUB layout -
+  `/boot/grub/grub.cfg` exists and `/etc/default/grub` carries
+  `GRUB_CMDLINE_LINUX_DEFAULT="quiet amd_iommu=on iommu=pt"` and
+  `GRUB_CMDLINE_LINUX=""`, with no `zswap.*` parameters today; the running
+  cmdline matches that default. Regeneration is `update-grub` into
+  `/boot/grub/grub.cfg`. `proxmox-boot-tool status` errors because
+  `/etc/kernel/proxmox-boot-uuids` does not exist, so the proxmox-boot-tool
+  ESP/UKI path is not in use on this host. Enabling therefore means adding
+  the three `zswap.*` parameters to `GRUB_CMDLINE_LINUX_DEFAULT`, running
+  `update-grub`, and rebooting in the guest-stop window; zram is not enabled
+  at the same time.
 
 Rollback (recorded now, executed only inside that gate): remove the three
-`zswap.*` cmdline parameters (deterministic path; runtime toggling via sysfs is
-NOT VERIFIED on this kernel and is not relied on), reboot with guests stopped in
-the documented order, and confirm `enabled=N` with compressor `lzo` and pool
-percent 20 restored, `swapon` showing the single 16.00 GiB disk partition at
-priority -1, and `vm.swappiness=10`. Reboot note: zswap is a boot-time-or-gate
+`zswap.*` parameters from `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`,
+run `update-grub`, and reboot with guests stopped in the documented order, then
+confirm `enabled=N` with compressor `lzo` and pool percent 20 restored, `swapon`
+showing the single 16.00 GiB disk partition at priority -1, and
+`vm.swappiness=10`. Deterministic reboot-bound path only: runtime toggling via
+sysfs is NOT VERIFIED on the current kernel and is not relied on in either
+direction. Reboot note: zswap is a boot-time-or-gate
 parameter path here, so both enabling and rollback need the guest-stop reboot
 window; there is no live toggle assumed in either direction.
 
@@ -568,8 +582,9 @@ soak per arm, at least one full burst cycle per arm.
   100 pages/s sustained over 5 min; `MemAvailable` below 4 GiB for 5 min or below
   2 GiB at any sample; load average above 24.0 for 10 min on 16 CPUs; any OOM
   kill, guest stall report, or NAS client latency complaint in the window.
-- Rollback: for B, remove the three cmdline parameters and reboot with guests
-  stopped in the documented order, then confirm the pre-trial record
+- Rollback: for B, remove the three parameters from `GRUB_CMDLINE_LINUX_DEFAULT`
+  in `/etc/default/grub`, run `update-grub`, and reboot with guests stopped in
+  the documented order, then confirm the pre-trial record
   (`enabled=N`, compressor `lzo`, pool 20, `vm.swappiness=10`,
   `vm.overcommit_memory=1`, single disk swap at priority -1). No `swapoff` of
   the occupied disk device is part of any rollback.
@@ -592,11 +607,13 @@ caveats. Recommendation: option 4 (Wave E right-sizing) with option 1
 candidate only. NOT RUN: any sysctl/module/swap/guest change, any benchmark
 arm, any idle-window sample, any zram or zswap enablement test, and any
 bootloader inspection. NOT VERIFIED: zswap pool-size, stored-page, and
-compression-failure counters on this kernel; `lz4`/`zstd` availability to
-zswap; the bootloader persistence mechanism; zram persistence; and the timing
-of the historical cumulative PSI stalls.
+compression-failure counters on the current kernel; `lz4`/`zstd` availability
+to zswap; zram persistence; and the timing of the historical cumulative PSI
+stalls. The bootloader persistence mechanism, NOT VERIFIED at Wave F time, was
+VERIFIED on 2026-12-11 as classic GRUB (see the conditional candidate above);
+no kernel parameter was changed by that probe.
 
 
 ## Busy-window measurement addendum (issue #23, 2026-12-11)
 
-The 2026-12-11 busy-window measurements and the four trigger verdicts (all NOT FIRED) are recorded in the separate evidence record [memory-swap-measurement-2026-12-11.md](memory-swap-measurement-2026-12-11.md). Current policy unchanged: status-quo disk swap plus Wave E right-sizing; zswap candidate stays on paper.
+The 2026-12-11 busy-window measurements and the four trigger verdicts (all NOT FIRED) are recorded in the separate evidence record [memory-swap-measurement-2026-12-11.md](memory-swap-measurement-2026-12-11.md). Current policy unchanged: status-quo disk swap plus Wave E right-sizing; zswap candidate stays on paper. The bootloader persistence item is VERIFIED 2026-12-11 (classic GRUB via `/etc/default/grub`; see the conditional candidate above) - enabling and rollback both have an exact, reboot-bound path, and no kernel parameter was changed by that probe.
