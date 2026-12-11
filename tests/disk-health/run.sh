@@ -28,7 +28,7 @@ attrs() {
 new_case() {
     name=$1
     dir=$TMP/$name
-    HWMON_PATH=""; TEMP_WARN=""; TEMP_CRIT=""
+    HWMON_PATH=""; TEMP_WARN=""; TEMP_CRIT=""; NOTIFY_CMD=""
     mkdir -p "$dir/bin" "$dir/fixture/hwmon" "$dir/state"
     cat > "$dir/bin/smartctl" <<'EOF'
 #!/bin/sh
@@ -56,6 +56,7 @@ run() {
         DISK_HEALTH_STATE=$dir/state DISK_HEALTH_LOG=${LOG_PATH:-$dir/log} \
         DISK_HEALTH_LOCK_WAIT=${LOCK_WAIT:-5} \
         DISK_HEALTH_MAX_LOG_BYTES=${MAX_LOG_BYTES:-1048576} \
+        DISK_HEALTH_NOTIFY_CMD=${NOTIFY_CMD:-} \
         sh "$SCRIPT" >"$dir/out" 2>&1
     rc=$?
 }
@@ -259,6 +260,59 @@ new_case hdd-temperature
 printf '%s' "$(attrs 0 0 0 45)" > "$dir/fixture/A_sda"
 run
 expect_rc 0 && expect_log 'temp=45C' && ok
+
+# 26 notify hook: alert text piped on stdin to the sink, once per alert
+new_case notify-sink
+printf '10\n' > "$dir/state/SER1.crc"
+printf '%s' "$(attrs 12 0 0)" > "$dir/fixture/A_sda"
+cat > "$dir/notify-sink" <<EOF
+#!/bin/sh
+printf 'argc=%s\n' "\$#" >> "$dir/notify.capture"
+cat >> "$dir/notify.capture"
+EOF
+chmod +x "$dir/notify-sink"
+NOTIFY_CMD=$dir/notify-sink run
+expect_rc 1 && expect_log 'crc=12(+2)' && [ "$(grep -c '^argc=0$' "$dir/notify.capture")" -eq 1 ] && [ "$(grep -c 'ALERT /dev/sda serial=SER1 crc=+2' "$dir/notify.capture")" -eq 1 ] && [ "$(wc -l < "$dir/notify.capture")" -eq 2 ] && ok
+
+# 27 notify hook failure (command exits nonzero): exit contract unchanged
+new_case notify-failure
+printf '10\n' > "$dir/state/SER1.crc"
+printf '%s' "$(attrs 12 0 0)" > "$dir/fixture/A_sda"
+cat > "$dir/notify-fail" <<'EOF'
+#!/bin/sh
+cat >/dev/null
+exit 3
+EOF
+chmod +x "$dir/notify-fail"
+NOTIFY_CMD=$dir/notify-fail run
+expect_rc 1 && expect_log 'crc=12(+2)' && [ "$(cat "$dir/state/SER1.crc")" = 12 ] && ok
+
+# 28 notify hook names a missing command: still alert exit, run completes
+new_case notify-missing
+printf '10\n' > "$dir/state/SER1.crc"
+printf '%s' "$(attrs 12 0 0)" > "$dir/fixture/A_sda"
+NOTIFY_CMD=$dir/no-such-notify-cmd run
+expect_rc 1 && expect_log 'crc=12(+2)' && [ "$(cat "$dir/state/SER1.crc")" = 12 ] && ok
+
+# 29 synthetic end-to-end (Wave B design): fake smartctl first on PATH,
+# notify sink under the test tmpdir, fake sendmail stub proves no real
+# mail path is reached (the stub records any invocation; it must not fire)
+new_case notify-synthetic
+printf '10\n' > "$dir/state/SER1.crc"
+printf '%s' "$(attrs 12 0 0)" > "$dir/fixture/A_sda"
+cat > "$dir/bin/sendmail" <<EOF
+#!/bin/sh
+: > "$dir/sendmail.called"
+EOF
+chmod +x "$dir/bin/sendmail"
+cat > "$dir/notify-sink" <<EOF
+#!/bin/sh
+cat >> "$dir/notify.capture"
+EOF
+chmod +x "$dir/notify-sink"
+[ -x "$dir/bin/smartctl" ] && [ -x "$dir/notify-sink" ]
+NOTIFY_CMD=$dir/notify-sink run
+expect_rc 1 && expect_log 'crc=12(+2)' && [ ! -e "$dir/sendmail.called" ] && [ "$(grep -c 'ALERT /dev/sda serial=SER1 crc=+2' "$dir/notify.capture")" -eq 1 ] && [ "$(wc -l < "$dir/notify.capture")" -eq 1 ] && ok
 
 printf '\n%s passed, %s failed\n' "$pass" "$failed"
 [ "$failed" -eq 0 ]
