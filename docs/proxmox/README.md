@@ -114,6 +114,7 @@ The runtime dependency graph between those services, DNS and backup is in
 | Document | Scope | Source ticket |
 |---|---|---|
 | [dns-architecture.md](dns-architecture.md) | Current resolver state, Technitium target with native clustering, `dnsweaver` record ownership, deletion safety, token permissions and rollback | local #47 (HL-40) |
+| [dns-secondary-resolver-evidence.md](dns-secondary-resolver-evidence.md) | OPS-24 (#81) re-probe: resolver ownership by UDP/TCP `dig`, dead-secondary root cause, gated smallest-fix options A/B/C and the isolated Technitium pilot plan; no DNS configuration changed | [#81](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/81) |
 
 ## Research and repository identity
 
