@@ -1,0 +1,493 @@
+{
+  "action_requested": "flag",
+  "date": "2026-12-11",
+  "attach_name": "synth-attachment-89-flag.txt",
+  "attach_sha256": "eef2e110c7aa37d1d10e09c34cda9575ee72ea6e39d519732986bbb8b64df3b8",
+  "eml_sha256_local": "472d2bb363c3c48b49fca375434c577bb292202ec9fa360f569f005cc00b3791",
+  "checks": [
+    {
+      "name": "compose up -d",
+      "pass": true,
+      "detail": "Container paperless-db  Started\n Container paperless-db  Waiting\n Container paperless-broker  Waiting\n Container paperless-test-greenmail  Started\n Container paperless-broker  Healthy\n Container paperless-db  Healthy\n Container paperless-webserver  Starting\n Container paperless-webserver  Started"
+    },
+    {
+      "name": "paperless login 200",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "createsuperuser exit 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "session login + CSRF",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "greenmail user created",
+      "pass": true,
+      "detail": "HTTP 200 {'login': 'synth', 'email': 'synth@example.test'}"
+    },
+    {
+      "name": "greenmail SMTP banner 220",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "IMAP CREATE Archive (move target)",
+      "pass": true,
+      "detail": "[b'CREATE completed.']"
+    },
+    {
+      "name": "IMAP message present before processing",
+      "pass": true,
+      "detail": "{'INBOX': [{'uid': '1', 'flags': '\\\\Recent', 'sha256': 'a71f125385aff4c750f9dbd71ba36bc9eb939767ea32405b19f85271b6e9f8d4'}], 'Archive': []}"
+    },
+    {
+      "name": "mail account created via API",
+      "pass": true,
+      "detail": "HTTP 201 {'id': 1, 'name': 'synth89-flag', 'imap_server': 'greenmail', 'imap_port': 3143, 'imap_security': 1, 'username': 'synth', 'password': '**********', 'character_set': 'utf-8', 'is_token': False, 'owner': 2, 'user_can_change': True, 'account_type': 1, 'expiration': None}"
+    },
+    {
+      "name": "mail rule (flag) created via API",
+      "pass": true,
+      "detail": "HTTP 201 {'id': 1, 'name': 'synth89-flag-rule', 'account': 1, 'enabled': True, 'folder': 'INBOX', 'filter_from': None, 'filter_to': None, 'filter_subject': None, 'filter_body': None, 'filter_attachment_filename_include': None, 'filter_attachment_filename_exclude': None, 'maximum_age': 30, 'action': 4, 'action_parameter': '', 'assign_title_from': 1, 'assign_tags': [], 'assign_correspondent_from': 1, 'assign_correspondent': None, 'assign_document_type': None, 'assign_owner_from_rule': True, 'order': 0, 'attachment_type': 1, 'consumption_scope': 1, 'pdf_layout': 0, 'owner': 2, 'user_can_change': True, 'stop_processing': False}"
+    },
+    {
+      "name": "attachment consumed via IMAP mail rule",
+      "pass": true,
+      "detail": "doc=1"
+    },
+    {
+      "name": "stored original byte-identical (attachment sha256)",
+      "pass": true,
+      "detail": "{'api_versions_checksum': 'eef2e110c7aa37d1d10e09c34cda9575ee72ea6e39d519732986bbb8b64df3b8'}"
+    },
+    {
+      "name": "post-processing action semantics (flag: Flag the mail, don't process flagged mails)",
+      "pass": true,
+      "detail": "pre_messages=1 post_messages=1 post_folders={'INBOX': 1, 'Archive': 0}; flag: retained message byte-identical and \\Flagged"
+    },
+    {
+      "name": "no duplicate on second trigger",
+      "pass": true,
+      "detail": "matches=1"
+    }
+  ],
+  "imap_pre": {
+    "INBOX": [
+      {
+        "uid": "1",
+        "flags": "\\Recent",
+        "sha256": "a71f125385aff4c750f9dbd71ba36bc9eb939767ea32405b19f85271b6e9f8d4"
+      }
+    ],
+    "Archive": []
+  },
+  "model_fields": {
+    "account": [
+      {
+        "name": "id",
+        "type": "AutoField",
+        "choices": []
+      },
+      {
+        "name": "owner",
+        "type": "ForeignKey",
+        "choices": []
+      },
+      {
+        "name": "name",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "imap_server",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "imap_port",
+        "type": "PositiveIntegerField",
+        "choices": []
+      },
+      {
+        "name": "imap_security",
+        "type": "PositiveSmallIntegerField",
+        "choices": [
+          [
+            "1",
+            "No encryption"
+          ],
+          [
+            "2",
+            "Use SSL"
+          ],
+          [
+            "3",
+            "Use STARTTLS"
+          ]
+        ]
+      },
+      {
+        "name": "username",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "password",
+        "type": "TextField",
+        "choices": []
+      },
+      {
+        "name": "is_token",
+        "type": "BooleanField",
+        "choices": []
+      },
+      {
+        "name": "character_set",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "account_type",
+        "type": "PositiveSmallIntegerField",
+        "choices": [
+          [
+            "1",
+            "IMAP"
+          ],
+          [
+            "2",
+            "Gmail OAuth"
+          ],
+          [
+            "3",
+            "Outlook OAuth"
+          ]
+        ]
+      },
+      {
+        "name": "refresh_token",
+        "type": "TextField",
+        "choices": []
+      },
+      {
+        "name": "expiration",
+        "type": "DateTimeField",
+        "choices": []
+      }
+    ],
+    "rule": [
+      {
+        "name": "id",
+        "type": "AutoField",
+        "choices": []
+      },
+      {
+        "name": "owner",
+        "type": "ForeignKey",
+        "choices": []
+      },
+      {
+        "name": "name",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "order",
+        "type": "SmallIntegerField",
+        "choices": []
+      },
+      {
+        "name": "account",
+        "type": "ForeignKey",
+        "choices": []
+      },
+      {
+        "name": "enabled",
+        "type": "BooleanField",
+        "choices": []
+      },
+      {
+        "name": "folder",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "filter_from",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "filter_to",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "filter_subject",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "filter_body",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "filter_attachment_filename_include",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "filter_attachment_filename_exclude",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "maximum_age",
+        "type": "PositiveSmallIntegerField",
+        "choices": []
+      },
+      {
+        "name": "attachment_type",
+        "type": "PositiveSmallIntegerField",
+        "choices": [
+          [
+            "1",
+            "Only process attachments."
+          ],
+          [
+            "2",
+            "Process all files, including 'inline' attachments."
+          ]
+        ]
+      },
+      {
+        "name": "consumption_scope",
+        "type": "PositiveSmallIntegerField",
+        "choices": [
+          [
+            "1",
+            "Only process attachments."
+          ],
+          [
+            "2",
+            "Process full Mail (with embedded attachments in file) as .eml"
+          ],
+          [
+            "3",
+            "Process full Mail (with embedded attachments in file) as .eml + process attachments as separate documents"
+          ]
+        ]
+      },
+      {
+        "name": "pdf_layout",
+        "type": "PositiveSmallIntegerField",
+        "choices": [
+          [
+            "0",
+            "System default"
+          ],
+          [
+            "1",
+            "Text, then HTML"
+          ],
+          [
+            "2",
+            "HTML, then text"
+          ],
+          [
+            "3",
+            "HTML only"
+          ],
+          [
+            "4",
+            "Text only"
+          ]
+        ]
+      },
+      {
+        "name": "action",
+        "type": "PositiveSmallIntegerField",
+        "choices": [
+          [
+            "1",
+            "Delete"
+          ],
+          [
+            "2",
+            "Move to specified folder"
+          ],
+          [
+            "3",
+            "Mark as read, don't process read mails"
+          ],
+          [
+            "4",
+            "Flag the mail, don't process flagged mails"
+          ],
+          [
+            "5",
+            "Tag the mail with specified tag, don't process tagged mails"
+          ]
+        ]
+      },
+      {
+        "name": "action_parameter",
+        "type": "CharField",
+        "choices": []
+      },
+      {
+        "name": "assign_title_from",
+        "type": "PositiveSmallIntegerField",
+        "choices": [
+          [
+            "1",
+            "Use subject as title"
+          ],
+          [
+            "2",
+            "Use attachment filename as title"
+          ],
+          [
+            "3",
+            "Do not assign title from rule"
+          ]
+        ]
+      },
+      {
+        "name": "assign_document_type",
+        "type": "ForeignKey",
+        "choices": []
+      },
+      {
+        "name": "assign_correspondent_from",
+        "type": "PositiveSmallIntegerField",
+        "choices": [
+          [
+            "1",
+            "Do not assign a correspondent"
+          ],
+          [
+            "2",
+            "Use mail address"
+          ],
+          [
+            "3",
+            "Use name (or mail address if not available)"
+          ],
+          [
+            "4",
+            "Use correspondent selected below"
+          ]
+        ]
+      },
+      {
+        "name": "assign_correspondent",
+        "type": "ForeignKey",
+        "choices": []
+      },
+      {
+        "name": "assign_owner_from_rule",
+        "type": "BooleanField",
+        "choices": []
+      },
+      {
+        "name": "stop_processing",
+        "type": "BooleanField",
+        "choices": []
+      },
+      {
+        "name": "assign_tags",
+        "type": "ManyToManyField",
+        "choices": []
+      }
+    ]
+  },
+  "action_field": "action",
+  "action_code": 4,
+  "action_label": "Flag the mail, don't process flagged mails",
+  "security_field": "imap_security",
+  "account_payload_keys": [
+    "character_set",
+    "imap_port",
+    "imap_security",
+    "imap_server",
+    "name",
+    "password",
+    "username"
+  ],
+  "rule_allowed_fields": [
+    "account",
+    "action",
+    "action_parameter",
+    "assign_correspondent",
+    "assign_correspondent_from",
+    "assign_document_type",
+    "assign_owner_from_rule",
+    "assign_tags",
+    "assign_title_from",
+    "attachment_type",
+    "consumption_scope",
+    "enabled",
+    "filter_attachment_filename_exclude",
+    "filter_attachment_filename_include",
+    "filter_body",
+    "filter_from",
+    "filter_subject",
+    "filter_to",
+    "folder",
+    "id",
+    "maximum_age",
+    "name",
+    "order",
+    "owner",
+    "pdf_layout",
+    "set_permissions",
+    "stop_processing",
+    "user_can_change"
+  ],
+  "rule_payload": {
+    "name": "synth89-flag-rule",
+    "account": 1,
+    "folder": "INBOX",
+    "action": 4,
+    "maximum_age": 30,
+    "attachment_type": 1,
+    "consumption_scope": 1
+  },
+  "rule_response_action": 4,
+  "doc_detail_subset": {
+    "id": 1,
+    "title": "synthetic-89-mail-action-flag",
+    "original_file_name": "synth-attachment-89-flag.txt",
+    "checksum": null,
+    "tags": []
+  },
+  "doc_tags": [],
+  "imap_post": {
+    "INBOX": [
+      {
+        "uid": "1",
+        "flags": "\\Flagged",
+        "sha256": "a71f125385aff4c750f9dbd71ba36bc9eb939767ea32405b19f85271b6e9f8d4"
+      }
+    ],
+    "Archive": []
+  },
+  "doc_checksums": {
+    "api_versions_checksum": "eef2e110c7aa37d1d10e09c34cda9575ee72ea6e39d519732986bbb8b64df3b8"
+  },
+  "verdict_pass": true,
+  "teardown_exit": 0,
+  "leftover_containers": [],
+  "ports_free": {
+    "paperless": true,
+    "smtp": true,
+    "imap": true,
+    "greenmail_api": true
+  }
+}

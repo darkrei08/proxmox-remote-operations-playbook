@@ -235,6 +235,15 @@ prior value.
    usually costs CPU, but throughput here is `NOT VERIFIED`, so this
    candidate is measurement-gated, not evidence-supported yet. Rollback:
    restore `Compression yes` and reload.
+   **Baseline measured 2026-12-11 (master):** fixed 100 MiB random file,
+   host to workstation via `scp`, on a busy host (load about 27), single
+   runs (noisy): server-default `Compression yes` took 1.72 s
+   (58.0 MiB/s); client-forced `Compression=no` preview took 1.29 s
+   (77.7 MiB/s). This is the BEFORE measurement for this candidate only:
+   the server-side change is still NOT executed and remains its own gated
+   unit. The throughput claim is directional only (single runs on a busy
+   host); after any change, the same fixed transfer must be rerun as the
+   after-measurement before claiming an improvement.
 4. **fail2ban monitor-jail removal (tied to OPS-17, not standalone).**
    No sshd-jail tuning is proposed on current evidence (3 jails, 0 banned,
    0 failure classes). The only supported jail action is the one already
