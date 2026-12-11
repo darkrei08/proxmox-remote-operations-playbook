@@ -184,3 +184,14 @@ copy/cron check-mode diffs on localhost stay `NOT RUN`.
   shape is asserted by regex-tolerant searches, not yet proven live.
 - Second-run idempotency on a real host (argued from module semantics above).
 - `git push`, merge, or tag: forbidden; the branch stays in `DEVELOPMENT` pending explicit merge authorization.
+
+### Canonical operator inventory path (2026-12-11)
+
+Tracked sample: `ansible/inventories/sample/hosts.ini` (groups `[pve]`/`[pbs]`, `example.invalid` placeholders only) plus `sample/group_vars/all.yml` (comments only, no active secrets).
+`ansible/ansible.cfg` now defaults `inventory` to `./inventories/sample/hosts.ini`; the legacy `ansible/inventory/example.ini` is kept unchanged for back-compat with recorded validation.
+
+Operator copy (untracked, create locally, never commit): `ansible/inventories/homelab/` (e.g. `homelab/hosts.ini`, copied from the sample shape with real values only there). `ansible/inventories/.gitignore` ignores everything (`*`) except itself and `sample/**`, so a real inventory under `inventories/` cannot be committed accidentally; pass the operator path explicitly at run time with `-i inventories/homelab/hosts.ini`.
+
+Pattern reference: `robert-sandor/ansible-proxmox` (`inventories/sample/` tracked sample plus the same star `.gitignore` exceptions), verified online when this path was adopted. The `community.proxmox` dynamic inventory (`.proxmox.yml`) is noted as a future option only and is NOT adopted here.
+
+A real-host `--check --diff` stays `NOT RUN` under this subsection: it remains a separate approved unit, and nothing here claims a real-host run.
