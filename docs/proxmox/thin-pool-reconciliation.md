@@ -405,3 +405,57 @@ unchanged, synthetic test before any real send):
 - `fstrim` execution anywhere, snapshot deletion, `lvextend`,
   guest start/stop, and any host or guest configuration change:
   `NOT RUN` in this ticket, by design.
+
+### N4 capacity alerting implemented offline (2026-12-11)
+
+Append-only addition. Offline code, tests and docs only: no host
+install, no `lvextend`/resize/`fstrim`, no real `lvs`/`vgs` run
+against any host (fake commands on `PATH` in the offline harness).
+Install stays **GATED**: the same future collector-install approval
+as N1/N2/N3 applies before this script copy reaches any host;
+rollback is the previous script copy.
+
+Reads (only when the commands exist, guarded by `command -v`):
+`lvs --noheadings --units g --nosuffix -o data_percent,metadata_percent`
+and `vgs --noheadings --units g --nosuffix -o vg_free`. Multiple
+pools/VGs are aggregated worst-case (max data%, max metadata%, min
+VG free) and logged as one capacity line per metric class
+(`thin-data`, `thin-metadata`, `vg-free`). Pool/VG names are never
+selected, so they cannot appear in log, metric or alert text.
+Absent, failing or garbage output skips that metric class silently:
+no alert, no unknown, no metrics series (a missing read is not a
+capacity CRIT; this deliberately diverges from the earlier
+fail-closed sketch above).
+
+Threshold mapping onto the existing WARN/CRIT/exit semantics (one
+coherent mapping, per-metric env overrides
+`DISK_HEALTH_THIN_DATA_WARN/_CRIT/_STOP`,
+`DISK_HEALTH_THIN_METADATA_WARN/_CRIT/_STOP`,
+`DISK_HEALTH_VG_FREE_WARN/_CRIT/_STOP`, garbage values fall back to
+the defaults like N2; kill-switch `DISK_HEALTH_CAPACITY=off`):
+
+| Signal | ok | WARN (log only, exit unchanged) | CRIT (alert via `alert()` + notify hook, alerted exit 1) | Stop-tier (same CRIT text plus `stop_threshold=`, same exit) |
+|---|---|---|---|---|
+| Thin-pool data% (`thin-data`) | < 80% | >= 80% | >= 85% | >= 90% |
+| Thin-pool metadata% (`thin-metadata`) | < 50% | >= 50% | >= 60% | >= 80% |
+| VG free GiB (`vg-free`) | >= 48 GiB | < 48 GiB | < 24 GiB | < 12 GiB |
+
+Metrics (N3 textfile, only when metrics are enabled and a read
+succeeded; a failed read omits the series instead of leaving a stale
+value): `disk_health_thin_data_percent`,
+`disk_health_thin_metadata_percent`, `disk_health_vg_free_gib`
+gauges.
+
+Fake-fixture evidence: `bash tests/disk-health/run.sh` and
+`sh tests/disk-health/run.sh` both report 54 passed, 0 failed (the
+previous 42 plus 12 N4 cases: current Wave I values 75.16 / 2.66 /
+8.00 GiB with the VG stop-tier firing immediately while data and
+metadata stay quiet, data 84 WARN-only across two pools, data 86
+CRIT with notify-sink capture, metadata 61 CRIT, VG free 47 WARN
+across two VGs and 23 CRIT, genuinely missing `lvs`/`vgs` on a
+curated restricted `PATH`, garbage output, capacity metrics gauges,
+kill-switch off, env override, garbage env fallback). Every harness
+case carries failing default `lvs`/`vgs` stubs, so no case can pick
+a real `lvs`/`vgs` from the inherited `PATH`. `shellcheck -S warning`
+(script and test) clean. Real-host `lvs`/`vgs` output shape and
+install behaviour: `NOT VERIFIED` (offline only, install gated).

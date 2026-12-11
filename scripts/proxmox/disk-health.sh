@@ -29,7 +29,10 @@
 #   DISK_HEALTH_STATE, DISK_HEALTH_LOG, DISK_HEALTH_MAX_LOG_BYTES,
 #   DISK_HEALTH_LOCK_WAIT, HWMON_ROOT, DISK_HEALTH_TEMP_WARN,
 #   DISK_HEALTH_TEMP_CRIT, DISK_HEALTH_NOTIFY_CMD,
-#   DISK_HEALTH_METRICS_FILE
+#   DISK_HEALTH_METRICS_FILE, DISK_HEALTH_CAPACITY,
+#   DISK_HEALTH_THIN_DATA_WARN/_CRIT/_STOP,
+#   DISK_HEALTH_THIN_METADATA_WARN/_CRIT/_STOP,
+#   DISK_HEALTH_VG_FREE_WARN/_CRIT/_STOP
 # When DISK_HEALTH_METRICS_FILE is set, the series collected in this run
 # (hwmon/disk temperatures, CRC total and per-run delta, reallocated and
 # pending sectors, device/alert/unknown gauges, run timestamp) are also
@@ -46,6 +49,28 @@
 # (same _WARN/_CRIT suffixes). When the legacy DISK_HEALTH_TEMP_WARN
 # and/or DISK_HEALTH_TEMP_CRIT is set non-empty, it overrides the
 # corresponding side for every class, as before N2.
+#
+# Capacity (N4, Wave I): when lvs/vgs are present, two read-only reads
+# (lvs data_percent/metadata_percent, vgs vg_free, machine-readable
+# --noheadings --units g --nosuffix) are aggregated worst-case across
+# pools/VGs (max data%, max metadata%, min VG free) and logged as one
+# line per metric class (thin-data, thin-metadata, vg-free); pool/VG
+# names are never read into a log, metric or alert line. Thresholds:
+# thin-data percent WARN 80 / CRIT 85 / stop-tier 90, thin-metadata
+# percent 50/60/80, VG free GiB below 48/24/12. WARN is log-only and
+# never changes the exit code; CRIT and the stop-tier both set the
+# alerted exit (1) through alert(), the stop-tier adding a
+# stop_threshold= note to the same CRIT text. Per-metric overrides:
+# DISK_HEALTH_THIN_DATA_WARN/_CRIT/_STOP, DISK_HEALTH_THIN_METADATA_
+# WARN/_CRIT/_STOP, DISK_HEALTH_VG_FREE_WARN/_CRIT/_STOP (garbage
+# values fall back to the defaults, like the N2 temperature vars).
+# DISK_HEALTH_CAPACITY=off disables the reads entirely. Absent or
+# unreadable lvs/vgs output is skipped silently: no alert, no unknown,
+# no metrics series (a missing read is never a capacity CRIT), so
+# hosts and tests without LVM tools keep the previous behaviour.
+# When metrics are enabled and a read succeeds, the aggregated values
+# are emitted as disk_health_thin_data_percent,
+# disk_health_thin_metadata_percent and disk_health_vg_free_gib gauges.
 set -u
 
 STATE=${DISK_HEALTH_STATE:-/var/lib/disk-health}
@@ -68,6 +93,17 @@ TEMP_GENERIC_CRIT=${DISK_HEALTH_TEMP_GENERIC_CRIT:-70}
 NOTIFY_CMD=${DISK_HEALTH_NOTIFY_CMD:-}
 # Optional metrics textfile path; empty/unset means no file is written.
 METRICS_FILE=${DISK_HEALTH_METRICS_FILE:-}
+# Capacity reads are on by default; only the exact value off disables.
+CAPACITY=${DISK_HEALTH_CAPACITY:-on}
+CAP_DATA_WARN=${DISK_HEALTH_THIN_DATA_WARN:-80}
+CAP_DATA_CRIT=${DISK_HEALTH_THIN_DATA_CRIT:-85}
+CAP_DATA_STOP=${DISK_HEALTH_THIN_DATA_STOP:-90}
+CAP_META_WARN=${DISK_HEALTH_THIN_METADATA_WARN:-50}
+CAP_META_CRIT=${DISK_HEALTH_THIN_METADATA_CRIT:-60}
+CAP_META_STOP=${DISK_HEALTH_THIN_METADATA_STOP:-80}
+CAP_VG_WARN=${DISK_HEALTH_VG_FREE_WARN:-48}
+CAP_VG_CRIT=${DISK_HEALTH_VG_FREE_CRIT:-24}
+CAP_VG_STOP=${DISK_HEALTH_VG_FREE_STOP:-12}
 case $TEMP_CPU_WARN in ''|*[!0-9]*) TEMP_CPU_WARN=85 ;; esac
 case $TEMP_CPU_CRIT in ''|*[!0-9]*) TEMP_CPU_CRIT=90 ;; esac
 case $TEMP_NVME_WARN in ''|*[!0-9]*) TEMP_NVME_WARN=60 ;; esac
@@ -78,6 +114,21 @@ case $TEMP_GENERIC_WARN in ''|*[!0-9]*) TEMP_GENERIC_WARN=60 ;; esac
 case $TEMP_GENERIC_CRIT in ''|*[!0-9]*) TEMP_GENERIC_CRIT=70 ;; esac
 case $TEMP_WARN in *[!0-9]*) TEMP_WARN= ;; esac
 case $TEMP_CRIT in *[!0-9]*) TEMP_CRIT= ;; esac
+case $CAP_DATA_WARN in ''|*[!0-9]*) CAP_DATA_WARN=80 ;; esac
+case $CAP_DATA_CRIT in ''|*[!0-9]*) CAP_DATA_CRIT=85 ;; esac
+case $CAP_DATA_STOP in ''|*[!0-9]*) CAP_DATA_STOP=90 ;; esac
+case $CAP_META_WARN in ''|*[!0-9]*) CAP_META_WARN=50 ;; esac
+case $CAP_META_CRIT in ''|*[!0-9]*) CAP_META_CRIT=60 ;; esac
+case $CAP_META_STOP in ''|*[!0-9]*) CAP_META_STOP=80 ;; esac
+case $CAP_VG_WARN in ''|*[!0-9]*) CAP_VG_WARN=48 ;; esac
+case $CAP_VG_CRIT in ''|*[!0-9]*) CAP_VG_CRIT=24 ;; esac
+case $CAP_VG_STOP in ''|*[!0-9]*) CAP_VG_STOP=12 ;; esac
+[ "$CAP_DATA_CRIT" -ge "$CAP_DATA_WARN" ] || CAP_DATA_CRIT=$CAP_DATA_WARN
+[ "$CAP_DATA_STOP" -ge "$CAP_DATA_CRIT" ] || CAP_DATA_STOP=$CAP_DATA_CRIT
+[ "$CAP_META_CRIT" -ge "$CAP_META_WARN" ] || CAP_META_CRIT=$CAP_META_WARN
+[ "$CAP_META_STOP" -ge "$CAP_META_CRIT" ] || CAP_META_STOP=$CAP_META_CRIT
+[ "$CAP_VG_CRIT" -le "$CAP_VG_WARN" ] || CAP_VG_CRIT=$CAP_VG_WARN
+[ "$CAP_VG_STOP" -le "$CAP_VG_CRIT" ] || CAP_VG_STOP=$CAP_VG_CRIT
 [ "$TEMP_CPU_CRIT" -ge "$TEMP_CPU_WARN" ] || TEMP_CPU_CRIT=$TEMP_CPU_WARN
 [ "$TEMP_NVME_CRIT" -ge "$TEMP_NVME_WARN" ] || TEMP_NVME_CRIT=$TEMP_NVME_WARN
 [ "$TEMP_HDD_CRIT" -ge "$TEMP_HDD_WARN" ] || TEMP_HDD_CRIT=$TEMP_HDD_WARN
@@ -167,6 +218,12 @@ write_metrics() {
         printf '# TYPE disk_health_unknown gauge\n'
         printf '# HELP disk_health_run_timestamp_seconds Run timestamp of the series in this file.\n'
         printf '# TYPE disk_health_run_timestamp_seconds gauge\n'
+        printf '# HELP disk_health_thin_data_percent Thin-pool data usage in percent (worst pool).\n'
+        printf '# TYPE disk_health_thin_data_percent gauge\n'
+        printf '# HELP disk_health_thin_metadata_percent Thin-pool metadata usage in percent (worst pool).\n'
+        printf '# TYPE disk_health_thin_metadata_percent gauge\n'
+        printf '# HELP disk_health_vg_free_gib VG free space in GiB (smallest VG).\n'
+        printf '# TYPE disk_health_vg_free_gib gauge\n'
         printf 'disk_health_devices_total %s\n' "$metrics_disks"
         printf 'disk_health_alert %s\n' "$alerted"
         printf 'disk_health_unknown %s\n' "$unknown"
@@ -229,6 +286,97 @@ read_hwmon() {
             fi
         done
     done
+    return 0
+}
+
+fmt_scaled() {
+    # Hundredths to a fixed two-decimal string (7516 -> 75.16).
+    printf '%s.%02d' "$(( $1 / 100 ))" "$(( $1 % 100 ))"
+}
+
+capacity_check() {
+    # $1 class label, $2 value (hundredths), $3 warn, $4 crit, $5 stop
+    # (whole units), $6 direction hi|lo, $7 field name, $8 metric name.
+    # WARN is log-only; CRIT and stop-tier share alerted/alert text,
+    # the stop-tier only adding stop_threshold= to that text.
+    append_metric "disk_health_$8 $(fmt_scaled "$2")"
+    value=$(fmt_scaled "$2")
+    if [ "$6" = hi ]; then
+        if [ "$2" -ge $(( $5 * 100 )) ]; then
+            alerted=1
+            logline "$(date -Is) capacity $1 $7=$value CRITICAL threshold=$4 stop_threshold=$5"
+            alert "ALERT capacity $1 $7=$value critical threshold=$4 stop_threshold=$5"
+        elif [ "$2" -ge $(( $4 * 100 )) ]; then
+            alerted=1
+            logline "$(date -Is) capacity $1 $7=$value CRITICAL threshold=$4"
+            alert "ALERT capacity $1 $7=$value critical threshold=$4"
+        elif [ "$2" -ge $(( $3 * 100 )) ]; then
+            logline "$(date -Is) capacity $1 $7=$value WARN threshold=$3"
+        else
+            logline "$(date -Is) capacity $1 $7=$value ok"
+        fi
+    else
+        if [ "$2" -lt $(( $5 * 100 )) ]; then
+            alerted=1
+            logline "$(date -Is) capacity $1 $7=$value CRITICAL threshold=$4 stop_threshold=$5"
+            alert "ALERT capacity $1 $7=$value critical threshold=$4 stop_threshold=$5"
+        elif [ "$2" -lt $(( $4 * 100 )) ]; then
+            alerted=1
+            logline "$(date -Is) capacity $1 $7=$value CRITICAL threshold=$4"
+            alert "ALERT capacity $1 $7=$value critical threshold=$4"
+        elif [ "$2" -lt $(( $3 * 100 )) ]; then
+            logline "$(date -Is) capacity $1 $7=$value WARN threshold=$3"
+        else
+            logline "$(date -Is) capacity $1 $7=$value ok"
+        fi
+    fi
+}
+
+read_capacity() {
+    # Read-only and best-effort: absent/failing/garbage reads skip the
+    # affected metric class entirely (no alert, no unknown, no series).
+    [ "$CAPACITY" = off ] && return 0
+    if command -v lvs >/dev/null 2>&1; then
+        pair=$(lvs --noheadings --units g --nosuffix -o data_percent,metadata_percent 2>/dev/null | awk '
+            function num(v) { return (v ~ /^[0-9]+$/ || v ~ /^[0-9]+\.[0-9]+$/) }
+            { sub(/%$/, "", $1); sub(/%$/, "", $2) }
+            num($1) && num($2) {
+                d = int($1 * 100 + 0.5); m = int($2 * 100 + 0.5)
+                if (!seen || d > maxd) maxd = d
+                if (!seen || m > maxm) maxm = m
+                seen = 1
+            }
+            END { if (seen) printf "%d %d\n", maxd, maxm }')
+        case $pair in
+            '') ;;
+            *)
+                set -- $pair
+                if [ "$#" -eq 2 ]; then
+                    case $1 in *[!0-9]*) pair=bad ;; esac
+                    case $2 in *[!0-9]*) pair=bad ;; esac
+                    if [ "$pair" != bad ]; then
+                        capacity_check thin-data "$1" "$CAP_DATA_WARN" "$CAP_DATA_CRIT" "$CAP_DATA_STOP" hi percent thin_data_percent
+                        capacity_check thin-metadata "$2" "$CAP_META_WARN" "$CAP_META_CRIT" "$CAP_META_STOP" hi percent thin_metadata_percent
+                    fi
+                fi
+                ;;
+        esac
+    fi
+    if command -v vgs >/dev/null 2>&1; then
+        free=$(vgs --noheadings --units g --nosuffix -o vg_free 2>/dev/null | awk '
+            function num(v) { return (v ~ /^[0-9]+$/ || v ~ /^[0-9]+\.[0-9]+$/) }
+            { sub(/[Gg]$/, "", $1) }
+            num($1) {
+                f = int($1 * 100 + 0.5)
+                if (!seen || f < minf) minf = f
+                seen = 1
+            }
+            END { if (seen) printf "%d\n", minf }')
+        case $free in
+            ''|*[!0-9]*) ;;
+            *) capacity_check vg-free "$free" "$CAP_VG_WARN" "$CAP_VG_CRIT" "$CAP_VG_STOP" lo free_gib vg_free_gib ;;
+        esac
+    fi
     return 0
 }
 
@@ -382,6 +530,8 @@ for d in $devices; do
         alert "ALERT $d serial=$serial crc=+$delta realloc=$realloc pending=$pending smart=$((st & 0xfc))$reset"
     fi
 done
+
+read_capacity
 
 write_metrics
 

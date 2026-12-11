@@ -31,6 +31,9 @@ new_case() {
     HWMON_PATH=""; TEMP_WARN=""; TEMP_CRIT=""; NOTIFY_CMD=""; METRICS_FILE=""
     TEMP_CPU_WARN=""; TEMP_CPU_CRIT=""; TEMP_NVME_WARN=""; TEMP_NVME_CRIT=""
     TEMP_HDD_WARN=""; TEMP_HDD_CRIT=""; TEMP_GENERIC_WARN=""; TEMP_GENERIC_CRIT=""
+    CAPACITY=""; CAP_DATA_WARN=""; CAP_DATA_CRIT=""; CAP_DATA_STOP=""
+    CAP_META_WARN=""; CAP_META_CRIT=""; CAP_META_STOP=""
+    CAP_VG_WARN=""; CAP_VG_CRIT=""; CAP_VG_STOP=""
     mkdir -p "$dir/bin" "$dir/fixture/hwmon" "$dir/state"
     cat > "$dir/bin/smartctl" <<'EOF'
 #!/bin/sh
@@ -46,6 +49,11 @@ cat "$FIXTURE/${mode}_${dev##*/}" 2>/dev/null
 exit 0
 EOF
     chmod +x "$dir/bin/smartctl"
+    # Default lvs/vgs stubs fail, so no case can accidentally pick a real
+    # lvs/vgs from the inherited PATH. Capacity cases overwrite them.
+    printf '#!/bin/sh\nexit 1\n' > "$dir/bin/lvs"
+    printf '#!/bin/sh\nexit 1\n' > "$dir/bin/vgs"
+    chmod +x "$dir/bin/lvs" "$dir/bin/vgs"
     printf '/dev/sda -d ata # /dev/sda, ATA device\n' > "$dir/fixture/scan"
     printf '%s' "$info" > "$dir/fixture/i_sda"
 }
@@ -68,6 +76,16 @@ run() {
         DISK_HEALTH_MAX_LOG_BYTES=${MAX_LOG_BYTES:-1048576} \
         DISK_HEALTH_NOTIFY_CMD=${NOTIFY_CMD:-} \
         DISK_HEALTH_METRICS_FILE=${METRICS_FILE:-} \
+        DISK_HEALTH_CAPACITY=${CAPACITY:-} \
+        DISK_HEALTH_THIN_DATA_WARN=${CAP_DATA_WARN:-} \
+        DISK_HEALTH_THIN_DATA_CRIT=${CAP_DATA_CRIT:-} \
+        DISK_HEALTH_THIN_DATA_STOP=${CAP_DATA_STOP:-} \
+        DISK_HEALTH_THIN_METADATA_WARN=${CAP_META_WARN:-} \
+        DISK_HEALTH_THIN_METADATA_CRIT=${CAP_META_CRIT:-} \
+        DISK_HEALTH_THIN_METADATA_STOP=${CAP_META_STOP:-} \
+        DISK_HEALTH_VG_FREE_WARN=${CAP_VG_WARN:-} \
+        DISK_HEALTH_VG_FREE_CRIT=${CAP_VG_CRIT:-} \
+        DISK_HEALTH_VG_FREE_STOP=${CAP_VG_STOP:-} \
         sh "$SCRIPT" >"$dir/out" 2>&1
     rc=$?
 }
@@ -441,6 +459,128 @@ new_case metrics-write-failure
 printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
 METRICS_FILE=$dir/no-such-dir/metrics.prom run
 expect_rc 0 && expect_log 'crc=0(+0)' && [ ! -e "$dir/no-such-dir/metrics.prom" ] && ok
+
+# Capacity fakes (N4): lvs/vgs stubs serve fixture files on PATH exactly
+# like the smartctl fake. $1/%b is the lvs.out content, $2 the vgs.out.
+capacity_fixture() {
+    printf '%b' "$1" > "$dir/fixture/lvs.out"
+    printf '%b' "$2" > "$dir/fixture/vgs.out"
+    cat > "$dir/bin/lvs" <<'EOF'
+#!/bin/sh
+cat "$FIXTURE/lvs.out" 2>/dev/null
+exit 0
+EOF
+    cat > "$dir/bin/vgs" <<'EOF'
+#!/bin/sh
+cat "$FIXTURE/vgs.out" 2>/dev/null
+exit 0
+EOF
+    chmod +x "$dir/bin/lvs" "$dir/bin/vgs"
+}
+
+# 43 current Wave I values (data 75.16, metadata 2.66, VG free 8.00 GiB):
+# the VG stop-tier fires immediately (CRIT + exit 1), data/meta stay ok.
+new_case capacity-current-values
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+capacity_fixture '75.16 2.66\n' '8.00\n'
+run
+expect_rc 1 && expect_log 'capacity thin-data percent=75.16 ok' && expect_log 'capacity thin-metadata percent=2.66 ok' && expect_log 'capacity vg-free free_gib=8.00 CRITICAL threshold=24 stop_threshold=12' && ok
+
+# 44 data at WARN (84) across two pools: worst pool wins, WARN is log-only
+new_case capacity-data-warn
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+capacity_fixture '70.00 1.00\n84.00 2.00\n' '100.00\n'
+run
+expect_rc 0 && expect_log 'capacity thin-data percent=84.00 WARN threshold=80' && ! grep -q 'capacity vg-free.*WARN' "$dir/log" && ok
+
+# 45 data at CRIT (86): alerted exit 1 and the notify sink receives it
+new_case capacity-data-crit-notify
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+capacity_fixture '86.00 2.66\n' '100.00\n'
+cat > "$dir/notify-sink" <<EOF
+#!/bin/sh
+cat >> "$dir/notify.capture"
+EOF
+chmod +x "$dir/notify-sink"
+NOTIFY_CMD=$dir/notify-sink run
+expect_rc 1 && expect_log 'capacity thin-data percent=86.00 CRITICAL threshold=85' && [ "$(grep -c 'ALERT capacity thin-data percent=86.00 critical threshold=85' "$dir/notify.capture")" -eq 1 ] && ok
+
+# 46 metadata at CRIT (61 >= 60): alerted exit 1
+new_case capacity-metadata-crit
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+capacity_fixture '10.00 61.00\n' '100.00\n'
+run
+expect_rc 1 && expect_log 'capacity thin-metadata percent=61.00 CRITICAL threshold=60' && ok
+
+# 47 VG free at WARN (47 < 48) across two VGs: smallest free wins, exit kept
+new_case capacity-vg-warn
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+capacity_fixture '10.00 10.00\n' '100.00\n47.00\n'
+run
+expect_rc 0 && expect_log 'capacity vg-free free_gib=47.00 WARN threshold=48' && ok
+
+# 48 VG free at CRIT (23 < 24): alerted exit 1, no stop-tier note
+new_case capacity-vg-crit
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+capacity_fixture '10.00 10.00\n' '23.00\n'
+run
+expect_rc 1 && expect_log 'capacity vg-free free_gib=23.00 CRITICAL threshold=24' && ! grep -q 'vg-free.*stop_threshold' "$dir/log" && ok
+
+# 49 lvs/vgs genuinely absent from PATH (curated restricted PATH of
+# symlinks to the tools the script needs): skip silently, exit unchanged
+new_case capacity-missing
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+rm -f "$dir/bin/lvs" "$dir/bin/vgs"
+mkdir -p "$dir/restricted"
+for tool in jq flock date cat wc mv mktemp rm mkdir tr cut sed awk; do
+    tool_path=$(command -v "$tool" 2>/dev/null) && ln -sf "$tool_path" "$dir/restricted/$tool"
+done
+ln -sf "$dir/bin/smartctl" "$dir/restricted/smartctl"
+FIXTURE=$dir/fixture PATH=$dir/restricted HWMON_ROOT=$dir/fixture/hwmon \
+    DISK_HEALTH_STATE=$dir/state DISK_HEALTH_LOG=$dir/log \
+    /bin/sh "$SCRIPT" >"$dir/out" 2>&1
+rc=$?
+expect_rc 0 && expect_log 'crc=0(+0)' && ! grep -q 'capacity' "$dir/log" && ok
+
+# 50 garbage lvs/vgs output: skip safely, no alert, no crash, exit kept
+new_case capacity-garbage-output
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+capacity_fixture 'garbage output here\nmore garbage\n' 'not-a-number\n'
+run
+expect_rc 0 && expect_log 'crc=0(+0)' && ! grep -q 'capacity' "$dir/log" && ok
+
+# 51 capacity metrics gauges when metrics enabled and reads succeed
+new_case capacity-metrics
+printf '%s' "$(attrs 0 0 0 37)" > "$dir/fixture/A_sda"
+capacity_fixture '75.16 2.66\n' '100.00\n'
+METRICS_FILE=$dir/metrics.prom run
+expect_rc 0 && expect_log 'capacity thin-data percent=75.16 ok'
+grep -q '^# TYPE disk_health_thin_data_percent gauge$' "$dir/metrics.prom" || fail "metrics lacks thin data TYPE"
+grep -q '^disk_health_thin_data_percent 75.16$' "$dir/metrics.prom" || fail "metrics lacks thin data gauge"
+grep -q '^disk_health_thin_metadata_percent 2.66$' "$dir/metrics.prom" || fail "metrics lacks thin metadata gauge"
+grep -q '^disk_health_vg_free_gib 100.00$' "$dir/metrics.prom" || fail "metrics lacks vg free gauge"
+ok
+
+# 52 kill-switch DISK_HEALTH_CAPACITY=off: CRIT values produce nothing
+new_case capacity-kill-switch
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+capacity_fixture '99.00 99.00\n' '1.00\n'
+CAPACITY=off run
+expect_rc 0 && expect_log 'crc=0(+0)' && ! grep -q 'capacity' "$dir/log" && ok
+
+# 53 env override raises thin-data WARN/CRIT: 86% is ok under the new pair
+new_case capacity-env-override
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+capacity_fixture '86.00 2.66\n' '100.00\n'
+CAP_DATA_WARN=90 CAP_DATA_CRIT=95 CAP_DATA_STOP=99 run
+expect_rc 0 && expect_log 'capacity thin-data percent=86.00 ok' && ok
+
+# 54 garbage env override falls back to the default (80): 84% WARNs
+new_case capacity-env-garbage
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+capacity_fixture '84.00 2.66\n' '100.00\n'
+CAP_DATA_WARN=garbage run
+expect_rc 0 && expect_log 'capacity thin-data percent=84.00 WARN threshold=80' && ok
 
 printf '\n%s passed, %s failed\n' "$pass" "$failed"
 [ "$failed" -eq 0 ]
