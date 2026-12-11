@@ -302,3 +302,65 @@ downs as a safety net). Verified afterwards: no `paperless-*`
 containers, volumes, or networks; temp dir removed; ports
 18081/18082/18083 free (`ss`); `git status` shows only this evidence
 doc on branch `test/v05-backup-restore`. Nothing committed.
+
+## Browser UI execution addendum 2026-12-11 (#92 last open item)
+
+Closes the single remaining NOT RUN item from the second residuals
+run above: **Browser execution of the UI**. Classification labels:
+**LIVE RUN** = executed against a disposable stack / real browser in
+this run; **STATIC/RERUNNABLE** = deterministic check that needs no
+stack (rerun via `tests/paperless/test_browser_ui_offline.py`).
+
+### LIVE RUN - disposable offline stack + headless Chromium
+
+Method: named project `paperless-r92ui`, files `compose.yaml` +
+`compose.profile-a.yaml` + `compose.offline.yaml` (digest-pinned
+Paperless-ngx 3.5.1, profile-A limits), synthetic data only (one
+synthetic superuser, no documents ingested), generated secrets in a
+temp env file never printed, teardown `down -v` in an EXIT trap.
+Three preceding attempts failed at harness level only (inside-poll
+HTTP 400 from the `Host` mismatch against `PAPERLESS_URL`, a CDP
+script regex syntax error, a login-field selector miss); no verdict
+was taken from them. The run below is the evidence run.
+
+| Probe | Command / path | Exit | Actual | Verdict |
+|---|---|---|---|---|
+| Render offline config | `docker compose -p paperless-r92ui --env-file <temp> -f compose.yaml -f compose.profile-a.yaml -f compose.offline.yaml config` | 0 | rendered `PAPERLESS_ENABLE_UPDATE_CHECK: "false"`, `internal: true`, profile-A `mem_limit` 3221225472 / 1073741824 / 268435456, `cpus` 4 / 1 / 0.5 | PASS |
+| Boot stack | same compose `up -d` | 0 | webserver/db/broker up (healthy) | PASS |
+| Login page inside webserver | `docker exec paperless-webserver curl -H 'Host: paperless.local' http://127.0.0.1:8000/accounts/login/` poll | 0 at poll 16 | HTTP 200 (polls before app-ready: 000) | PASS |
+| Create synthetic superuser | `python manage.py createsuperuser --noinput` (creds via exec env, never printed) | 0 | `Superuser created successfully.` | PASS |
+| Flag in webserver env | `docker exec paperless-webserver printenv PAPERLESS_ENABLE_UPDATE_CHECK` | 0 | `false` | PASS |
+| Egress probe inside webserver | `curl https://example.com` | 6 | HTTP 000, `Could not resolve host` (internal network, no DNS/NAT egress) | PASS (no egress) |
+| Network internal | `docker network inspect paperless-r92ui_default` | 0 | `internal=true` | PASS |
+| Served settings payload (HTTP) | authenticated `GET /api/ui_settings/` inside webserver, parsed | 0 | HTTP 200, `update_checking` present, `backend_setting=false` (JSON) | PASS |
+| Host reachability of bridge IP | `curl -H 'Host: paperless.local' http://<webserver-ip>:8000/accounts/login/` from host | 0 | HTTP 200 | PASS |
+| Browser load + login | headless Chromium 156.0.8078.129 (`--headless=new`, CDP port 9223, `--host-resolver-rules MAP paperless.local <webserver-ip>`), driven by a Node 22 CDP script (built-in WebSocket; Playwright is not installed in this environment and was not used). Navigated to `/accounts/login/`, filled fields `name=login` / `name=password`, submitted | CDP_EXIT=0 | `AFTER_LOGIN href=http://paperless.local:8000/dashboard title=Dashboard - Paperless-ngx` | PASS |
+| UI loads | same browser session, navigate `/`, poll DOM, 15 s settle, screenshot | CDP_EXIT=0 | `UI_STATE bodyLen=788`, snippet `Paperless-ngx v3.5.1 ... Paperless-ngx is running!`; screenshot 101656 B, viewed (Dashboard rendered; not committed). `LOCALSTORAGE {}` | PASS - **browser execution** (real Chromium, not bundle-only) |
+| No update-check network call | CDP `Network.requestWillBeSent` capture over login + UI load + 15 s settle | CDP_EXIT=0 | `REQUEST_TOTAL 28`, `GITHUB_OR_UPDATECHECK_REQUESTS []`, `EXTERNAL_REQUESTS []` (no github.com, no update-check URL, nothing off-host) | PASS |
+| Settings payload seen by the browser | CDP `Network.getResponseBody` for `/api/ui_settings/` | CDP_EXIT=0 | `update_checking: {enabled: false, backend_setting: false}` | PASS |
+| Published port under internal network | `ss` for host port 18084 | - | absent, as documented for `internal: true` on Compose 2.26 (browser reached the webserver via its bridge IP, above) | PASS (expected) |
+| Teardown | `docker compose ... down -v` (EXIT trap) | 0 | containers/volumes/network removed; verified afterwards: no `paperless-r92ui` containers, volumes or networks, ports 18084/9223 free | PASS |
+
+`BROWSER_VERDICT uiLoaded=true githubOrUpdateCheck=0 external=0`,
+`CDP_EXIT=0`.
+
+Not run in this addendum, honestly: the bundle-module fallback under
+Node was **not** used (the preferred headless-browser path existed
+and ran, so fallback (2) was unnecessary); ingestion/OCR was not
+exercised (no documents in this run - covered by the runs above);
+a longer dwell than login + load + 15 s settle was not observed.
+
+### STATIC/RERUNNABLE - `tests/paperless/test_browser_ui_offline.py`
+
+Stdlib unittest, no stack/network/browser: asserts the offline
+override pins `PAPERLESS_ENABLE_UPDATE_CHECK=false` and
+`internal: true`, the base image is digest-pinned, profile-A limits
+are present, `docker compose config` renders the same flag/internal/
+limits when Docker is available (skipped otherwise), and this
+addendum keeps the LIVE RUN vs STATIC/RERUNNABLE classification.
+Suite result with this change (2026-12-11): new file alone
+`python3 -m unittest tests.paperless.test_browser_ui_offline -v` ->
+Ran 6 tests, OK, exit 0; full suite separately
+`python3 -m unittest discover -s tests/paperless` -> Ran 66 tests,
+OK, exit 0.
+
