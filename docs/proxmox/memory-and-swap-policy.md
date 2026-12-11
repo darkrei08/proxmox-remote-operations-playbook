@@ -595,3 +595,8 @@ bootloader inspection. NOT VERIFIED: zswap pool-size, stored-page, and
 compression-failure counters on this kernel; `lz4`/`zstd` availability to
 zswap; the bootloader persistence mechanism; zram persistence; and the timing
 of the historical cumulative PSI stalls.
+
+
+## Busy-window measurement addendum (issue #23, 2026-12-11)
+
+The 2026-12-11 busy-window measurements and the four trigger verdicts (all NOT FIRED) are recorded in the separate evidence record [memory-swap-measurement-2026-12-11.md](memory-swap-measurement-2026-12-11.md). Current policy unchanged: status-quo disk swap plus Wave E right-sizing; zswap candidate stays on paper.
