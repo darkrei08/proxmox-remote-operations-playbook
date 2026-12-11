@@ -207,6 +207,100 @@ Thank you.
 - **Syslog alert delivery** of the host `disk-health` monitor (the alert is
   handed to syslog; delivery is not verified).
 
+## 6. Annex: benchmark, per-boot timeline, external research (2026-12-11)
+
+Collected read-only on `2026-12-11` (~09:03 +01:00) for this report: benchmark
+reads are reads only, no write benchmark was run on the live pool. Host load
+was high during the benchmark (load average ~23/29/61, guest running); the
+sequential reads are disk-bound, but treat absolute numbers as indicative.
+
+### 6.1 Sequential read benchmark (2048 MiB direct read per disk)
+
+Command per disk: `ionice -c3 dd if=/dev/<DEV> of=/dev/null bs=1M count=2048
+iflag=direct`, CRC/PHY counters read immediately before and after.
+
+| Disk | Port | Throughput | CRC before -> after | ICRC before -> after | `ata3` exceptions during run |
+|---|---|---|---|---|---|
+| `<DEV_A>` | ata1 | 271 MB/s (7.93 s) | 0 -> 0 | 0 -> 0 | n/a |
+| `<DEV_B>` | ata2 | 279 MB/s (7.69 s) | 0 -> 0 | 0 -> 0 | n/a |
+| `<DEV_SUSPECT>` | ata3 | **136 MB/s (15.77 s)** | 7570 -> 7570 | 3206 -> 3206 | 0 |
+| `<DEV_D>` | ata4 | 280 MB/s (7.66 s) | 0 -> 0 | 0 -> 0 | 0 |
+
+Reading the table: the suspect disk delivers about half the sequential
+throughput of the other three identical-model disks (all four drives share
+model, firmware `SN04`, and healthy SMART). A single idle-priority sequential
+read again added zero CRC on `ata3`, replicating the 20 GB idle result of
+`2026-12-09`: errors grow under pool load, not under one idle sequential
+stream. No benchmark was run under concurrent synthetic load on the live
+pool; that remains gated.
+
+### 6.2 Per-boot timeline (`journalctl -k`, by boot ID)
+
+The current boot is not a training-at-boot failure. `ata3` trains at 6.0 Gb/s
+at boot and only downshifts after an error burst; a 3.0 Gb/s step is visible
+in the cascade but does not hold.
+
+| Time (current boot) | Event |
+|---|---|
+| `2026-11-25 16:42:55` | `ata3: SATA link up 6.0 Gbps (SStatus 133 SControl 300)` |
+| `2026-11-25 16:43:41` | First `ata3.00: exception` (`SErr 0x2c0100`), link retrains at 6.0 Gb/s |
+| `2026-11-26 05:02:09` | Exception burst begins (`SErr 0xc0101`) |
+| `2026-11-26 05:02:27` | First `SATA link up 3.0 Gbps (SStatus 123 SControl 320)` |
+| `2026-11-26 05:02:48` | First `SATA link up 1.5 Gbps (SStatus 113 SControl 310)` - 21 s after the 3.0 step |
+| whole boot | 3015 link-ups at 1.5 Gb/s, 4 at 3.0 Gb/s, 5 at 6.0 Gb/s; 3005 exceptions |
+
+An earlier short boot on `2026-11-25` (~16:39) already shows `ata3` at 1.5 Gb/s
+with 1 exception, so after the first degradation the link may also come up
+slow on later boots. Whether a cold boot retrains 6.0 Gb/s first is `NOT
+VERIFIED` without a new reboot, which stays gated.
+
+### 6.3 SMART/PHY comparison, suspect vs healthy twin
+
+`smartctl -l sataphy` on the suspect disk: ICRC `3206`, R_ERR device-to-host
+data FIS `3239`, R_ERR device-to-host non-data FIS `1829`, COMRESET-induced
+data FIS `3250`, host-to-device `0`. On a healthy identical disk (same model,
+same firmware `SN04`): ICRC `0`, all R_ERR `0`, COMRESET count `9`. The
+suspect disk SMART error log reports `No Errors Logged`, and its extended
+self-tests end `Interrupted (host reset)` (twice) while the short test
+completed without error - consistent with the link resetting mid-test, not
+a media defect. Controller `0000:05:00.1` is an AMD FCH SATA (AHCI 1.0),
+1022:7901 class, behind bridge `00:08.2`; `ahci.mobile_lpm_policy` reads `-1`
+(kernel default), so the persisted `max_performance` is applied by the
+runtime service described in section 2.
+
+### 6.4 External research findings (owner reports; `NOT VERIFIED` on this host)
+
+- **No public port-to-bay map found.** Searched the upstream thread, the
+  OdinsEntropy passthrough-fix repository, and general web sources on
+  `2026-12-11`: no reliable map confirms `ata3` as second bay from the top
+  (`ata3` is a Linux port name, not a bay number - the same caution the
+  search results repeat). Question 1 in section 3 stands.
+- **No public revised-backplane revision identified.** Owner reports on the
+  Unraid forum thread relay that AOOSTAR said the backplane cannot be
+  upgraded (power-draw limit when four HDDs spin up) and that replacements
+  were sent in individual cases; none of this names a revised board revision.
+  Both Reddit threads cited in
+  [sata-aoostar-response-analysis.md](sata-aoostar-response-analysis.md)
+  returned empty on direct fetch (bot wall), so nothing here is quoted from
+  them beyond what that analysis already recorded. Question 2 stands.
+- **No WTR-specific permanent 3.0 Gb/s cap success found in public reports.**
+  The `libata.force=<port>:<gen>` syntax is kernel-documented, and our own
+  timeline (6.2) shows 3.0 Gb/s held for only ~21 s during the degradation
+  cascade on this unit. A forced cap would prevent the 1.5 Gb/s step-down but
+  may keep resetting under load; it remains a gated reboot test, not a
+  validated fix. Some owners instead report `max_performance` alone stopping
+  CRC growth; on this host it did not (section 2).
+- **OdinsEntropy fix is a different fault.** That repository fixes CPU
+  throttling when both controllers are passed through (bus-reset hangs the
+  SMU), verified on a unit with BIOS `0.33` dated `01/28/2026`, drives
+  detached. It says nothing about bays, backplane revisions, or CRC caps.
+  The different BIOS build date for the same version number `0.33` is worth
+  one line to AOOSTAR: which `0.33` build is current for this board?
+- **Workaround of last resort (owner reports):** routing around the onboard
+  SATA/backplane with an M.2 SATA adapter or external HBA, with separate
+  drive power. Not tested here; mentioned only so support knows the
+  alternative under consideration.
+
 ## Private-copy note
 
 Host serials, disk serials, the system UUID, and the private host address
