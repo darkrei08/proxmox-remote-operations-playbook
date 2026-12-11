@@ -364,6 +364,82 @@ pid=12345   # paste the PID of the tunnel you started, nothing else
 kill "$pid"
 ```
 
+## Step 7: Windows as a server (inbound), and RemoteForward
+
+Steps 1-6 make Windows a client of `herdr`: outbound dial, plus eleven
+`LocalForward` ports. Two things stay unproven until Windows also runs its
+own SSH server: running commands *on* Windows from herdr (inbound), and
+`RemoteForward`. Live check 2026-12-11 from herdr: `tailscale ping` to the
+office PC answered via DERP relay at ~68 ms (direct path not established),
+but TCP 22 refused connections, and both `ssh` and `tailscale ssh` failed on
+that same refused dial. Reachable host, stopped server: the signature of a
+non-running `sshd` service.
+
+On the Windows PC, PowerShell **as Administrator**, once:
+
+```powershell
+Get-WindowsCapability -Online -Name 'OpenSSH.Server*'
+# If State is NotPresent, install first (one line):
+# Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+Set-Service sshd -StartupType Automatic
+Start-Service sshd
+Get-Service sshd    # must print Running
+```
+
+The installer adds a firewall rule for inbound TCP 22. With a third-party
+firewall, allow the `sshd` program there instead of opening ports by hand.
+
+Inbound key auth follows the Step 4 pattern, with one Windows trap: for an
+account in the Administrators group, OpenSSH ignores
+`%USERPROFILE%\.ssh\authorized_keys` and reads
+`C:\ProgramData\ssh\administrators_authorized_keys` instead, accepting it
+only when ACLs are restricted to Administrators and SYSTEM (the installer
+creates the file with those ACLs). `tailscale ssh <USERNAME>@<WINDOWS_HOST>`
+needs no key: Tailscale authenticates the user, then dials the local sshd,
+so it starts working as soon as the service runs.
+
+From herdr, inbound direction:
+
+```bash
+ssh -o BatchMode=yes '<USERNAME>@<WINDOWS_IP>' 'hostname'   # key auth
+tailscale ssh '<USERNAME>@<WINDOWS_HOST>' hostname          # Tailscale auth, no key
+```
+
+From Windows, outbound direction (proves the Step 5 config and loaded agent):
+
+```powershell
+ssh -o BatchMode=yes herdr hostname    # must print the server hostname, no prompt
+Test-NetConnection 127.0.0.1 -Port 3002 -InformationLevel Quiet   # via the Step 6 tunnel
+```
+
+### LocalForward vs RemoteForward
+
+| | `LocalForward` (`-L`) | `RemoteForward` (`-R`) |
+|---|---|---|
+| Listener | on the client, loopback | on the server, loopback, requested by the client |
+| Path | connect to client `127.0.0.1:PORT`; SSH carries it to the target as the **server** sees it | connect to server `127.0.0.1:PORT`; SSH carries it back to the target as the **client** sees it |
+| Use here | Step 5: the eleven herdr ports from the Windows browser | reach a service that exists only on/behind the Windows PC from herdr, with no inbound firewall rule: Windows dialed out, so the way back already exists |
+| Config line | `LocalForward 127.0.0.1:3002 127.0.0.1:3002` | `RemoteForward 127.0.0.1:2223 127.0.0.1:22` (example) |
+
+Proof pair (run from herdr; the second `ssh` rides inside the forward, so a
+printed Windows hostname proves the forward carried it):
+
+```bash
+# -L: forward through to the Windows loopback SSH, then log in through it
+ssh -fN -L 127.0.0.1:2222:127.0.0.1:22 '<USERNAME>@<WINDOWS_IP>'
+ssh -p 2222 -o BatchMode=yes '<USERNAME>@127.0.0.1' hostname    # prints the Windows hostname
+
+# -R: ask herdr to listen on 2223 and relay back to the Windows loopback SSH
+ssh -fN -R 127.0.0.1:2223:127.0.0.1:22 '<USERNAME>@<WINDOWS_IP>'
+ssh -p 2223 -o BatchMode=yes '<USERNAME>@127.0.0.1' hostname    # prints the Windows hostname
+```
+
+Stop each test tunnel by its exact PID (Step 6 rules). A permanent
+`RemoteForward` line in the client's Step 5 block publishes that port on
+herdr for every `ssh -fN herdr`; loopback binds need no server change
+(the default `AllowTcpForwarding yes` allows them), while binds beyond
+loopback need `GatewayPorts` server-side.
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
@@ -373,6 +449,9 @@ kill "$pid"
 | PowerShell here-string never ends / parser error | Closing delimiter was indented. PowerShell requires the closing `'@` to start in column 1, and the opening `@'` to end its line with nothing after it | See the example below this table; keep the closing delimiter flush left |
 | Still asks for a password | Wrong effective config, key not installed, unloaded agent, or wrong server user | `ssh -G herdr` (Step 5 check), `ssh-add -l`, `ssh -v herdr` (look for `Offering public key:` then `Authentication succeeded`), server-side `stat` 700/600 and `wc -l` from Step 4. Also confirm `User` matches the account whose `authorized_keys` holds the key |
 | `bind [127.0.0.1]:3002: Address already in use` with `-fN` | An old tunnel (or another program) owns the local port. In a throwaway-sshd test the background child printed this error while the `-fN` parent still exited 0, so the exit code did not report it | Stop the old tunnel (Step 6 owner lookup), then verify with `Test-NetConnection`/`nc`/`ss`. The listener check is authoritative, not `$?` |
+| `Connection refused` on the Windows PC's port 22 from herdr, also via `tailscale ssh` | Host answers (ping/Tailscale OK) but nothing listens on 22: `sshd` stopped or the OpenSSH Server capability not installed | Step 7: install if `NotPresent`, `Set-Service sshd -StartupType Automatic`, `Start-Service sshd`, confirm `Running` |
+| Windows answers `Permission denied (publickey)` although the key is in `%USERPROFILE%\.ssh\authorized_keys` | The account is an administrator: sshd reads `C:\ProgramData\ssh\administrators_authorized_keys` instead, and rejects it if ACLs are wider than Administrators/SYSTEM | Step 7: put the key in `administrators_authorized_keys` and restrict its ACLs to Administrators + SYSTEM only |
+| A `-R` forward never answers on the server | Server refused the bind (`AllowTcpForwarding no`), wrong bind address, or the target is not listening where the *client* sees it | Client `-v` output must show `remote forward success`; confirm the target listens on the client's loopback (`Test-NetConnection` on the client); keep binds on loopback unless `GatewayPorts` is set server-side |
 | `ssh -fN herdr` appears hung on Windows, prompt never returns | Backgrounded ssh keeps the console handles on Windows OpenSSH; the tunnel is usually already listening (observed 2026-12-11) | Check the listener with `Test-NetConnection` (Step 6). Start detached with `Start-Process ssh -ArgumentList '-fN','herdr' -WindowStyle Hidden` |
 | `Permission denied (publickey)` immediately, no prompt | Server rejected the key: wrong user, key line missing, or modes too open (`Authentication refused: bad ownership or modes`, observed in the local test when a path component was world-writable) | Step 4 verify block server-side; `~/.ssh` 700, `authorized_keys` 600, both owned by the login user |
 | `REMOTE HOST IDENTIFICATION HAS CHANGED` | Server reinstalled or address reused; or a stale `known_hosts` entry | Verify the new fingerprint out of band first, then remove only that host's line (`ssh-keygen -R <IP_HERDR>`) and reconnect. Never bypass with `StrictHostKeyChecking no` as a permanent setting |
@@ -411,6 +490,10 @@ against the live host (session transcript, 2026-12-11).
 | Background tunnel start/stop with listener verification (`ss`, `nc`) | PASS | Free local ports bound on start, gone after `kill` of the identified PID |
 | `ExitOnForwardFailure` busy-port behaviour under `-fN` | NOT VERIFIED as an exit-code signal | Background child printed `Address already in use`; parent exited 0 in the test. Documented as: verify the listener |
 | Windows end-to-end on the office PC (agent service, key generation, `ssh-add`, config fix, silent login, detached tunnel) | PASS (operator-run) | Session transcript 2026-12-11: silent `CONNECTION_OK` login with no password prompt, ports 3002 and 9010 `True` via `Test-NetConnection` after a detached restart. Full eleven-port loop after the final restart NOT RUN |
+| Tailscale reachability herdr -> office Windows PC | PASS, relay only | `tailscale ping` 2026-12-11: pongs via DERP relay ~68 ms, direct connection not established (exit 1); traffic is relayed, not direct |
+| TCP 22 / `sshd` inbound on the office Windows PC | FAIL-observed | `nc` and `ssh` 2026-12-11: `Connection refused` on the Windows Tailscale address port 22; `tailscale ssh` fails on the same dial. Cause: `sshd` not running. Fix: Step 7 |
+| Eleven forwarded services listening on herdr | PASS | `ss -tln` per port 2026-12-11: all eleven ports LISTEN on 127.0.0.1 |
+| Live `-L`/`-R` proof through the Windows sshd (`:2222`/`:2223` pair) | NOT RUN | Blocked on the `sshd` row above; exact commands in Step 7 |
 | macOS Keychain flags, KeePassXC settings path | NOT RUN | No macOS machine available; quoted from cited vendor documentation |
 | `keepassxc-cli` installed on this host | NOT RUN | Headless host; package contents verified from the downloaded `.deb` only (`dpkg -c`) |
 
