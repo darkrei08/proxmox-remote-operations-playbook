@@ -8,12 +8,13 @@
 # curl inside the webserver returned 200), so the base no longer sets
 # internal networks.
 # Secrets come from .env only (see .env.example); never hardcode them here.
+# Multi-instance (STAB-02): no hardcoded container_name/hostname; name
+# every deployment with Compose project (docker compose -p <project>)
+# so containers, networks and volumes stay project-scoped and disjoint.
 services:
   webserver:
     # Tag + digest pin (verified from the registry 2026-12-10, issue #87).
     image: ghcr.io/paperless-ngx/paperless-ngx:3.5.1@sha256:8508853b8a0f8394074260957d0be186c8c64f346973b24a7583de4580f306b9
-    container_name: paperless-webserver
-    hostname: paperless-webserver
     restart: unless-stopped
     depends_on:
       db:
@@ -52,8 +53,6 @@ services:
 
   db:
     image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
-    container_name: paperless-db
-    hostname: paperless-db
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-paperless}
@@ -70,8 +69,6 @@ services:
 
   broker:
     image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
-    container_name: paperless-broker
-    hostname: paperless-broker
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
