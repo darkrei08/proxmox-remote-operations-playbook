@@ -7,6 +7,11 @@ notification was sent, no mail command was invoked, and nothing was
 changed on either system.** End-to-end delivery to an operator mailbox
 remains `NOT VERIFIED` on every path below; what this document proves is
 how far the configured path can be traced before that unverified hop.
+Section D execution update (`2026-12-11`): the section D pack was
+executed under its approval with the operator-approved local-mbox
+remap recorded in section D steps 3 and 7; step 8 observation is
+pending the next scheduled `06:17` run. Sections A-C remain the
+pre-execution record.
 
 Inputs read first: [disk-health-deployment-evidence.md](disk-health-deployment-evidence.md)
 (Wave B inventory, the N1 gated steps, and the N2/N3 appends),
@@ -222,6 +227,10 @@ wrapper receives smartd's warning on stdin/argv exactly like the stock
 script and forwards it to the fixed recipient via `/usr/sbin/sendmail`.
 Everything after the exec hop is then identical to the collector
 wrapper in section D, so both paths share one tested mail shape.
+Remap note (`2026-12-11`): if this wrapper is installed, it must use
+the same local mbox-append shape as the remapped collector wrapper in
+section D step 3; the sendmail-to-root shape must not be used, because
+that forward bounces identically (section D step 7 evidence).
 
 Interaction with the collector (no double-alert policy): smartd owns
 device-fault *events* (SMART health/predictive-failure classes emitted
@@ -245,8 +254,16 @@ decision; nothing is flushed silently.
 
 ## D. Consolidated collector deploy pack (ONE gated unit)
 
-This is the single approval-gated install unit for N1-N4. Nothing in
-it was executed in this ticket. The artifact is the current repo
+This is the single approval-gated install unit for N1-N4. It was
+executed `2026-12-11` under this approval, with the operator-approved
+remap recorded in steps 3 and 7 below; step 8 is pending by calendar.
+As-deployed record (`2026-12-11`): the installed collector SHA-256
+equals the pinned table value below; cron env
+`DISK_HEALTH_NOTIFY_CMD` and
+`DISK_HEALTH_METRICS_FILE=/var/log/disk-health.prom` are in place and
+the schedule line is untouched; a backup of the previous script, cron
+file, and old wrapper is kept on the host under `/root` in a dated
+`2026-12-11` directory, mode `700`. The artifact is the current repo
 script, which already contains all four changes offline: N1 stdin
 notify hook (`DISK_HEALTH_NOTIFY_CMD`), N2 per-class temperature
 thresholds, N3 optional metrics textfile (`DISK_HEALTH_METRICS_FILE`),
@@ -283,19 +300,29 @@ Install steps (each under the one approval below):
    owner-execute bit is required because the collector (and smartd, for
    its wrapper) execs this path directly, so a non-executable mode
    would fail permission-denied at first delivery, while `0700` stays
-   root-only because cron and smartd run as root. Shape
-   (text only; the recipient literal is written only into this host
-   file at gate time and appears nowhere in the repo):
+   root-only because cron and smartd run as root. As deployed
+   `2026-12-11` (operator-approved remap), the installed shape is a
+   local mbox append, not a sendmail submission (text only; no
+   recipient address exists on this path):
 
    ```sh
    #!/bin/sh
-   { printf 'Subject: disk-health alert\n\n'; cat; } \
-     | exec /usr/sbin/sendmail <fixed-recipient-only-on-host>
+   exec 9>>/var/mail/diskhealth-alerts
+   flock 9
+   { printf 'From_ disk-health-notify\n';
+     printf 'Subject: disk-health alert\n\n'; cat; } >&9
    ```
 
-   The wrapper reads the alert line the collector pipes to its stdin
-   (the N1 contract: one executable path, no arguments) and submits it
-   to the local postfix shim for the one fixed recipient.
+   The mbox at `/var/mail/diskhealth-alerts` is root-owned and
+   owner-only. The wrapper reads the alert line the collector pipes
+   to its stdin (the N1 contract: one executable path, no arguments),
+   appends the `From_` separator, the `Subject:` line, then the alert
+   stdin verbatim to that mbox under `flock`. No postfix hop, no
+   forward. Why remapped: the original sendmail-to-root path failed
+   arrival - the local hop showed `status=sent` via the
+   `proxmox-mail-forward` class, then the forwarded copy bounced at
+   the external mailbox (`dsn 5.7.1`) minutes later, same message-id
+   on both hops (step 7 evidence).
 4. Add the cron environment to `/etc/cron.d/disk-health`, keeping the
    existing schedule line byte-identical:
 
@@ -319,12 +346,24 @@ Install steps (each under the one approval below):
    unchanged. A quiet run (sink empty, exit 0) is a pass, not a gap.
 7. One approved real delivery: invoke the installed wrapper once with
    a synthetic test line (not a collector run, so baselines cannot be
-   disturbed), then B1-style evidence: queue back to class 0, journal
-   +1 `sent` class, 0 new `deferred`/`bounced`, operator confirms
-   arrival. The B2/B3 sends may be bundled under the same approval.
+   disturbed). Remapped-path evidence (`2026-12-11`, proven): the mbox
+   contained the synthetic test line; then a collector run with temp
+   state/log paths emitted the genuine capacity `CRITICAL` alert
+   (vg-free below threshold) through the installed wrapper into the
+   mbox; mail queue class 0 throughout; real collector state
+   checksums unchanged by the temp-path runs; no bounce generated on
+   this path. Pre-remap attempt (failed arrival): the original
+   postfix-class evidence (local hop `status=sent` via the
+   `proxmox-mail-forward` class, then the forwarded copy bounced at
+   the external mailbox, `dsn 5.7.1`, minutes later, same message-id
+   on both hops) describes that attempt only; per the abort criteria
+   below, the arrival requirement was not met by that path. The
+   B2/B3 sends may be bundled under the same approval.
 8. Observe the next scheduled `06:17` run: exit contract unchanged,
-   alert (if any) in journal and mailbox, metrics timestamp fresh if
-   enabled, queue empty.
+   alert (if any) in the local mbox, metrics timestamp fresh if
+   enabled, queue empty. Status as of `2026-12-11`: **PENDING - not
+   yet observed, due next morning at the next scheduled `06:17`
+   run; not claimed as done.**
 
 Abort conditions (stop at any step, leave the backup in place, report
 class counts): artifact checksum mismatch at any point; offline gate
@@ -338,7 +377,11 @@ Rollback (exact, text only): restore script and cron file from the
 step-1 backup (`cp -a` of both files back to `/usr/local/bin/` and
 `/etc/cron.d/`), remove `/usr/local/bin/disk-health-notify`, verify
 restored script `sha256sum` against the backup checksum, confirm
-exactly 1 cron entry and no `DISK_HEALTH_*` env lines remain. CRC
+exactly 1 cron entry and no `DISK_HEALTH_*` env lines remain. On
+the remapped path the rollback is unchanged in effect: restore the
+backup script and cron file and remove the wrapper; the
+`/var/mail/diskhealth-alerts` mbox file may remain or be removed,
+by operator choice. CRC
 baseline files are **retained untouched** throughout (same
 one-number-per-disk format in both versions; no baseline reset), and
 the metrics file, if created, is left in place or removed by explicit
@@ -349,7 +392,7 @@ Approval sentence template (the one gated unit; fill the date only):
 
 > Approve the N5 consolidated pack as written on <date>: install
 > `disk-health.sh` SHA-256 `2b0e4e0ffbd6...` (prefix) with the
-> root-only notify wrapper (mode `0700`, fixed recipient host-only),
+> root-only notify wrapper (mode `0700`, local mbox delivery to a root-owned owner-only mbox),
 > cron env `DISK_HEALTH_NOTIFY_CMD` (and optional
 > `DISK_HEALTH_METRICS_FILE`), the synthetic sink checks, one real
 > test send per path (PVE target, PBS target-or-observation, smartd),
