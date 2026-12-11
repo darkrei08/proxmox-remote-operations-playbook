@@ -1,8 +1,8 @@
 # AOOSTAR support report: WTR PRO (AMD 5825U) `ata3` SATA downgrade
 
 Status: support-ready evidence bundle and draft, dated `2026-12-11`. Local
-documentation only. Nothing was sent, posted, or committed to the host for
-this report; the live evidence below was collected read-only.
+documentation only: no host change was made, and nothing was sent or posted
+externally; the live evidence below was collected read-only.
 
 | Item | Value |
 |---|---|
@@ -53,8 +53,9 @@ Commands: `cat /sys/class/ata_link/link<N>/sata_spd{,_limit}`,
 
 ### 1.3 SMART and PHY state
 
-Suspect disk: `<DISK_MODEL>` (Seagate Exos X16 family, 14 TB, SATA 3.3,
-firmware `<DISK_FIRMWARE: to-collect-if-needed>`); serial `<DISK_SERIAL_SUSPECT>`.
+Suspect disk: Seagate Exos X16 `ST14000NM001G-2KJ103`, 14 TB, SATA 3.3,
+firmware `SN04` (the other three disks are the same model and firmware);
+serial `<DISK_SERIAL_SUSPECT>`.
 
 | Counter | Suspect (`ata3`) | Other three disks |
 |---|---|---|
@@ -86,9 +87,10 @@ ring had already rotated, so the journal is the record):
 | Exceptions in the last 24 h at collection | `0` |
 | Signature | `Emask 0x10 (ATA bus error)`, `SError: { RecovData UnrecovData 10B8B BadCRC }`, `irq_stat 0x08000000, interface fatal error`, `action 0x6 frozen`, then `SATA link up 1.5 Gbps (SStatus 113 SControl 310)`, `configured for UDMA/33` |
 
-The whole challenge for support is that the media is clean and only transport
-fails: CRC/PHY errors grow under load, the link trains only at 1.5 Gb/s, and
-the disk itself passes SMART with zero reallocated or pending sectors.
+The challenge for support is the split between media and transport: CRC/PHY
+errors grow under load, the link trains at 6.0 Gb/s at boot and downshifts to
+1.5 Gb/s after error bursts, and the disk itself passes SMART with zero
+reallocated or pending sectors.
 
 ### 1.5 Behaviour under load and idle
 
@@ -97,14 +99,16 @@ the disk itself passes SMART with zero reallocated or pending sectors.
   (see [ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md)).
 - Under normal pool load: the CRC counter grew over the documented timeline
   (`7411` -> `7485` -> `7570` between `2026-12-07` and `2026-12-09`); it has
-  not grown since, but the link never retrains above 1.5 Gb/s on this boot.
+  not grown since. The link has stayed at 1.5 Gb/s since `2026-11-26 05:02`
+  on this boot (see 6.2), with zero new exceptions in the 24 hours before
+  collection.
   Compare deltas over a known interval, never the absolute cumulative value.
 
 ## 2. Change log: what was tried
 
 | Date | Change | Result |
 |---|---|---|
-| `2026-12-07 ~16:41` | LPM policy set to `max_performance` on the suspect port, then persisted on all four ports and at boot via `sata-lpm-max.service` (oneshot, enabled and active at collection; the kernel option `ahci.mobile_lpm_policy=1` is ignored on these ports, so a runtime write is used) | One trigger removed (18.3 clean hours, then a 14-minute burst of 72 hard resets); the CRC counter still moved `7485` -> `7570`. LPM is necessary, not sufficient |
+| `2026-12-07 ~16:41` | LPM policy set to `max_performance` on the suspect port, then persisted on all four ports and at boot via `sata-lpm-max.service` (oneshot, enabled and active at collection; the kernel option `ahci.mobile_lpm_policy=1` is ignored on these ports, so a runtime write is used) | One trigger removed (18.3 clean hours, then a 14-minute burst of 72 hard resets); the CRC counter still moved `7485` -> `7570`. LPM did not prevent the downshift on this unit |
 | `2026-12-08` | Host-side daily monitor installed (`disk-health.sh`, cron `17 6 * * *`): one log line per disk, syslog alert on CRC growth or non-zero media counters | First run recorded `crc=7485(+0)` on the suspect disk and `crc=0(+0)` on the others; delivery of the syslog alert is not verified |
 | `2026-12-09` | Runtime attempt to raise the link: `echo "3.0 Gbps" > sata_spd_limit` | `Permission denied` (file is `-r--r--r--` on kernel `7.0.14-30-pve`); the limit is read-only at runtime in libata and is read only at link configuration/reset, so a boot parameter (`libata.force=<port>:<gen>`; token to verify on the host before use) plus a reboot is the only route. No reboot was performed: the test is `BLOCKED` on operator approval |
 | `2026-12-09` | The same 20 GB idle read at 1.5 Gb/s (final confirmation) | Zero new CRC/PHY errors; link stayed at 1.5 Gb/s |
@@ -118,7 +122,8 @@ is gated in [sata-link-recovery-plan.md](sata-link-recovery-plan.md) and
 ## 3. Questions for AOOSTAR
 
 1. **Bay numbering.** Community reports say the fault is always the second bay
-   from the top. Is `ata3` (port 1 of `05:00.1`) the second bay from the top on
+   from the top, and field notes put bay 1 at the bottom and bay 4 at the top,
+   so second-from-top would be bay 3. Is `ata3` (port 1 of `05:00.1`) bay 3 on
    the AMD WTR PRO? We have not proved the physical bay number on this host
    (the LED/blink test in [sata-link-recovery-plan.md](sata-link-recovery-plan.md)
    is still pending) and are asking for the official port-to-bay map so we can
@@ -128,88 +133,123 @@ is gated in [sata-link-recovery-plan.md](sata-link-recovery-plan.md) and
    is a design error. Does a revised backplane revision exist, or are
    replacements the same board? If a revised revision exists, what is its part
    revision code and how is it identified on the board silkscreen?
-3. **Official case channel for Italy.** What is the official support contact
-   (email or portal) and case process for a customer in Italy, and which
-   evidence bundle do you want filed with the case: host serial (note ours is
-   unset, see 1.1), BIOS version, kernel/dmesg extract, CRC delta over a known
-   interval, photos of the backplane, purchase invoice?
-4. **3.0 Gb/s cap validation.** Several owners report capping the link at
-   3.0 Gb/s via `libata.force=<port>:3.0G` is stable. With a 14 TB HDD (well
-   under 3 Gb/s sequential) that would remove the throughput loss at 1.5 Gb/s.
-   Has AOOSTAR validated that workaround on the AMD board, and is it supported?
+3. **Case handling for Italy.** The after-sales address published on
+   aoostar.com is `aoostar-shop@outlook.com`, with a 12-month warranty and
+   the buyer bearing return shipping after six months (see 6.5). Please
+   confirm coverage and shipping for this purchase, whether a part can be
+   shipped instead of returning the whole unit, and which evidence bundle
+   you want filed: host serial (note ours is unset, see 1.1), BIOS version,
+   kernel/dmesg extract, CRC delta over a known interval, photos of the
+   backplane, purchase invoice.
+4. **3.0 Gb/s cap validation.** No public WTR-specific report confirms that a
+   forced 3.0 Gb/s cap is a stable permanent fix (see 6.4 and 6.5); the
+   `libata.force=3:3.0G` syntax itself is kernel-documented. With a 14 TB HDD
+   (well under 3 Gb/s sequential) a stable 3.0 Gb/s cap would remove the
+   throughput loss at 1.5 Gb/s. Has AOOSTAR validated that workaround on the
+   AMD board, and is it supported? On this unit 3.0 Gb/s held for only about
+   21 seconds during the November cascade (see 6.2).
 5. **Firmware fix.** Is any BIOS/firmware update planned or available for the
    backplane trace or the AHCI link training on the AMD WTR PRO, and if so
-   which version addresses `ata3`?
+   which version addresses `ata3`? Two related BIOS questions: should
+   `Aggressive SATA Device Sleep` be Disabled (field dumps show it at Auto),
+   and which build of BIOS `0.33` is current, given the two build dates in
+   the field (ours `02/06/2025`, another unit `01/28/2026`)?
 
 ## 4. Ready-to-send email draft
 
 To: aoostar-shop@outlook.com
-Subject: WTR PRO 5825U - ata3 stuck at 1.5 Gb/s, CRC 7570, half throughput - support case request (order <ORDER_NUMBER>)
+Subject: WTR PRO 5825U support case: ata3 at 1.5 Gb/s with CRC errors (order <ORDER_NUMBER>)
 
-Hello AOOSTAR Support,
+Hello AOOSTAR support team,
 
-I am opening a support case for my WTR PRO (AMD Ryzen 7 5825U, purchased
-<PURCHASE_DATE>, order <ORDER_NUMBER>). Exactly one SATA port fails: `ata3` /
-`host2` (port 1 of AHCI function `0000:05:00.1`) is down to 1.5 Gb/s while the
-other three links run at 6.0 Gb/s. The four disks are identical Seagate Exos
-X16 14 TB (firmware SN04) in a TrueNAS pool under Proxmox VE 9.3.1.
+I bought a WTR PRO with the Ryzen 7 5825U (order <ORDER_NUMBER>). I would
+like to open a support case for a SATA port fault.
 
-Measured evidence (full bundle attached, sections 1 and 6):
+The drive on ata3 (host2, port 1 of controller 0000:05:00.1) negotiates
+1.5 Gb/s. The other three ports run at 6.0 Gb/s. All four drives are the
+same model, Seagate Exos X16 14 TB with firmware SN04, and SMART reports
+PASSED on all four, with zero reallocated, pending, and offline
+uncorrectable sectors. The attached bundle (sections 1 and 6) has the full
+measurements. The numbers that matter:
 
-- BIOS 0.33 dated 02/06/2025, kernel 7.0.14-30-pve. Suspect disk serial
-  `<DISK_SERIAL_SUSPECT>`: SMART PASSED, 0 reallocated / 0 pending /
-  0 offline-uncorrectable, but UDMA_CRC_Error_Count 7570 (growth
-  7411 -> 7485 -> 7570 tracked over 2026-12-07..09); the other three disks
-  are at CRC 0. PHY counters: ICRC 3206, R_ERR device-to-host data FIS 3239,
-  non-data FIS 1829, host-to-device 0.
-- Kernel: 3005 `ata3.00: exception` (`Emask 0x10`, `SError: { RecovData
-  UnrecovData 10B8B BadCRC }`) and 3005 hard resets on the current boot;
-  8847 failed READ FPDMA QUEUED commands. The link trains at 6.0 Gb/s at
-  boot, then cascades 6.0 -> 3.0 -> 1.5 Gb/s within 21 seconds during an
-  error burst (2026-11-26 05:02) and stays at 1.5 Gb/s.
-- Benchmark (2048 MiB direct sequential read per disk, idle priority):
-  healthy disks 271 / 279 / 280 MB/s, suspect disk 136 MB/s. CRC delta
-  during idle reads was 0 (also on a 20 GB read) - errors grow under pool
-  load, not on an idle stream - so the media is clean and only transport
-  fails.
-- Already tried: link power management set to `max_performance` on all four
-  ports and persisted at boot; the CRC counter still moved afterwards.
-  `sata_spd_limit` is read-only at runtime, so raising the link needs
-  `libata.force=3:3.0G` plus a reboot, which I have not done without your
-  guidance. No disk swap, reseat, or backplane work has been done either.
+- UDMA_CRC_Error_Count is 7570 on the ata3 drive and 0 on the other three.
+  I recorded 7411, then 7485, then 7570 between Dec 7 and Dec 9, 2026. It
+  has not moved since Dec 9.
+- PHY counters on the ata3 drive read ICRC 3206, R_ERR device-to-host 3239
+  for data FIS and 1829 for non-data FIS, and 0 host-to-device. A healthy
+  drive of the same model reads 0 on every one of those counters.
+- This boot, the kernel logged 3005 ata3 exceptions and 3005 hard resets.
+  The first was Nov 25 at 16:43, the last Dec 9 at 05:01. I collected the
+  evidence on the morning of Dec 11, and there had been no ata3 exceptions
+  in the previous 24 hours.
+- The link trains at 6.0 Gb/s when the host boots. On Nov 26 at 05:02,
+  during an error burst, it stepped down to 3.0 Gb/s and then to 1.5 Gb/s
+  21 seconds later. It has stayed at 1.5 Gb/s since.
+- A direct sequential read of 2048 MiB (idle I/O priority, one stream) took
+  15.8 seconds on the ata3 drive, which is 136 MB/s. The other three drives
+  took 7.7 to 7.9 seconds, 271 to 280 MB/s. Those reads, and a 20 GB idle
+  read on Dec 9, added no CRC errors. The counter grew during normal pool
+  load. Media counters are zero on all four drives. The counters that moved
+  are link counters.
 
-Context from other owners: SESNut reports this on the AMD version in the
-second bay from the top and replacement backplanes not fixing it; with bay 1
-at the bottom that would be bay 3. Two owners also report AOOSTAR confirming
-a backplane power design limit and that the backplane cannot be upgraded.
-Our drives (4 x 14 TB, cold boot fine) are within the 22 TB rating, so
-spin-up inrush does not look like our fault path - the link fault above is.
+System details: BIOS 0.33 dated 02/06/2025, kernel 7.0.14-30-pve, Proxmox
+VE 9.3.1. The drives sit in a TrueNAS pool on the host.
 
-Please confirm, and assign a case number:
+I have set link power management to max_performance on all four ports and
+persisted that at every boot. The CRC counter still moved from 7485 to 7570
+after that change. I have not rebooted with libata.force, swapped drives
+between bays, reseated connectors, or opened the chassis. The pool is live,
+so I would rather have your guidance before any of those steps. One thing I
+checked already: sata_spd_limit is read-only at runtime in libata, so a
+3.0 Gb/s cap needs libata.force=3:3.0G on the kernel command line plus a
+reboot.
 
-1. Port-to-bay map: is `ata3` bay 3 (second from the top)? I can run the LED
-   test to prove the physical bay if you want that recorded.
-2. Does a revised backplane revision exist (part/revision code, how to
-   identify it), or are replacements the same board? Given the reports
-   above, what remedy do you offer for this fault?
-3. Is a forced 3.0 Gb/s cap (`libata.force=3:3.0G`) validated/supported on
-   the AMD board? On our unit 3.0 Gb/s held only ~21 s during the cascade,
-   so I want your position before rebooting with it on a live pool.
-4. BIOS: should `Aggressive SATA Device Sleep` be Disabled? And which build
-   of BIOS 0.33 is current - ours is dated 02/06/2025, another owner's 0.33
-   is dated 01/28/2026. Is there a newer BIOS/firmware for link training?
-5. Warranty handling for Italy: purchase date above, please confirm
-   coverage and who bears return shipping, and whether a part can be
-   shipped instead of returning the whole unit.
+Other owners have reported similar faults on the AMD model. SESNut writes
+that it is always the second bay from the top and that replacement
+backplanes did not fix it. Field notes from another owner put bay 1 at the
+bottom and bay 4 at the top, which would make the second bay from the top
+bay 3. That owner's bay 3 case happened with link power management on,
+under a burn-in tool. Ours happened with power management off. Two owners
+also report that AOOSTAR confirmed a power limit on the SATA backplane and
+said the backplane cannot be upgraded. Those are owner reports, and I have
+written them here as reports, so please correct me where they are wrong.
 
-Evidence I can send with the case: host UUID `<HOST_UUID>` (note: the DMI
-serial fields on this unit read `Default string`, so I will attach the
-order invoice and a photo of the case label as `<HOST_SERIAL>` proof), full
-`smartctl -x` for the suspect and one healthy disk, journal extract,
-CRC/PHY deltas over known intervals, and backplane photos after a planned
-power-down. Tell me if different or additional evidence is required.
+My 14 TB drives are under the 22 TB rating you publish for this box, and all
+four cold boot without hangs. I am asking about the link fault above.
 
-Thank you. I can supply the full bundle as soon as you confirm the case.
+Questions:
+
+1. Can you confirm the official port-to-bay map? Is ata3 physically bay 3?
+   I can run the LED test with the storage guest stopped and record the bay
+   on this unit if that helps.
+2. Is there a revised backplane revision for the 4-bay SATA board? If yes,
+   what is the part or revision code, and how do I identify it on the
+   board? If replacements are the same board, what remedy do you offer for
+   this fault?
+3. Is a forced 3.0 Gb/s cap, libata.force=3:3.0G, validated or supported on
+   the AMD WTR PRO? On this unit 3.0 Gb/s held for about 21 seconds during
+   the November cascade, which is why I want your position before I reboot
+   a live pool with that parameter.
+4. Two BIOS questions. Should Aggressive SATA Device Sleep be set to
+   Disabled on this board? Field dumps of the 5825U BIOS show it at Auto
+   for both ports. And which build of BIOS 0.33 is current: mine is dated
+   02/06/2025, and one other owner's 0.33 is dated 01/28/2026. Is a newer
+   BIOS available for SATA link training?
+5. I bought this unit in Italy on <PURCHASE_DATE>. Please confirm warranty
+   coverage and return shipping costs, and whether a replacement part can
+   be shipped instead of returning the whole unit.
+
+One identification problem on my side: the DMI serial fields on this unit
+(system, baseboard, chassis) all read "Default string". I will identify the
+unit with the order invoice, a photo of the case label, and the system UUID
+<HOST_UUID> in the attached bundle. The suspect drive serial is
+<DISK_SERIAL_SUSPECT>. I can also send full smartctl output for the suspect
+drive and one healthy drive, a journal extract, and backplane photos after
+a planned power-down. Please assign a case number and tell me if you need
+anything else.
+
+Regards,
+<YOUR_NAME>
 
 ## 5. NOT VERIFIED list
 
@@ -321,8 +361,7 @@ runtime service described in section 2.
   one line to AOOSTAR: which `0.33` build is current for this board?
 - **Workaround of last resort (owner reports):** routing around the onboard
   SATA/backplane with an M.2 SATA adapter or external HBA, with separate
-  drive power. Not tested here; mentioned only so support knows the
-  alternative under consideration.
+  drive power. Not tested here and not proposed in the email draft.
 
 ### 6.5 Deep online research (2026-12-11, primary sources read directly)
 
@@ -411,6 +450,8 @@ Host serials, disk serials, the system UUID, and the private host address
 were collected read-only on `2026-12-11` and are held in the operator's
 private copy (`/tmp/aoostar-support-private.md`, mode 600), never in Git. In
 this public document they appear as `<HOST_SERIAL>`, `<HOST_UUID>`,
-`<DISK_SERIAL_SUSPECT>`, `<DISK_MODEL>`, and `<DISK_FIRMWARE: ...>`. The
+`<DISK_SERIAL_SUSPECT>`, and in the email draft also `<ORDER_NUMBER>`,
+`<PURCHASE_DATE>`, and `<YOUR_NAME>`. Disk model and firmware are public
+values and are stated openly. The
 public document was privacy-scanned and its relative links verified before
 the local commit; nothing was pushed, merged, posted, or sent.
