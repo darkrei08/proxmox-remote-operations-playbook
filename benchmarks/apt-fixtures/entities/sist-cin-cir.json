@@ -1,0 +1,48 @@
+{
+  "expected_duplicate_pair": {
+    "confidence_synthetic": 0.87,
+    "confidence_threshold_synthetic": 0.95,
+    "matching_keys_synthetic": [
+      "normalised_name",
+      "municipality_synthetic"
+    ],
+    "record_ids": [
+      "sist-001",
+      "sist-002"
+    ],
+    "relation": "fuzzy_duplicate_candidate",
+    "requires_human_confirmation": true
+  },
+  "fixture_kind": "sist-cin-cir-entities",
+  "records": [
+    {
+      "code_synthetic": "SIST-SYNTH-0001",
+      "entity_id": "sist-001",
+      "kind": "sist_structure",
+      "municipality_synthetic": "Comune Sintetico Uno",
+      "name_synthetic": "Struttura Sintetica Alpha"
+    },
+    {
+      "code_synthetic": "SIST-SYNTH-0002",
+      "entity_id": "sist-002",
+      "kind": "sist_structure",
+      "municipality_synthetic": "Comune Sintetico Uno",
+      "name_synthetic": "Struttura Sintetica Alfa"
+    },
+    {
+      "code_synthetic": "CIN-SYNTH-0001",
+      "entity_id": "cin-001",
+      "kind": "cin_host",
+      "name_synthetic": "Host Sintetico Uno",
+      "structure_ref_synthetic": "SIST-SYNTH-0001"
+    },
+    {
+      "code_synthetic": "CIR-SYNTH-0001",
+      "entity_id": "cir-001",
+      "host_ref_synthetic": "CIN-SYNTH-0001",
+      "kind": "cir_operator",
+      "name_synthetic": "Operatore Sintetico Uno"
+    }
+  ],
+  "synthetic": true
+}

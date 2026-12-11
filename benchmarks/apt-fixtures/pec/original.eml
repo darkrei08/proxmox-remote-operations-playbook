@@ -1,0 +1,20 @@
+From: mittente-sintetico@pec.example.invalid
+To: suap-sintetico@pec.example.invalid
+Subject: Pratica sintetica APT-SPEC 001
+Date: Fri, 11 Dec 2026 09:00:00 +0100
+Message-ID: <apt-synthetic-original-001@pec.example.invalid>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="APT-SYNTHETIC-ORIGINAL"
+
+--APT-SYNTHETIC-ORIGINAL
+Content-Type: text/plain; charset="utf-8"
+
+Messaggio originale sintetico APT-SPEC. Nessun indirizzo, nome o
+documento reale. La correlazione con le ricevute e per Message-ID.
+protocollo allegato pratica ricevuta ricevuta registro protocollo registro
+--APT-SYNTHETIC-ORIGINAL
+Content-Type: text/plain; charset="utf-8"
+Content-Disposition: attachment; filename="istanza-sintetica.txt"
+
+Istanza sintetica APT-SPEC (fixture, nessun valore reale).
+--APT-SYNTHETIC-ORIGINAL--

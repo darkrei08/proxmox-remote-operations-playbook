@@ -1,6 +1,17 @@
 # Paperless to Second Brain connector contract
 
-**Status:** Specification (WF-09, issue #72). The implementation lives in
+**Status:** Specification (WF-09, issue #72), implementation landed
+2026-12-11 in `pi-second-brain-backend` PR #1 (`feat/paperless-connector`,
+Tier T core: client, sync engine, in-memory store, 16 tests over the
+section-6 list; Postgres adapter NOT RUN - interface only). Live
+addenda 2026-12-11 (disposable v3.5.1 stack): trash route literal is
+`GET /api/trash/` (200, paginated, `deleted_at` per row); `DELETE`
+soft-delete does **not** bump `modified` (full id-set diff is therefore
+the only reliable deletion detector, as section 1 assumed); API v10 root
+carries `content` + `versions[]` (per-version `checksum`, no root
+checksum), permissions field is `permissions`. Live webhook delivery
+NOT RUN (workflow created via API, no POST observed within ~150 s -
+params-mode/host-routing cause undetermined). The implementation lives in
 `pi-second-brain-backend`, never here (WF-01). **Evidence:** Paperless facts are `PASS-static`
 - verified at tag v3.5.1 via `gh api …/contents/…?ref=v3.5.1`, no live instance (**NOT RUN**).
 Backend capabilities (SHA-256 identity, 1200-char segmentation, parser normalisation,

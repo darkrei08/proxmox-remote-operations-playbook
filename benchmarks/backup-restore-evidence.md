@@ -148,16 +148,84 @@ Run provenance: implementation run `659034b4`, independent review
 | Acceptance item | Status |
 |---|---|
 | Restore reproduces documents + document hashes | **PROVEN** (B count 3/3, checksum + content_len MATCH per doc) |
-| Restore reproduces exported `manifest.json` | **NOT PROVEN** - B was never re-exported; document checksums were compared, the manifest artifact itself was not reproduced or hash-compared |
+| Restore reproduces exported `manifest.json` | **NOT PROVEN** - B was never re-exported; document checksums were compared, the manifest artifact itself was not reproduced or hash-compared -> **SUPERSEDED 2026-12-11 (residuals R1): PROVEN content-equal, NOT byte-identical** - B re-exported, 226/226 entries, only 3 `fields.modified` timestamps differ (see Residuals run) |
 | Offline pipeline (ingest + OCR with egress disabled) | **PROVEN** for consume-dir ingestion + OCR text (2/2 with content via exec-curl API) |
-| Retrieval/search explicitly exercised | **PARTIAL** - documents were fetched by count/content via the API; the search endpoint was not exercised |
-| Update check never on processing path | **NOT VERIFIED** - no update-check behaviour was observed or tested in either run |
-| Per-deployment backup sets | **NOT PROVEN beyond one set** - one backup set from A was produced and restored into B (different secret); no second deployment's set or set-isolation proof was attempted |
-| Cross-deployment restore refused | **NOT SATISFIED beyond double-import** - A->B restore succeeded by design (native importer); only the double-import-into-non-empty-B guard was observed (exit 1 crash-refusal). Refusal toward a third/non-empty deployment: NOT RUN (above) |
+| Retrieval/search explicitly exercised | **PARTIAL** - documents were fetched by count/content via the API; the search endpoint was not exercised -> **SUPERSEDED 2026-12-11 (residuals R2): PROVEN for simple-term search** - `search=` returned the content-word hits, nonsense control returned 0; `query=` returned 0 for the same terms |
+| Update check never on processing path | **NOT VERIFIED** - no update-check behaviour was observed or tested in either run -> **SUPERSEDED 2026-12-11 (residuals R3): BOUNDED EVIDENCE** - a mechanism exists in code (`ENABLE_UPDATE_CHECK` / `PAPERLESS_ENABLE_UPDATE_CHECK`, default `"default"`, surfaced by the UI-settings view), it was not set in this stack's env, no consumer/task reference and no update-check log line was found by the bounded probes; front-end-initiated checking was NOT RUN, so absence beyond the probes is not claimed |
+| Per-deployment backup sets | **NOT PROVEN beyond one set** - one backup set from A was produced and restored into B (different secret); no second deployment's set or set-isolation proof was attempted -> **SUPERSEDED 2026-12-11 (residuals R4): PROVEN** - B's own export (B1) was restored into fresh deployment C (different secret), 3/3 checksums+counts MATCH |
+| Cross-deployment restore refused | **NOT SATISFIED beyond double-import** - A->B restore succeeded by design (native importer); only the double-import-into-non-empty-B guard was observed (exit 1 crash-refusal). Refusal toward a third/non-empty deployment: NOT RUN (above) -> **UPDATED 2026-12-11 (residuals R5): status unchanged, framing sharpened** - no HTTP export/import endpoint exists in the OpenAPI schema (93 paths, 0 export/import), so restore is a CLI/shell-authorised operator tool only; per #93 (`benchmarks/isolation-evidence.md` test 6) the importer pointed at a non-empty foreign deployment partially overwrites DB rows before crashing, so it is NOT a boundary control and remains authorised-operator-only. Unauthenticated `GET /api/documents/` still 401 |
 
-Issue #92 therefore remains open for the items marked NOT PROVEN /
-NOT VERIFIED / NOT SATISFIED above; the proven parts are the
-native exporter/importer round-trip and the offline processing path.
+Issue #92 therefore remains open only for: the R3 update-check
+residual (bounded probes only; frontend NOT RUN) and the
+cross-deployment row (NOT SATISFIED as a boundary control - see R5
+framing). All other rows are PROVEN or SUPERSEDED-PROVEN above.
+
+## Residuals run 2026-12-11
+
+Same method as the run above (sequential disposable stacks, copied
+from `stacks/paperless/`, profile-a, digest-pinned 3.5.1, generated
+per-stack secrets never printed; stacks cannot coexist because
+`compose.yaml` fixes `container_name`, so A -> export -> down -v ->
+B -> tests -> down -v -> C, all project names `paperless-r92a/b/c`,
+ports 18081/18082/18083 checked free before and after). Host SHA-256
+of the 3 fixtures before ingest matched the #92 run
+(`8d9d022d...` en txt, `cb772e7b...` it txt, `0c00a2b3...` scanned
+png). A reached 3/3 with content at poll 7; A export exit 0, 9
+files; B import (fresh volumes, different secret) exit 0, 3/3 with
+checksums+content_len MATCH vs A (same table as #92 run); C import
+of B's own set exit 0, 3/3 MATCH (R4).
+
+### R1 Manifest reproduction
+
+| Expected | Actual | Verdict |
+|---|---|---|
+| B re-export `manifest.json` byte-identical to A's | A sha256 `f8eb8e794c4c93744ccb31adfb594eaafaf436816e8afdb8397389232fa84db9` (50,606 B) vs B sha256 `55ff7f9cf6f7ef465d807769fc3a110fbe8bef17b1cb2dd45f7a75868bd6add3` (50,606 B): hashes differ; raw `diff` output = 12 lines total of which 3 are changed content lines (raw diff not retained verbatim; the parsed entry comparison below is the retained evidence), 3 changed lines, all `fields.modified` timestamps on the 3 `documents.document` entries (pk 1/2/3). Parsed comparison: 226 vs 226 entries, 223 identical; the 3 differing entries differ ONLY in `modified` (equal ignoring that field: True). Title/checksum/filename/archive fields all equal. The other 8 exported files (originals, archive PDF, thumbnails, `metadata.json`) are byte-identical A vs B. | **content-equal-with-diff-lines** (not byte-identical) |
+
+### R2 Search endpoint (on B, authenticated)
+
+| Probe | Expected | Actual (all HTTP 200) | Verdict |
+|---|---|---|---|
+| `GET /api/documents/?page_size=100&search=municipality` (content-only word of the en doc) | 1 hit, en doc | count=1, hits=[(3, `smoke-born_digital-en-1`)] | PASS |
+| `...&search=Fratica` (OCR content word of the scanned doc) | 1 hit, scanned doc | count=1, hits=[(1, `scan-it-clean-4`)] | PASS |
+| `...&query=municipality` / `...&query=Fratica` | hit if `query=` were the term parameter | count=0, no hits (schema lists both `search` and `query` params on `GET /api/documents/`; empirically `search=` is the working simple-term parameter in this run) | `query=` NOT the simple-term param |
+| `...&search=zzqqxxyynonsense42` (nonsense control) and `...&query=zzqqxxyynonsense42` | 0 hits | count=0 both | PASS (control) |
+
+### R3 Update-check (bounded evidence only)
+
+Probes run on B / in the pinned image; NOT RUN: loading the web UI
+or exercising any front-end-initiated check.
+
+| Probe | Actual | Verdict |
+|---|---|---|
+| `docker logs paperless-webserver --tail 1000 \| grep -ci update` and variants | `update` count 5, all unrelated (migration `auth.0011_update_proxy_permissions`, task names `process_cf_select_update`, `bulk_update_documents`, `update_document_content_maybe_archive_file`, `update_document_in_llm_index`); `update.?check\|check.*update` count 0; `version.?check` count 0 | no update-check log line observed |
+| `find /usr/src/paperless -maxdepth 4 ( -iname '*update*' -o -iname '*version*check*' )` | no files | no dedicated update-check module/file by name |
+| Env names in webserver containing UPDATE/VERSION/CHECK | only `PYTHON_VERSION` (`PAPERLESS_ENABLE_UPDATE_CHECK` not set in this stack) | not configured via env here |
+| Bounded code grep (`grep -rn 'ENABLE_UPDATE_CHECK\|update_checking\|update.?check' /usr/src/paperless/src`, plus ephemeral `--rm` container re-check on the pinned image) | mechanism EXISTS: `paperless/settings/__init__.py:1071` `ENABLE_UPDATE_CHECK = os.getenv("PAPERLESS_ENABLE_UPDATE_CHECK", "default")`; only other references are `documents/views.py` `UiSettingsView` (surfaces it as `update_checking.backend_setting`) and `documents/serialisers.py` (strips it on save). No consumer/ingestion-task reference found by these probes. | **BOUNDED**: backend exposes the setting to the UI; ingestion path did not touch it in any probe; absence beyond these probes / front-end behaviour NOT VERIFIED |
+
+### R4 Per-deployment backup sets
+
+| Expected | Actual | Verdict |
+|---|---|---|
+| B's own export (B1, produced after the A->B restore, R1 export) hash differs from A1 | manifest hashes differ (R1: `f8eb8e79...` vs `55ff7f9c...`, timestamps only); other 8 files byte-identical | sets are distinct artifacts |
+| B1 independently restorable into fresh C (different secret) | C (`paperless-r92c`, port 18083) importer exit 0; count 3/3, checksums `0c00a2b3...`/`8d9d022d...`/`cb772e7b...` and content_len 337/463/402 MATCH A and B | **PROVEN** - per-deployment set restorability |
+
+### R5 Restore authorisation surface (on B)
+
+| Probe | Actual | Verdict |
+|---|---|---|
+| `GET /api/schema/` (authenticated) | HTTP 200, 340,175 B OpenAPI; 93 paths; paths containing `export`/`import`: none; operations mentioning export/import: none. (`GET /api/` and `/api/docs/` returned 302 with empty body in this run - index not obtained; schema used instead.) | no HTTP export/import endpoint in the API surface |
+| Authenticated `GET /api/documents/export/` and `/api/documents/import/` | HTTP 404 both | no such routes |
+| Unauthenticated `GET /api/documents/` | HTTP 401 | auth still required |
+| CLI exporter/importer | only path exercised in this and the #92 run | restore = shell-authorised operator tool (CLI-only). Per #93 test 6 (`benchmarks/isolation-evidence.md`): importer into a non-empty foreign deployment partially mutates DB rows before crashing - authorised-operator-only, not a boundary control |
+
+Residuals-run cleanup, measured: `docker compose down -v` rc 0 for
+`paperless-r92a`, `paperless-r92b`, `paperless-r92c` (EXIT trap
+re-ran all three as a safety net); temp backup sets removed after
+recording the hashes above; verified afterwards no `paperless-r92*`
+containers/volumes/networks (nor any `paperless-*` leftovers), ports
+18081-18083 free (`ss`). Ephemeral `--rm` image container for the
+R3 code re-check left nothing. Nothing committed by this run; the
+only worktree change is this evidence doc.
 
 ## Cleanup - measured this run
 

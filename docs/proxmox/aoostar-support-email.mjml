@@ -1,0 +1,124 @@
+<mjml lang="en" dir="ltr">
+  <mj-head>
+    <mj-title>WTR PRO 5825U support case: ata3 at 1.5 Gb/s with CRC errors (order &lt;ORDER_NUMBER&gt;)</mj-title>
+    <mj-preview>ata3 downshifted to 1.5 Gb/s, UDMA_CRC_Error_Count 7570, measured benchmark 136 versus 271 to 280 MB/s on identical drives.</mj-preview>
+    <mj-attributes>
+      <mj-all font-family="Arial, Helvetica, sans-serif" />
+      <mj-text padding="0" font-size="15px" line-height="22px" color="#222222" />
+      <mj-table padding="0" font-size="14px" line-height="20px" color="#222222" />
+    </mj-attributes>
+    <mj-html-attributes>
+      <mj-selector path=".email-heading div">
+        <mj-html-attribute name="role">heading</mj-html-attribute>
+        <mj-html-attribute name="aria-level">2</mj-html-attribute>
+      </mj-selector>
+    </mj-html-attributes>
+  </mj-head>
+  <mj-body width="600px" background-color="#f3f4f6">
+    <mj-wrapper background-color="#ffffff" padding="32px 36px 28px 36px">
+      <mj-section padding="0 0 12px 0" text-align="left">
+        <mj-column>
+          <mj-divider border-color="#e5e7eb" border-width="1px" padding="0 0 18px 0" />
+          <mj-divider border-color="#e5e7eb" border-width="1px" padding="0 0 18px 0" />
+          <mj-divider border-color="#e5e7eb" border-width="1px" padding="0 0 18px 0" />
+          <mj-divider border-color="#e5e7eb" border-width="1px" padding="0 0 18px 0" />
+          <mj-divider border-color="#e5e7eb" border-width="1px" padding="6px 0 18px 0" />
+          <mj-text css-class="email-heading" font-size="20px" line-height="26px" font-weight="bold" color="#111111">
+            WTR PRO 5825U support case: ata3 at 1.5 Gb/s with CRC errors
+          </mj-text>
+          <mj-text padding="10px 0 0 0">
+            <p style="margin:0 0 12px 0;">Hello AOOSTAR support team,</p>
+            <p style="margin:0 0 12px 0;">I bought a WTR PRO with the Ryzen 7 5825U (order &lt;ORDER_NUMBER&gt;). I would like to open a support case for a SATA port fault. This email is long because I measured the fault before writing, and I would rather answer the usual questions now than trade messages for a week.</p>
+          </mj-text>
+        </mj-column>
+      </mj-section>
+      <mj-section padding="0 0 16px 0" text-align="left">
+        <mj-column>
+          <mj-text css-class="email-heading" font-size="16px" line-height="22px" font-weight="bold" color="#111111" padding="0 0 10px 0">
+            Unit and drives
+          </mj-text>
+          <mj-table>
+            <tr style="border-bottom:1px solid #d1d5db;text-align:left;">
+              <th style="padding:6px 12px 6px 0;" scope="col">Component</th>
+              <th style="padding:6px 0;" scope="col">Detail</th>
+            </tr>
+            <tr style="border-bottom:1px solid #e5e7eb;">
+              <td style="padding:6px 12px 6px 0;">CPU / system</td>
+              <td style="padding:6px 0;">AMD Ryzen 7 5825U, 8 cores / 16 threads; TianBei WTR PRO; AMI BIOS 0.33 dated 02/06/2025; 62 GiB RAM</td>
+            </tr>
+            <tr style="border-bottom:1px solid #e5e7eb;">
+              <td style="padding:6px 12px 6px 0;">SATA controllers</td>
+              <td style="padding:6px 0;">2x AMD FCH SATA (AHCI): 05:00.0 drives ata1/ata2, 05:00.1 drives ata3/ata4</td>
+            </tr>
+            <tr style="border-bottom:1px solid #e5e7eb;">
+              <td style="padding:6px 12px 6px 0;">Data disks (x4)</td>
+              <td style="padding:6px 0;">Seagate Exos X16 ST14000NM001G-2KJ103, 14 TB, firmware SN04, 7200 rpm. Suspect disk on ata3: serial ZL283M14</td>
+            </tr>
+            <tr style="border-bottom:1px solid #e5e7eb;">
+              <td style="padding:6px 12px 6px 0;">Software</td>
+              <td style="padding:6px 0;">Proxmox VE 9.3.1, kernel 7.0.14-30-pve, TrueNAS pool on the host</td>
+            </tr>
+            <tr>
+              <td style="padding:6px 12px 6px 0;">Tools used</td>
+              <td style="padding:6px 0;">smartctl 7.5, journalctl/systemd 257, dd 9.7 with ionice 2.41.5, dmidecode 3.6, lspci 3.13.0, kernel sysfs readings. Full command list in the attached bundle, section 1.0.</td>
+            </tr>
+          </mj-table>
+        </mj-column>
+      </mj-section>
+      <mj-section padding="0 0 16px 0" text-align="left">
+        <mj-column>
+          <mj-text css-class="email-heading" font-size="16px" line-height="22px" font-weight="bold" color="#111111" padding="0 0 10px 0">
+            Measurements
+          </mj-text>
+          <mj-text>
+            <ul style="margin:0;padding-left:20px;">
+              <li style="margin-bottom:8px;">UDMA_CRC_Error_Count is 7570 on the ata3 drive and 0 on the other three. I recorded 7411, then 7485, then 7570 between Dec 7 and Dec 9, 2026. It has not moved since Dec 9.</li>
+              <li style="margin-bottom:8px;">PHY counters on the ata3 drive: ICRC 3206, R_ERR device-to-host 3239 (data FIS) and 1829 (non-data FIS), host-to-device 0. A healthy drive of the same model reads 0 on every one of those counters.</li>
+              <li style="margin-bottom:8px;">SMART reports PASSED on all four drives, zero reallocated, pending, and offline uncorrectable sectors on each. The ata3 drive error log is empty, its short self-test passed, and its extended self-tests ended "Interrupted (host reset)".</li>
+              <li style="margin-bottom:8px;">This boot: 3005 ata3 exceptions, 3005 hard resets, 8847 failed READ FPDMA QUEUED, 44 failed WRITE. First Nov 25 16:43, last Dec 9 05:01, none in the 24 hours before I collected the evidence on Dec 11 morning.</li>
+              <li style="margin-bottom:8px;">The link trains at 6.0 Gb/s at boot. On Nov 26 at 05:02 it stepped down to 3.0 Gb/s, then to 1.5 Gb/s 21 seconds later, and has stayed at 1.5 Gb/s since.</li>
+              <li>A direct sequential read of 2048 MiB (idle priority, one stream) took 15.8 s on ata3 (136 MB/s) against 7.7 to 7.9 s on the other three (271 to 280 MB/s). Idle reads added no CRC errors. The counter grew under normal pool load. Media counters are zero; the counters that moved are link counters.</li>
+            </ul>
+          </mj-text>
+        </mj-column>
+      </mj-section>
+      <mj-section padding="0 0 16px 0" text-align="left">
+        <mj-column>
+          <mj-text css-class="email-heading" font-size="16px" line-height="22px" font-weight="bold" color="#111111" padding="0 0 10px 0">
+            What I have ruled out, and what I have not done
+          </mj-text>
+          <mj-text>
+            <p style="margin:0 0 12px 0;">I set link power management to max_performance on all four ports and persisted it at every boot. The CRC counter still moved from 7485 to 7570 after that change. I tried to raise sata_spd_limit at runtime on Dec 9 and the kernel refused the write, because the file is read-only in libata. A 3.0 Gb/s cap needs libata.force=3:3.0G plus a reboot.</p>
+            <p style="margin:0 0 12px 0;">I have not rebooted with that parameter, swapped drives, reseated connectors, or opened the chassis. The pool is live, so I would rather follow a procedure you specify. Cold-boot inrush also looks unlikely: four 14 TB drives are under the 22 TB rating, and the unit cold boots without hangs.</p>
+            <p style="margin:0;">Other owners report similar faults on the AMD model: SESNut writes second bay from the top and replacement backplanes did not fix it; field notes put bay 1 at the bottom, so that would be bay 3. That case ran with link power management on. Ours ran with it off. Two owners also report AOOSTAR confirming a backplane power limit and that the backplane cannot be upgraded. I have written those as owner reports. Please correct me where they are wrong.</p>
+          </mj-text>
+        </mj-column>
+      </mj-section>
+      <mj-section padding="0 0 16px 0" text-align="left">
+        <mj-column>
+          <mj-text css-class="email-heading" font-size="16px" line-height="22px" font-weight="bold" color="#111111" padding="0 0 10px 0">
+            Questions
+          </mj-text>
+          <mj-text>
+            <ol style="margin:0;padding-left:22px;">
+              <li style="margin-bottom:8px;">Can you confirm the official port-to-bay map? Is ata3 physically bay 3? I can run the LED test with the storage guest stopped and record the bay on this unit.</li>
+              <li style="margin-bottom:8px;">Is there a revised backplane revision for the 4-bay SATA board? If yes, what is the part or revision code, and how do I identify it on the board? If replacements are the same board, what remedy do you offer under warranty?</li>
+              <li style="margin-bottom:8px;">Is libata.force=3:3.0G validated or supported on the AMD WTR PRO? On this unit 3.0 Gb/s held about 21 seconds during the November cascade.</li>
+              <li style="margin-bottom:8px;">Should Aggressive SATA Device Sleep be Disabled? Field dumps show it at Auto. Which build of BIOS 0.33 is current: mine is dated 02/06/2025, another owner's is dated 01/28/2026. Is a newer BIOS available for link training?</li>
+              <li>I bought this unit in Italy on &lt;PURCHASE_DATE&gt;. Please confirm warranty coverage and return shipping costs, and whether a part can be shipped instead of returning the whole unit.</li>
+            </ol>
+          </mj-text>
+        </mj-column>
+      </mj-section>
+      <mj-section padding="0" text-align="left">
+        <mj-column>
+          <mj-text>
+            <p style="margin:0 0 12px 0;">If you want a test run first, tell me which one and I will run it in a planned window: the LED bay test, a drive and bay swap with the pool exported, backplane photos, or a boot with libata.force=3:3.0G. I will follow the steps you specify.</p>
+            <p style="margin:0 0 12px 0;">One identification problem on my side: the DMI serial fields on this unit (system, baseboard, chassis) all read "Default string". I identify the unit with the order invoice, a photo of the case label, and the system UUID 03000200-0400-0500-0006-000700080009 in the attached bundle. Please assign a case number and tell me if you need anything else.</p>
+            <p style="margin:0;">Regards,<br />&lt;YOUR_NAME&gt;</p>
+          </mj-text>
+        </mj-column>
+      </mj-section>
+    </mj-wrapper>
+  </mj-body>
+</mjml>

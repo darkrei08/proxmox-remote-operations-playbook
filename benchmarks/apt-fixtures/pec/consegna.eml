@@ -1,0 +1,63 @@
+From: gestore-sintetico@pec.example.invalid
+To: mittente-sintetico@pec.example.invalid
+Subject: Ricevuta di consegna sintetica APT-SPEC
+Date: Fri, 11 Dec 2026 09:05:00 +0100
+Message-ID: <apt-synthetic-delivery-001@pec.example.invalid>
+In-Reply-To: <apt-synthetic-original-001@pec.example.invalid>
+References: <apt-synthetic-original-001@pec.example.invalid>
+X-Trasporto: posta-certificata
+X-TipoRicevuta: consegna
+X-Riferimento-Message-ID: apt-synthetic-original-001@pec.example.invalid
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="APT-SYNTHETIC-RECEIPT"
+
+--APT-SYNTHETIC-RECEIPT
+Content-Type: text/plain; charset="utf-8"
+
+Notifica sintetica di consegna (fixture APT-SPEC, non firmata,
+nessun valore reale). Il dettaglio machine-readable e nel daticert.xml.
+protocollo allegato pratica ricevuta ricevuta registro protocollo registro
+--APT-SYNTHETIC-RECEIPT
+Content-Type: application/xml; charset="utf-8"
+Content-Disposition: attachment; filename="daticert.xml"
+
+<?xml version="1.0" encoding="UTF-8"?>
+<postacert xmlns="http://example.invalid/apt-synthetic/daticert/v1" tipo="consegna" errore="0">
+  <intestazione>
+    <tipoRicevuta>consegna</tipoRicevuta>
+    <riferimentoMessageId>apt-synthetic-original-001@pec.example.invalid</riferimentoMessageId>
+    <identificativoRicevuta>apt-synthetic-delivery-001@pec.example.invalid</identificativoRicevuta>
+    <erroreSintetico codice="0">nessuno</erroreSintetico>
+  </intestazione>
+  <dati>
+    <mittente>mittente-sintetico@pec.example.invalid</mittente>
+    <destinatario>suap-sintetico@pec.example.invalid</destinatario>
+    <gestore>gestore-sintetico.example.invalid</gestore>
+    <dataOra>2026-12-11T09:05:00+01:00</dataOra>
+  </dati>
+</postacert>
+--APT-SYNTHETIC-RECEIPT
+Content-Type: message/rfc822
+Content-Disposition: attachment; filename="postacert.eml"
+
+From: mittente-sintetico@pec.example.invalid
+To: suap-sintetico@pec.example.invalid
+Subject: Pratica sintetica APT-SPEC 001
+Date: Fri, 11 Dec 2026 09:00:00 +0100
+Message-ID: <apt-synthetic-original-001@pec.example.invalid>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="APT-SYNTHETIC-ORIGINAL"
+
+--APT-SYNTHETIC-ORIGINAL
+Content-Type: text/plain; charset="utf-8"
+
+Messaggio originale sintetico APT-SPEC. Nessun indirizzo, nome o
+documento reale. La correlazione con le ricevute e per Message-ID.
+protocollo allegato pratica ricevuta ricevuta registro protocollo registro
+--APT-SYNTHETIC-ORIGINAL
+Content-Type: text/plain; charset="utf-8"
+Content-Disposition: attachment; filename="istanza-sintetica.txt"
+
+Istanza sintetica APT-SPEC (fixture, nessun valore reale).
+--APT-SYNTHETIC-ORIGINAL--
+--APT-SYNTHETIC-RECEIPT--

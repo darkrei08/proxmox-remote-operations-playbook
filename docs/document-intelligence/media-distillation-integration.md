@@ -299,3 +299,23 @@ meaning). The README's own summary is accurate about this; the `pyproject.toml` 
 - Open follow-ups recorded here, not decided: the WF-07 `unit_kind: frame` amendment; an
   FFmpeg register row; per-checkpoint pins (licence + file SHA) for the provisional-default
   Whisper checkpoint and for any Parakeet component.
+
+## 8. WF-10 adoption gate evidence (#102, 2026-12-11)
+
+Implemented in `darkrei08/media-distillation-toolkit` PR #13 (commit `f542378`, on `dev`
+after merge): WF-04 manifest emission/validation, fail-closed rights gate, CJ-1 timed
+transcript ingestion, timestamp citations, crash-safe checkpoints/resume, and
+provenance-local frame-OCR blocks. Toolkit-side gate record:
+`docs/asr-gate-evidence.md` in that repository.
+
+Measured evidence (synthetic fixtures only, stdlib only):
+
+- `python3 -m unittest discover tests` -> `Ran 50 tests ... OK`, including contract
+  conformance for citations resolving to media segments, frame-OCR blocks staying
+  provenance-local, and checkpoint/resume equality on interrupted runs.
+- GGA pre-commit review on the implementation commit: **PASSED**.
+
+Gate decision: the WF-10 adoption gate evidence is recorded; the ASR default remains
+**PROVISIONAL and is not promoted**. Promotion still requires the RSS/WER measurement
+in section 7 (`NOT VERIFIED` items above stay open). No production state was touched;
+rollback is reverting toolkit PR #13.

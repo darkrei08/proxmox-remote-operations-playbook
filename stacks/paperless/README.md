@@ -89,12 +89,44 @@ webserver is published on loopback only.
   hard deny beyond Compose; do not present the Compose network
   alone as a security boundary.
 
+## Email ingestion (opt-in override)
+
+`.eml` ingestion needs Tika + Gotenberg, which the base stack does not
+provide (without them the email parser fails with `Connection refused`,
+#95). Add the override explicitly:
+
+```bash
+docker compose -f compose.yaml -f compose.profile-a.yaml -f compose.email.yaml up -d
+```
+
+`tika` (1024m) and `gotenberg` (512m) publish no ports; the webserver
+gets `PAPERLESS_TIKA_ENABLED=1`, `PAPERLESS_TIKA_ENDPOINT` and
+`PAPERLESS_TIKA_GOTENBERG_ENDPOINT`. Budget: profile-a sum 4352m +
+1536m = **5888m (~5.75 GiB)**, leaving only ~256MiB of the 6 GiB cap - this
+does **not** fit the previous ~1.75 GB headroom claim; raise the WSL2
+cap explicitly if you run email under Profile A. Measured 2026-12-11:
+30/30 synthetic `.eml` fixtures consumed with content and archive PDFs,
+originals byte-identical 30/30 (`benchmarks/email-evidence.md`);
+attachment *text* is not extracted into content. **NOT RUN:** mail-rule
+(IMAP) ingestion/retention (#89 residual) and real-world `.eml` variety.
+
 ## Backup / restore
 
 Not in this ticket: the full backup/restore runbook is ticket #92. This
 stack's state to back up later is the `data`, `media`, `export` and
 `db-data` volumes plus `consume/`; exporter/importer behaviour is
 documented in the WF-02 baseline and verified in #92, not here.
+
+**Importer boundary warning (#93 test 6, measured):**
+`document_importer` pointed at a *non-empty foreign* deployment
+partially overwrites existing DB rows before crashing
+(`FileExistsError`, DB/media divergence). The importer is an
+operator shell tool, **not** a boundary control: run it only into a
+fresh/empty target (or the same deployment for disaster recovery),
+and rely on deployment separation (credentials, DB, volumes,
+network) for isolation. Evidence: `benchmarks/isolation-evidence.md`
+test 6; round-trip into fresh deployments verified in
+`benchmarks/backup-restore-evidence.md`.
 
 ## Validation
 
