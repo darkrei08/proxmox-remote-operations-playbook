@@ -29,6 +29,8 @@ new_case() {
     name=$1
     dir=$TMP/$name
     HWMON_PATH=""; TEMP_WARN=""; TEMP_CRIT=""; NOTIFY_CMD=""
+    TEMP_CPU_WARN=""; TEMP_CPU_CRIT=""; TEMP_NVME_WARN=""; TEMP_NVME_CRIT=""
+    TEMP_HDD_WARN=""; TEMP_HDD_CRIT=""; TEMP_GENERIC_WARN=""; TEMP_GENERIC_CRIT=""
     mkdir -p "$dir/bin" "$dir/fixture/hwmon" "$dir/state"
     cat > "$dir/bin/smartctl" <<'EOF'
 #!/bin/sh
@@ -53,6 +55,14 @@ run() {
         HWMON_ROOT=${HWMON_PATH:-$dir/fixture/hwmon} \
         DISK_HEALTH_TEMP_WARN=${TEMP_WARN:-} \
         DISK_HEALTH_TEMP_CRIT=${TEMP_CRIT:-} \
+        DISK_HEALTH_TEMP_CPU_WARN=${TEMP_CPU_WARN:-} \
+        DISK_HEALTH_TEMP_CPU_CRIT=${TEMP_CPU_CRIT:-} \
+        DISK_HEALTH_TEMP_NVME_WARN=${TEMP_NVME_WARN:-} \
+        DISK_HEALTH_TEMP_NVME_CRIT=${TEMP_NVME_CRIT:-} \
+        DISK_HEALTH_TEMP_HDD_WARN=${TEMP_HDD_WARN:-} \
+        DISK_HEALTH_TEMP_HDD_CRIT=${TEMP_HDD_CRIT:-} \
+        DISK_HEALTH_TEMP_GENERIC_WARN=${TEMP_GENERIC_WARN:-} \
+        DISK_HEALTH_TEMP_GENERIC_CRIT=${TEMP_GENERIC_CRIT:-} \
         DISK_HEALTH_STATE=$dir/state DISK_HEALTH_LOG=${LOG_PATH:-$dir/log} \
         DISK_HEALTH_LOCK_WAIT=${LOCK_WAIT:-5} \
         DISK_HEALTH_MAX_LOG_BYTES=${MAX_LOG_BYTES:-1048576} \
@@ -237,6 +247,7 @@ HWMON_PATH=$dir/no-such-hwmon run
 expect_rc 0 && expect_log 'hwmon UNKNOWN root=.* unavailable' && ok
 
 # 21 critical temperature fails the run
+# (legacy DISK_HEALTH_TEMP_* pair still overrides the per-class NVMe pair)
 new_case hwmon-critical
 printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
 mkdir -p "$dir/hwmon/hwmon5"
@@ -247,6 +258,7 @@ HWMON_PATH=$dir/hwmon TEMP_WARN=70 TEMP_CRIT=80 run
 expect_rc 1 && expect_log 'CRITICAL threshold=80' && ok
 
 # 22 warning temperature logs but keeps exit 0
+# (legacy pair overrides, as in case 21)
 new_case hwmon-warning
 printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
 mkdir -p "$dir/hwmon/hwmon5"
@@ -256,10 +268,13 @@ HWMON_PATH=$dir/hwmon TEMP_WARN=50 TEMP_CRIT=80 run
 expect_rc 0 && expect_log 'WARN threshold=50' && ok
 
 # 23 HDD temperature comes from SMART attribute 194
+# 45C was below the old uniform WARN (60); it is now exactly the HDD WARN
+# boundary, so the reading intent is preserved and TEMP-WARN is asserted.
+# WARN stays log-only, hence exit 0.
 new_case hdd-temperature
 printf '%s' "$(attrs 0 0 0 45)" > "$dir/fixture/A_sda"
 run
-expect_rc 0 && expect_log 'temp=45C' && ok
+expect_rc 0 && expect_log 'temp=45C' && expect_log 'TEMP-WARN(threshold=45)' && ok
 
 # 26 notify hook: alert text piped on stdin to the sink, once per alert
 new_case notify-sink
@@ -313,6 +328,80 @@ chmod +x "$dir/notify-sink"
 [ -x "$dir/bin/smartctl" ] && [ -x "$dir/notify-sink" ]
 NOTIFY_CMD=$dir/notify-sink run
 expect_rc 1 && expect_log 'crc=12(+2)' && [ ! -e "$dir/sendmail.called" ] && [ "$(grep -c 'ALERT /dev/sda serial=SER1 crc=+2' "$dir/notify.capture")" -eq 1 ] && [ "$(wc -l < "$dir/notify.capture")" -eq 1 ] && ok
+
+# Per-class default boundaries (N2): just below WARN = ok, at WARN =
+# WARN log line with exit 0, at CRIT = CRITICAL with exit 1. CPU/GPU
+# 85/90, NVMe hwmon 60/70, HDD 45/55. No legacy override is set here,
+# so the per-class defaults are what is exercised.
+hwmon_fixture() {
+    # $1 chip name, $2 millidegrees, $3 label (may be empty)
+    printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+    mkdir -p "$dir/hwmon/hwmon5"
+    printf '%s\n' "$1" > "$dir/hwmon/hwmon5/name"
+    printf '%s\n' "$2" > "$dir/hwmon/hwmon5/temp1_input"
+    [ -n "${3:-}" ] && printf '%s\n' "$3" > "$dir/hwmon/hwmon5/temp1_label"
+    return 0
+}
+
+# 30 hwmon CPU just below WARN (84C < 85): ok, exit 0
+new_case cpu-below-warn
+hwmon_fixture k10temp 84000 Tctl
+HWMON_PATH=$dir/hwmon run
+expect_rc 0 && expect_log 'hwmon k10temp/Tctl temp=84C ok' && ok
+
+# 31 hwmon CPU at WARN (85C): WARN line, exit 0
+new_case cpu-at-warn
+hwmon_fixture k10temp 85000 Tctl
+HWMON_PATH=$dir/hwmon run
+expect_rc 0 && expect_log 'hwmon k10temp/Tctl temp=85C WARN threshold=85' && ok
+
+# 32 hwmon CPU at CRIT (90C): CRITICAL line, exit 1
+new_case cpu-at-crit
+hwmon_fixture k10temp 90000 Tctl
+HWMON_PATH=$dir/hwmon run
+expect_rc 1 && expect_log 'hwmon k10temp/Tctl temp=90C CRITICAL threshold=90' && ok
+
+# 33 hwmon NVMe just below WARN (59C < 60): ok, exit 0
+new_case nvme-below-warn
+hwmon_fixture nvme 59000 Composite
+HWMON_PATH=$dir/hwmon run
+expect_rc 0 && expect_log 'hwmon nvme/Composite temp=59C ok' && ok
+
+# 34 hwmon NVMe at WARN (60C): WARN line, exit 0
+new_case nvme-at-warn
+hwmon_fixture nvme 60000 Composite
+HWMON_PATH=$dir/hwmon run
+expect_rc 0 && expect_log 'hwmon nvme/Composite temp=60C WARN threshold=60' && ok
+
+# 35 hwmon NVMe at CRIT (70C): CRITICAL line, exit 1
+new_case nvme-at-crit
+hwmon_fixture nvme 70000 Composite
+HWMON_PATH=$dir/hwmon run
+expect_rc 1 && expect_log 'hwmon nvme/Composite temp=70C CRITICAL threshold=70' && ok
+
+# 36 HDD SMART temperature just below WARN (44C < 45): no temp note, exit 0
+new_case hdd-below-warn
+printf '%s' "$(attrs 0 0 0 44)" > "$dir/fixture/A_sda"
+run
+expect_rc 0 && expect_log 'temp=44C' && ! grep -q 'TEMP-WARN' "$dir/log" && ! grep -q 'TEMP-CRITICAL' "$dir/log" && ok
+
+# 37 HDD SMART temperature at WARN (45C): TEMP-WARN note, exit 0
+new_case hdd-at-warn
+printf '%s' "$(attrs 0 0 0 45)" > "$dir/fixture/A_sda"
+run
+expect_rc 0 && expect_log 'temp=45C' && expect_log 'TEMP-WARN(threshold=45)' && ok
+
+# 38 HDD SMART temperature at CRIT (55C): TEMP-CRITICAL note, exit 1
+new_case hdd-at-crit
+printf '%s' "$(attrs 0 0 0 55)" > "$dir/fixture/A_sda"
+run
+expect_rc 1 && expect_log 'temp=55C' && expect_log 'TEMP-CRITICAL(threshold=55)' && ok
+
+# 39 hwmon GPU (amdgpu edge) shares the CPU class: at WARN (85C), exit 0
+new_case gpu-at-warn
+hwmon_fixture amdgpu 85000 edge
+HWMON_PATH=$dir/hwmon run
+expect_rc 0 && expect_log 'hwmon amdgpu/edge temp=85C WARN threshold=85' && ok
 
 printf '\n%s passed, %s failed\n' "$pass" "$failed"
 [ "$failed" -eq 0 ]

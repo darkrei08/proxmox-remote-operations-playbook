@@ -29,6 +29,13 @@
 #   DISK_HEALTH_STATE, DISK_HEALTH_LOG, DISK_HEALTH_MAX_LOG_BYTES,
 #   DISK_HEALTH_LOCK_WAIT, HWMON_ROOT, DISK_HEALTH_TEMP_WARN,
 #   DISK_HEALTH_TEMP_CRIT, DISK_HEALTH_NOTIFY_CMD
+# Temperature thresholds are per sensor class (defaults below): CPU/GPU
+# (k10temp/amdgpu or an "edge" label) 85/90, NVMe hwmon 60/70, ATA HDD
+# (SMART 194/190) 45/55, any other hwmon chip 60/70. Each class can be
+# tuned with DISK_HEALTH_TEMP_CPU_WARN/_CRIT, _NVME_, _HDD_ or _GENERIC_
+# (same _WARN/_CRIT suffixes). When the legacy DISK_HEALTH_TEMP_WARN
+# and/or DISK_HEALTH_TEMP_CRIT is set non-empty, it overrides the
+# corresponding side for every class, as before N2.
 set -u
 
 STATE=${DISK_HEALTH_STATE:-/var/lib/disk-health}
@@ -36,14 +43,33 @@ LOG=${DISK_HEALTH_LOG:-/var/log/disk-health.log}
 MAX_LOG_BYTES=${DISK_HEALTH_MAX_LOG_BYTES:-1048576}
 LOCK_WAIT=${DISK_HEALTH_LOCK_WAIT:-300}
 HWMON=${HWMON_ROOT:-/sys/class/hwmon}
-TEMP_WARN=${DISK_HEALTH_TEMP_WARN:-60}
-TEMP_CRIT=${DISK_HEALTH_TEMP_CRIT:-70}
+TEMP_WARN=${DISK_HEALTH_TEMP_WARN:-}
+TEMP_CRIT=${DISK_HEALTH_TEMP_CRIT:-}
+TEMP_CPU_WARN=${DISK_HEALTH_TEMP_CPU_WARN:-85}
+TEMP_CPU_CRIT=${DISK_HEALTH_TEMP_CPU_CRIT:-90}
+TEMP_NVME_WARN=${DISK_HEALTH_TEMP_NVME_WARN:-60}
+TEMP_NVME_CRIT=${DISK_HEALTH_TEMP_NVME_CRIT:-70}
+TEMP_HDD_WARN=${DISK_HEALTH_TEMP_HDD_WARN:-45}
+TEMP_HDD_CRIT=${DISK_HEALTH_TEMP_HDD_CRIT:-55}
+TEMP_GENERIC_WARN=${DISK_HEALTH_TEMP_GENERIC_WARN:-60}
+TEMP_GENERIC_CRIT=${DISK_HEALTH_TEMP_GENERIC_CRIT:-70}
 # Optional notify executable (a single command path, e.g. a wrapper);
 # empty/unset means no notification attempt, exactly as before.
 NOTIFY_CMD=${DISK_HEALTH_NOTIFY_CMD:-}
-case $TEMP_WARN in ''|*[!0-9]*) TEMP_WARN=60 ;; esac
-case $TEMP_CRIT in ''|*[!0-9]*) TEMP_CRIT=70 ;; esac
-[ "$TEMP_CRIT" -ge "$TEMP_WARN" ] || TEMP_CRIT=$TEMP_WARN
+case $TEMP_CPU_WARN in ''|*[!0-9]*) TEMP_CPU_WARN=85 ;; esac
+case $TEMP_CPU_CRIT in ''|*[!0-9]*) TEMP_CPU_CRIT=90 ;; esac
+case $TEMP_NVME_WARN in ''|*[!0-9]*) TEMP_NVME_WARN=60 ;; esac
+case $TEMP_NVME_CRIT in ''|*[!0-9]*) TEMP_NVME_CRIT=70 ;; esac
+case $TEMP_HDD_WARN in ''|*[!0-9]*) TEMP_HDD_WARN=45 ;; esac
+case $TEMP_HDD_CRIT in ''|*[!0-9]*) TEMP_HDD_CRIT=55 ;; esac
+case $TEMP_GENERIC_WARN in ''|*[!0-9]*) TEMP_GENERIC_WARN=60 ;; esac
+case $TEMP_GENERIC_CRIT in ''|*[!0-9]*) TEMP_GENERIC_CRIT=70 ;; esac
+case $TEMP_WARN in *[!0-9]*) TEMP_WARN= ;; esac
+case $TEMP_CRIT in *[!0-9]*) TEMP_CRIT= ;; esac
+[ "$TEMP_CPU_CRIT" -ge "$TEMP_CPU_WARN" ] || TEMP_CPU_CRIT=$TEMP_CPU_WARN
+[ "$TEMP_NVME_CRIT" -ge "$TEMP_NVME_WARN" ] || TEMP_NVME_CRIT=$TEMP_NVME_WARN
+[ "$TEMP_HDD_CRIT" -ge "$TEMP_HDD_WARN" ] || TEMP_HDD_CRIT=$TEMP_HDD_WARN
+[ "$TEMP_GENERIC_CRIT" -ge "$TEMP_GENERIC_WARN" ] || TEMP_GENERIC_CRIT=$TEMP_GENERIC_WARN
 LOCK=$STATE/lock
 alerted=0
 unknown=0
@@ -103,14 +129,23 @@ read_hwmon() {
             sensor=$chip
             [ -n "$label" ] && sensor="$chip/$label"
             deg=$(millideg "$(cat "$input" 2>/dev/null)")
+            # Per-class thresholds; the legacy pair, when set, overrides.
+            case $chip/$label in
+                k10temp*|amdgpu*|*/edge) class_warn=$TEMP_CPU_WARN; class_crit=$TEMP_CPU_CRIT ;;
+                nvme*) class_warn=$TEMP_NVME_WARN; class_crit=$TEMP_NVME_CRIT ;;
+                *) class_warn=$TEMP_GENERIC_WARN; class_crit=$TEMP_GENERIC_CRIT ;;
+            esac
+            [ -n "$TEMP_WARN" ] && class_warn=$TEMP_WARN
+            [ -n "$TEMP_CRIT" ] && class_crit=$TEMP_CRIT
+            [ "$class_crit" -ge "$class_warn" ] || class_crit=$class_warn
             if [ -z "$deg" ]; then
                 logline "$(date -Is) hwmon $sensor UNKNOWN temperature unavailable"
-            elif [ "$deg" -ge "$TEMP_CRIT" ]; then
+            elif [ "$deg" -ge "$class_crit" ]; then
                 alerted=1
-                logline "$(date -Is) hwmon $sensor temp=${deg}C CRITICAL threshold=$TEMP_CRIT"
-                alert "ALERT hwmon $sensor temp=${deg}C critical threshold=$TEMP_CRIT"
-            elif [ "$deg" -ge "$TEMP_WARN" ]; then
-                logline "$(date -Is) hwmon $sensor temp=${deg}C WARN threshold=$TEMP_WARN"
+                logline "$(date -Is) hwmon $sensor temp=${deg}C CRITICAL threshold=$class_crit"
+                alert "ALERT hwmon $sensor temp=${deg}C critical threshold=$class_crit"
+            elif [ "$deg" -ge "$class_warn" ]; then
+                logline "$(date -Is) hwmon $sensor temp=${deg}C WARN threshold=$class_warn"
             else
                 logline "$(date -Is) hwmon $sensor temp=${deg}C ok"
             fi
@@ -186,12 +221,16 @@ for d in $devices; do
     temp_note=""
     temp_status=""
     if [ -n "$hdd_temp" ]; then
+        hdd_warn=$TEMP_HDD_WARN; hdd_crit=$TEMP_HDD_CRIT
+        [ -n "$TEMP_WARN" ] && hdd_warn=$TEMP_WARN
+        [ -n "$TEMP_CRIT" ] && hdd_crit=$TEMP_CRIT
+        [ "$hdd_crit" -ge "$hdd_warn" ] || hdd_crit=$hdd_warn
         temp_field=temp=${hdd_temp}C
-        if [ "$hdd_temp" -ge "$TEMP_CRIT" ]; then
+        if [ "$hdd_temp" -ge "$hdd_crit" ]; then
             temp_status=critical
-            temp_note=" TEMP-CRITICAL(threshold=$TEMP_CRIT)"
-        elif [ "$hdd_temp" -ge "$TEMP_WARN" ]; then
-            temp_note=" TEMP-WARN(threshold=$TEMP_WARN)"
+            temp_note=" TEMP-CRITICAL(threshold=$hdd_crit)"
+        elif [ "$hdd_temp" -ge "$hdd_warn" ]; then
+            temp_note=" TEMP-WARN(threshold=$hdd_warn)"
         fi
     fi
 
@@ -247,7 +286,7 @@ for d in $devices; do
 
     if [ "$temp_status" = critical ]; then
         alerted=1
-        alert "ALERT $d serial=$serial temp=${hdd_temp}C critical threshold=$TEMP_CRIT"
+        alert "ALERT $d serial=$serial temp=${hdd_temp}C critical threshold=$hdd_crit"
     fi
 
     if [ "$delta" -gt 0 ] || [ "$realloc" -gt 0 ] || [ "$pending" -gt 0 ] || [ $((st & 0xfc)) -ne 0 ]; then

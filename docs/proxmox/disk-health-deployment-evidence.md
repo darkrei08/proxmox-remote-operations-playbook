@@ -341,3 +341,77 @@ Rollback for the code change as implemented: unset
 with no state-format change), or restore the previous script version.
 Nothing was installed on a host and no real notification was sent in
 this ticket.
+
+### N2 implementation note (2026-12-11, issue #31, offline only)
+
+Per-class temperature thresholds implemented in
+`scripts/proxmox/disk-health.sh`, replacing the single uniform
+`60/70` pair that Wave B (above) already judged simultaneously too
+strict for the APU die and too lax for the HDDs. WARN/CRIT semantics
+and the exit-code contract are unchanged (hwmon/HDD WARN is a log
+note only; CRIT alerts and exits `1`), and the log-line format is
+unchanged: only the `threshold=` value now comes from the sensor's
+class. No new host session was opened for this ticket; hwmon class
+labels (`k10temp` Tctl, NVMe composite/sensors, integrated-GPU edge)
+are taken from the Wave B / Ticket H observations recorded above.
+
+Spec sources checked at change time, as Wave B required:
+
+| Class | Primary source | Finding |
+|---|---|---|
+| AMD Ryzen 7 5825U Tjmax | AMD official support/specifications page for the 5825U, <https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-5000-series/amd-ryzen-7-5825u.html> | `Max. Operating Temperature (Tjmax) 95C`. This contradicts the Wave B working assumption of a 105C-class Tjmax (Wave B labelled that value generic and deferred confirmation to change time); 95C is the exact value found, from AMD itself |
+| HDD operating range (3.5-inch class exemplar) | Seagate BarraCuda 3.5 HDD data sheet DS2131.3-US2411, <https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/barracuda-3-5-hdd/barracuda-3-5-hddDS2131-3-US2411-en_US.pdf> | `Operating (drive reported)`: min `10C`, max `60C` |
+| NVMe operating range (class exemplar) | Samsung SSD 990 PRO data sheet Rev. 2.0, <https://download.semiconductor.samsung.com/resources/data-sheet/samsung_nvme_ssd_990_pro_datasheet_rev.2.0.pdf> | `Operating 0C to 70C (Measured by S.M.A.R.T. Temperature ...)` |
+
+Thresholds implemented (old uniform pair -> new per-class pair):
+
+| Sensor class (code path) | Old WARN/CRIT | New WARN/CRIT | Rationale vs Wave B recommendation |
+|---|---|---|---|
+| CPU package, hwmon `k10temp` | 60 / 70 | 85 / 90 | Wave B recommended 85 / 95 on the assumed 105C Tjmax. AMD's official 95C Tjmax (above) removes that margin: CRIT at 95 would sit exactly at Tjmax with none left. CRIT is therefore adjusted down to 90 (5C below Tjmax); WARN 85 (10C below Tjmax, Wave B value retained) still clears the observed 64C-68C range that sat in permanent WARN under 60/70 |
+| Integrated GPU, hwmon `amdgpu` chip or `edge` label | 60 / 70 | 85 / 90 | Same APU die class as the CPU package (Wave B), so the CPU pair applies; mapping is by chip name or the `edge` label, never by `hwmonN` number |
+| NVMe, hwmon `nvme` chip (composite/sensors) | 60 / 70 | 60 / 70 | Wave B recommended 65 / 75, but the Samsung class exemplar above caps operation at 70C, so a 75C CRIT would sit above the operating maximum. Both values are adjusted down 5C; the pair is now an explicit NVMe class (independently tunable) even though its numbers match the old uniform pair. The host device's own threshold stays `NOT VERIFIED` (Wave B: `smartctl` reported none), so this remains a labelled generic class value |
+| HDD, SMART attribute 194/190 | 60 / 70 | 45 / 55 | Wave B recommendation retained: the Seagate exemplar's 60C drive-reported maximum puts CRIT 55C five degrees below the limit and WARN 45C above the observed 30C-43C history, instead of the old CRIT 70C that sat above the usual operating maximum |
+| Any other hwmon chip (unclassified) | 60 / 70 | 60 / 70 | Unchanged generic fallback: an unknown sensor keeps the previous conservative pair rather than inheriting a class it may not belong to |
+
+Configuration shape: each class keeps env-overridable WARN/CRIT in
+the script's existing naming style (`DISK_HEALTH_TEMP_CPU_WARN` /
+`_CRIT`, `_NVME_`, `_HDD_`, `_GENERIC_`), with the defaults above;
+blank/non-numeric values fall back to the class default and each
+pair is clamped so CRIT is never below WARN. When the legacy
+`DISK_HEALTH_TEMP_WARN` and/or `DISK_HEALTH_TEMP_CRIT` is set
+non-empty, it still overrides the corresponding side for every
+class, so existing operator/test overrides keep their meaning
+(offline cases 21-22 rely on this and pass unchanged).
+
+Test evidence (`tests/disk-health/run.sh`, before: 29 passed,
+0 failed; after: 39 passed, 0 failed, under both `bash` and `sh`):
+the 29 existing cases pass; case 23 (`hdd-temperature`, 45C) now
+asserts `TEMP-WARN(threshold=45)` with a test comment recording
+that 45C moved from below the old uniform WARN to exactly the new
+HDD WARN boundary, its reading intent preserved. Ten boundary
+cases were added with no legacy override set, so the per-class
+defaults are exercised: CPU `k10temp` 84C ok / 85C WARN (exit 0) /
+90C CRITICAL (exit 1); NVMe `nvme/Composite` 59C ok / 60C WARN /
+70C CRITICAL; HDD SMART 44C (no temp note) / 45C TEMP-WARN /
+55C TEMP-CRITICAL (exit 1); `amdgpu/edge` at 85C WARN proving the
+GPU mapping to the CPU class. `shellcheck -S warning` on the
+script: PASS.
+
+Install remains GATED: this changes collector code only. Learning
+the new thresholds on the host needs a separate approval (install
+the reviewed script under the same gated pattern recorded above,
+then observe the next scheduled run; the previously permanent CPU
+WARN at 64C-68C should disappear and HDD WARN should appear only
+at or above 45C). No host install, host run, live hwmon/SMART
+re-read, or real alert delivery was performed here. Rollback:
+restore the previous script version (or, without touching the
+installed file, set legacy `DISK_HEALTH_TEMP_WARN=60` and
+`DISK_HEALTH_TEMP_CRIT=70` in the cron environment to reproduce
+the old uniform behaviour for every class); the `.crc` state
+format is unchanged, so no baseline reset is needed either way.
+
+NOT RUN in this ticket: host install or any host mutation, live
+host temperature re-read, SMART self-test or write-mode SMART
+command, real notification delivery, `git push`, merge, or tag.
+The branch stays in `DEVELOPMENT` pending explicit merge
+authorization.
