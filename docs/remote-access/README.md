@@ -30,6 +30,7 @@ that look like firewall problems and are not.
 | A desktop on a host without Docker | Xvfb plus Firefox plus x11vnc, legacy | [Browser access](browser-access.md#pattern-b-a-headless-firefox-desktop-on-the-host) |
 | CLI OAuth login with a loopback callback | browser inside the box, or `ssh -L` | [CLI login](cli-login.md) |
 | Local, background, remote or dynamic SSH forwarding | scoped `ssh -L`, `-f -N`, `-R`, `-D` | [SSH forwarding and media transfer](ssh-forwarding-media.md) |
+| New or broken SSH key on Windows, Linux, or macOS | clean-slate Ed25519 key, agent unlock-once, one-line key install, eleven-port `~/.ssh/config` tunnel | [SSH key access](ssh-key-access.md) |
 | Windows VM SSH, WinRM, or RDP | guest service, firewall, Proxmox, and bridge checks | [Windows guest ports](windows-guest-ports.md) |
 | Something does not answer | failure taxonomy | [Troubleshooting](troubleshooting.md) |
 | Before exposing anything | exposure rules | [Security](security.md) |
