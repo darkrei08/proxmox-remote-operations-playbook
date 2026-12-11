@@ -23,6 +23,9 @@ services:
     environment:
       PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY}
       PAPERLESS_URL: ${PAPERLESS_URL:-http://localhost:8000}
+      # Host-header allowlist. Without it, loopback-IP access (127.0.0.1)
+      # gets HTTP 400 DisallowedHost; localhost works by default.
+      PAPERLESS_ALLOWED_HOSTS: ${PAPERLESS_ALLOWED_HOSTS:-localhost,127.0.0.1}
       PAPERLESS_DBHOST: ${PAPERLESS_DBHOST:-db}
       PAPERLESS_DBNAME: ${PAPERLESS_DBNAME:-paperless}
       PAPERLESS_DBUSER: ${PAPERLESS_DBUSER:-paperless}
