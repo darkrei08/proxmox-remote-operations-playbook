@@ -56,3 +56,50 @@ busy windows. The preconditions from the trigger table are unchanged before any
 trial: Wave E admission/right-sizing underway with the full disk swap draining
 (not growing), a fresh backup check, and the 1 h baseline sampler. A second
 distinct busy window is still needed before any T1-style claim can be made.
+
+## Second busy-window measurement addendum (issue #23, 2026-12-11, later window)
+
+Read-only measurement addendum for a second, distinct busy window later on
+2026-12-11 (master-collected host sampler, host load about 20). No kernel,
+sysctl, module, swap, or guest change was made for this addendum. No address,
+hostname, guest identifier, or serial appears here. The window-1 numbers above
+are not altered by this addendum.
+
+Workload caveat, as for window 1: this is also a busy multi-session window,
+whereas the Wave F comparison point (swap delta 0.66 pages/s) was measured
+under the Wave F sample conditions. The rates below are therefore not a
+like-for-like trend from Wave F; they are a higher-load operating point
+evaluated against the same fixed thresholds.
+
+### Evidence
+
+Sustained sampler (20 samples at 15 s intervals, 285 s span):
+
+- `/proc/vmstat` `pswpin`+`pswpout` delta 13,367 pages = 46.90 pages/s
+  average (window 1 earlier the same day: 59.21 pages/s; Wave F baseline:
+  0.66 pages/s, under different conditions).
+- `pgmajfault` delta average 34.77/s (window 1: 98.51/s).
+- `MemAvailable` first 6.89 GiB, min 5.92 GiB, max 7.07 GiB, last 6.63 GiB;
+  0/20 samples below 4 GiB, 20/20 samples below 8 GiB (window 1: first
+  5.82 GiB declining to last 4.33 GiB, min 4.31 GiB).
+- Memory PSI `some` avg300 range 0.00-0.02; memory PSI `full` avg300 range
+  0.00-0.01; memory PSI `full` avg60 max 0.07 (window 1: `full` avg300
+  0.03-0.07 in its 5-minute series, 0.10-0.16 in the 10-minute series).
+- IO PSI `full` not rising in either window.
+
+### Trigger re-evaluation
+
+| # | Trigger (threshold from the table above) | Verdict | Measured value |
+|---|---|---|---|
+| T1 | Memory PSI `full` avg300 at or above 1% sustained for 10 min, in at least two distinct windows | NOT FIRED | Not fired in either distinct window: window-1 max 0.16, window-2 `full` avg300 range 0.00-0.01 (max overall 0.16). Two distinct windows now exist, but neither reached 1% |
+| T2 | Swap rate (`pswpin`+`pswpout`) above 100 pages/s sustained over 5 min | NOT FIRED | Window 1: 59.21 pages/s; window 2: 46.90 pages/s. Both are elevated versus the Wave F baseline of 0.66 pages/s, but the workload caveat applies: both are busy multi-session windows |
+| T3 | `pgmajfault` delta above 10/s sustained over 10 min with rising IO PSI `full` avg60 | NOT FIRED | Fault rates exceed 10/s in both windows (window 1: 98.51/s; window 2: 34.77/s), but IO PSI `full` avg60 was near zero in both windows and not rising. The conjunction fails |
+| T4 | `MemAvailable` below 4 GiB for 5 min while memory PSI `full` avg300 is above 0 | NOT FIRED | Minimum across both windows 4.31 GiB (window 1); window-2 minimum 5.92 GiB. 0/40 samples below 4 GiB; all 40 samples below 8 GiB, recorded as a watch item |
+
+### Conclusion
+
+No trigger fired in either distinct busy window. The conclusion is unchanged:
+the zswap candidate stays on paper, and the status-quo disk swap plus Wave E
+right-sizing remains the recommendation. The remaining open item for #23 is
+not measurement: it is the NOT VERIFIED rollback path (bootloader
+persistence), which the governing policy already records as unverified.
