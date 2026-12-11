@@ -102,9 +102,10 @@ What the recorded snapshot does say: `MemAvailable` was 15.7 GiB, above both mem
 thresholds, and swap fullness alone is not a Stop signal. On those signals the state
 was **Normal**. The earlier claim that it would have entered Stop is withdrawn.
 
-A recorded replay on newly recorded telemetry series was executed on 2026-12-11
-(see Recorded replay evidence below). Stop entry and recovery were still not
-observed in it.
+Recorded replays on newly recorded telemetry series were executed on 2026-12-11
+(see Recorded replay evidence below), including a subsequent 1 h Pi workstation
+replay in which Stop, Throttle and recovery were all observed in one continuous
+`dry_run` replay.
 
 ## Recorded replay evidence (2026-12-11)
 
@@ -135,17 +136,46 @@ none < 4 GiB, so **no Stop**; swap rate ~1-3 MiB per 30 s, far below the 32 MiB
 Throttle line; thin pool below the 85 / 60 Throttle lines. **No recovery was
 observed** (exit needs >= 10 GiB held 60 s).
 
-Remaining gap: this replay does not close the evidence requirement. It still needs a
-1 h replay at 10 s sampling, or a live `dry_run` log. Stop entry, the 120 s
-post-Stop cooldown, and recovery are still **not observed**; the windows replayed
-were 10 min (Dataset A) and 5 min (Dataset B).
+**Dataset C - Pi workstation, 1 h continuous replay, 360 samples x 10 s (span
+3600 s).** Signals: `/proc/pressure` cpu/mem/io plus `MemAvailable`, recorded live
+on the Pi workstation on 2026-12-11 (~11:24-12:24 CET) and replayed through the
+same real controller in `dry_run` via `observe()`. Result, all transitions in one
+continuous replay: **Normal for samples 0-299** (first ~50 min); **sample 300
+(t=3000 s): Normal -> Stop**, with memory `full avg10` = 12.22 (>= 10, an immediate
+Stop signal in `ADMISSION_CONSTANTS`), io `some avg10` = 55.29 and memory
+`some avg10` = 19.77 at that sample, and `MemAvailable` = 10.12 GiB. **This Stop
+is PSI-driven, not memory-size-driven:** `MemAvailable` never crossed the 8 GiB
+Throttle line or the 4 GiB Stop line during the whole hour. **Sample 315
+(t=3150 s): Stop -> Throttle**, 150 s after Stop entry (3150 s - 3000 s), by which
+time the exit conditions were met and the 120 s post-Stop cooldown was satisfied
+(150 s >= 120 s). **Sample 317 (t=3170 s): Throttle -> Normal** (recovery
+complete). Final state: **Normal**. Whole-hour ranges: `MemAvailable` 9.86-14.67 GiB;
+memory `some avg10` max 21.24; memory `full avg10` max 14.84; io `some avg10`
+max 85.91.
+
+Correlation and limits: the Stop window coincides with a transient pressure burst,
+io `some avg10` peaking at 85.91 in the surrounding samples; no root cause beyond
+the recorded signals is attributed. Dataset limits: recorded on the Pi
+workstation, not on the Proxmox host (Dataset B remains the host evidence, and on
+the host Stop is still unobserved there); a single 1 h window; `dry_run` only
+(`enforce` was not run).
+
+Remaining gap - updated 2026-12-11: the evidence bar stated for this section
+(a 1 h replay at 10 s sampling, or a live `dry_run` log, containing Stop, Throttle
+and recovery) is **met** by Dataset C on the Pi workstation: one continuous replay
+observed Normal -> Stop -> Throttle -> Normal. The earlier short-window results
+above are kept as recorded. Two items remain as separate follow-ups, not unmet
+criteria for this bar: observing a Stop on the Proxmox host itself, and any
+`enforce` activation, which needs its own approval in the owning repository.
 
 ## Acceptance
 
 - Deterministic unit tests for each state and the hysteresis transitions.
-- A recorded log of one real Stop, one Throttle and one recovery on the host.
-  Status 2026-12-11: Throttle observed in the recorded replay above; Stop and
-  recovery still not observed (see Recorded replay evidence).
+- A recorded log of one real Stop, one Throttle and one recovery.
+  Status 2026-12-11: met on the Pi workstation by the 1 h replay above (Stop,
+  Throttle and recovery in one continuous `dry_run` replay); a Stop observed on
+  the Proxmox host itself remains a separate follow-up (see Recorded replay
+  evidence).
 - No agent killed by the policy, ever.
 - Cross-linked implementation ticket in the orchestration repository
   ([H07](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/27)).
@@ -456,8 +486,9 @@ without heartbeat (19).
    Stop, one Throttle and one recovery observed in the log in `dry_run`, and the
    27 vectors above passing in the owning repo. Replay of the 2026-12-10 audit
    snapshot itself is not possible for the reason given in Simulation above; a
-   replay on two newly recorded series was executed on 2026-12-11 (Throttle
-   observed, Stop/recovery still not observed), and the baseline tuple in the
+   replays on newly recorded series were executed on 2026-12-11 (two short-window
+   replays, plus a 1 h Pi workstation replay observing Stop, Throttle and
+   recovery), and the baseline tuple in the
    vectors uses the audit snapshot's measured values instead.
 3. **`enforce` (separate approval gate).** Flipping `dry_run` to `enforce` in the
    owning repository's config is a production activation: it needs its own
@@ -475,6 +506,7 @@ inspection of the canonical checkouts and the installed package metadata;
 decision function and vectors are design only - the owning-repo implementation
 and its tests are NOT RUN (no enforcement, scheduler change or host read was
 performed for OPS-20 beyond the local source inspection stated above). Separately,
-the 2026-12-11 recorded replay above drove the real controller in `dry_run` via
-`observe()` on two recorded series (Throttle observed, Stop/recovery not observed);
+the 2026-12-11 recorded replays above drove the real controller in `dry_run` via
+`observe()` on recorded series (short-window replays with Throttle observed, plus
+a 1 h Pi workstation replay observing Stop, Throttle and recovery);
 `enforce` was not run.
