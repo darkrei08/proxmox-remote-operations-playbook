@@ -6,8 +6,6 @@
 services:
   greenmail:
     image: greenmail/standalone:2.0.1@sha256:49911cf829d6c2c8c101d2a646064426b7b8868f04103ab6c3d92a44c7f15242
-    container_name: paperless-test-greenmail
-    hostname: greenmail
     restart: "no"
     mem_limit: 512m
     environment:
