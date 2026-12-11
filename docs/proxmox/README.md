@@ -72,6 +72,7 @@ Charted from a read-only audit of the WTR Pro node under map
 |---|---|
 | [host-optimization-audit.md](host-optimization-audit.md) | Sanitized live inventory, pressure baselines, reconciliation with older docs |
 | [memory-and-swap-policy.md](memory-and-swap-policy.md) | Memory budget, swap/zswap/zram options, overcommit and KSM proposals |
+| [memory-swap-measurement-2026-12-11.md](memory-swap-measurement-2026-12-11.md) | Dated busy-window swap/PSI trigger evidence (issue #23) |
 | [cpu-ksm-assessment.md](cpu-ksm-assessment.md) | CPU/KSM/thermal read-only assessment (issue #33, Ticket H): amd-pstate-epp driver, performance governor and EPP on all policies, KSM off with retained sharing stock, hwmon temperatures; governor trial and KSM keep-state verdicts as text only, WAITING APPROVAL |
 | [ssh-network-assessment.md](ssh-network-assessment.md) | SSH/security/network read-only assessment (issues #32/#34, Ticket J): sshd effective classes, key-only-in-practice auth, fail2ban active with PVE firewall disabled, single 2.5 Gb/s NIC with uniform 1500 MTU, NFS 4.2 storage classes; gated hardening/keepalive candidates as text only, WAITING APPROVAL |
 | [guest-rightsizing.md](guest-rightsizing.md) | Guest memory right-sizing proposal (issue #22, Wave E): fresh per-role configured/resident/peak/swap snapshot merged with Gate 3 in-guest measurements, nested-workload accounting, conservative/extended return scenarios and gated per-row procedures; proposal only, no resize applied |
