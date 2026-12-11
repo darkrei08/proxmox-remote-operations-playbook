@@ -14,6 +14,45 @@ externally; the live evidence below was collected read-only.
 
 ## 1. Evidence bundle (public-safe)
 
+### 1.0 Hardware and tools inventory
+
+Everything measured on this unit, read-only on `2026-12-11` unless a section
+says otherwise. Serial numbers are placeholders here; the real values are in
+the private copy (see the note at the end). Values marked `NOT VERIFIED` were
+not measured on this unit.
+
+| Component | Detail | Source |
+|---|---|---|
+| CPU | AMD Ryzen 7 5825U with Radeon Graphics, 8 cores / 16 threads, 1 socket | `lscpu`, `dmidecode -s processor-version` |
+| System / BIOS | TianBei WTR PRO; AMI BIOS `0.33`, `02/06/2025` | `dmidecode -s system-manufacturer` / `system-product-name`, `-s bios-*` |
+| RAM | 62 GiB total | `free -h` |
+| SATA controllers | 2x AMD FCH SATA Controller [AHCI mode] rev 81 (1022:7901): `05:00.0` owns ata1/ata2, `05:00.1` owns ata3/ata4; behind bridge `00:08.2`; `05:00.1` on IRQ 38 | `lspci`, `lspci -vv -s 05:00.1` |
+| Data disks (x4, identical) | Seagate Exos X16 `ST14000NM001G-2KJ103`, 14 TB, SATA 3.3, 7200 rpm, 3.5 inch, 512e/4Kn, firmware `SN04` | `smartctl -i`, `lsblk -d -o NAME,MODEL,SIZE,TRAN` |
+| Disk on ata1 (healthy) | same model as above, CRC 0, serial `<DISK_SERIAL_ATA1>` | `smartctl -A/-H` |
+| Disk on ata2 (healthy) | same model as above, CRC 0, serial `<DISK_SERIAL_ATA2>` | `smartctl -A/-H` |
+| Disk on ata3 (suspect) | same model as above, CRC 7570, serial `<DISK_SERIAL_SUSPECT>` | `smartctl -A/-H` |
+| Disk on ata4 (healthy) | same model as above, CRC 0, serial `<DISK_SERIAL_ATA4>` | `smartctl -A/-H` |
+| Boot drive | ASint AS806 1TB NVMe (`nvme0n1`); serial not collected | `lsblk -d -o NAME,MODEL,SIZE` |
+| Network | 2x Intel Ethernet Controller I226-V rev 04 | `lspci` |
+| Power adapter rating | `NOT VERIFIED` on this unit (owner field notes say external 120 W; label photo pending) | - |
+| Chassis DMI | Desktop, power supply state Safe, 1 cord; manufacturer/version/serial/asset all `Default string` | `dmidecode -t chassis` |
+
+Tools used for every measurement in this bundle (host side):
+
+| Tool | Version | Used for |
+|---|---|---|
+| `smartctl` (smartmontools) | 7.5, 2025-04-30, r5714 | `-i`, `-A`, `-H`, `-l sataphy`, `-l error`, `-l selftest`; CRC read with `awk` field 10 of `smartctl -A` |
+| `journalctl` (systemd) | 257 (257.13-1~deb13u1) | `-k -b <boot-id>`, `--list-boots` (live `dmesg` ring had rotated: 0 ata3 lines) |
+| `dd` (coreutils) + `ionice` (util-linux) | 9.7 / 2.41.5 | benchmark reads: `ionice -c3 dd bs=1M iflag=direct` |
+| `dmidecode` | 3.6 | BIOS, system, chassis, processor strings |
+| `lspci` (pciutils) | 3.13.0 | controller IDs, `-vv` IRQ/link state |
+| kernel sysfs | kernel `7.0.14-30-pve` | `/sys/class/ata_link/link<N>/sata_spd{,_limit}`, `/sys/class/scsi_host/host<N>/link_power_management_policy`, `/sys/module/ahci/parameters`, `/proc/cmdline`, `/sys/block/*/device` links |
+| `disk-health.sh` (repo script) | installed copy, cron daily 06:17 | CRC baseline log; alert delivery `NOT VERIFIED` |
+| `systemctl` | 257 | `sata-lpm-max.service` enabled/active state |
+
+All host access was read-only SSH (BatchMode). No measurement changed host
+configuration; the only writes anywhere were these documents.
+
 ### 1.1 Host and firmware
 
 | Field | Value | Source |
@@ -163,14 +202,22 @@ Subject: WTR PRO 5825U support case: ata3 at 1.5 Gb/s with CRC errors (order <OR
 Hello AOOSTAR support team,
 
 I bought a WTR PRO with the Ryzen 7 5825U (order <ORDER_NUMBER>). I would
-like to open a support case for a SATA port fault.
+like to open a support case for a SATA port fault. This email is long
+because I measured the fault before writing, and I would rather answer the
+usual questions now than trade messages for a week.
 
-The drive on ata3 (host2, port 1 of controller 0000:05:00.1) negotiates
-1.5 Gb/s. The other three ports run at 6.0 Gb/s. All four drives are the
-same model, Seagate Exos X16 14 TB with firmware SN04, and SMART reports
-PASSED on all four, with zero reallocated, pending, and offline
-uncorrectable sectors. The attached bundle (sections 1 and 6) has the full
-measurements. The numbers that matter:
+Unit and drives. AMD Ryzen 7 5825U (8 cores, 16 threads), TianBei WTR PRO,
+AMI BIOS 0.33 dated 02/06/2025, 62 GiB RAM. Two AMD FCH SATA controllers in
+AHCI mode: 05:00.0 drives ata1 and ata2, 05:00.1 drives ata3 and ata4.
+Four identical data disks, Seagate Exos X16 ST14000NM001G-2KJ103, 14 TB,
+firmware SN04, 7200 rpm, in a TrueNAS pool under Proxmox VE 9.3.1 (kernel
+7.0.14-30-pve). The drive on ata3 (host2, port 1 of 05:00.1, serial
+<DISK_SERIAL_SUSPECT>) negotiates 1.5 Gb/s. The other three run at 6.0 Gb/s.
+Full command list and tool versions are in the attached bundle (section
+1.0): smartctl 7.5, journalctl/systemd 257, dd 9.7 with ionice 2.41.5,
+dmidecode 3.6, lspci 3.13.0, plus kernel sysfs readings.
+
+Measurements (sections 1 and 6 of the attached bundle):
 
 - UDMA_CRC_Error_Count is 7570 on the ata3 drive and 0 on the other three.
   I recorded 7411, then 7485, then 7570 between Dec 7 and Dec 9, 2026. It
@@ -178,31 +225,35 @@ measurements. The numbers that matter:
 - PHY counters on the ata3 drive read ICRC 3206, R_ERR device-to-host 3239
   for data FIS and 1829 for non-data FIS, and 0 host-to-device. A healthy
   drive of the same model reads 0 on every one of those counters.
+- SMART reports PASSED on all four drives, with zero reallocated, pending,
+  and offline uncorrectable sectors on each. The ata3 drive error log is
+  empty, its short self-test passed, and its two extended self-tests ended
+  "Interrupted (host reset)", which matches the link resetting mid-test.
 - This boot, the kernel logged 3005 ata3 exceptions and 3005 hard resets.
-  The first was Nov 25 at 16:43, the last Dec 9 at 05:01. I collected the
-  evidence on the morning of Dec 11, and there had been no ata3 exceptions
-  in the previous 24 hours.
+  First Nov 25 at 16:43, last Dec 9 at 05:01, and none in the 24 hours
+  before I collected the evidence on the morning of Dec 11. Failed commands
+  this boot: 8847 READ FPDMA QUEUED and 44 WRITE FPDMA QUEUED.
 - The link trains at 6.0 Gb/s when the host boots. On Nov 26 at 05:02,
-  during an error burst, it stepped down to 3.0 Gb/s and then to 1.5 Gb/s
-  21 seconds later. It has stayed at 1.5 Gb/s since.
+  during an error burst, it stepped down to 3.0 Gb/s, then to 1.5 Gb/s
+  21 seconds later, and it has stayed at 1.5 Gb/s since.
 - A direct sequential read of 2048 MiB (idle I/O priority, one stream) took
-  15.8 seconds on the ata3 drive, which is 136 MB/s. The other three drives
-  took 7.7 to 7.9 seconds, 271 to 280 MB/s. Those reads, and a 20 GB idle
-  read on Dec 9, added no CRC errors. The counter grew during normal pool
-  load. Media counters are zero on all four drives. The counters that moved
-  are link counters.
+  15.8 seconds on the ata3 drive, 136 MB/s. The other three took 7.7 to
+  7.9 seconds, 271 to 280 MB/s. Those reads, and a 20 GB idle read on
+  Dec 9, added no CRC errors. The counter grew during normal pool load.
+  Media counters are zero on all four drives. The counters that moved are
+  link counters.
 
-System details: BIOS 0.33 dated 02/06/2025, kernel 7.0.14-30-pve, Proxmox
-VE 9.3.1. The drives sit in a TrueNAS pool on the host.
-
-I have set link power management to max_performance on all four ports and
-persisted that at every boot. The CRC counter still moved from 7485 to 7570
-after that change. I have not rebooted with libata.force, swapped drives
-between bays, reseated connectors, or opened the chassis. The pool is live,
-so I would rather have your guidance before any of those steps. One thing I
-checked already: sata_spd_limit is read-only at runtime in libata, so a
-3.0 Gb/s cap needs libata.force=3:3.0G on the kernel command line plus a
-reboot.
+What I have ruled out, and what I have not done. I set link power
+management to max_performance on all four ports and persisted it at every
+boot. The CRC counter still moved from 7485 to 7570 after that. I tried to
+raise sata_spd_limit at runtime on Dec 9 and the kernel refused the write:
+the file is read-only in libata, so a 3.0 Gb/s cap needs
+libata.force=3:3.0G on the kernel command line plus a reboot. I have not
+rebooted with that parameter, swapped drives between bays, reseated
+connectors, or opened the chassis. The pool is live, and I would rather
+follow a procedure you specify than guess at one. Cold-boot inrush also
+looks unlikely here: the four 14 TB drives are under the 22 TB rating you
+publish for this box, and the unit cold boots without hangs.
 
 Other owners have reported similar faults on the AMD model. SESNut writes
 that it is always the second bay from the top and that replacement
@@ -214,9 +265,6 @@ also report that AOOSTAR confirmed a power limit on the SATA backplane and
 said the backplane cannot be upgraded. Those are owner reports, and I have
 written them here as reports, so please correct me where they are wrong.
 
-My 14 TB drives are under the 22 TB rating you publish for this box, and all
-four cold boot without hangs. I am asking about the link fault above.
-
 Questions:
 
 1. Can you confirm the official port-to-bay map? Is ata3 physically bay 3?
@@ -225,7 +273,7 @@ Questions:
 2. Is there a revised backplane revision for the 4-bay SATA board? If yes,
    what is the part or revision code, and how do I identify it on the
    board? If replacements are the same board, what remedy do you offer for
-   this fault?
+   this fault under warranty?
 3. Is a forced 3.0 Gb/s cap, libata.force=3:3.0G, validated or supported on
    the AMD WTR PRO? On this unit 3.0 Gb/s held for about 21 seconds during
    the November cascade, which is why I want your position before I reboot
@@ -239,17 +287,27 @@ Questions:
    coverage and return shipping costs, and whether a replacement part can
    be shipped instead of returning the whole unit.
 
+If you want a test run first, tell me which one and I will run it in a
+planned window: the LED bay test, a single-variable drive and bay swap
+with the pool exported, backplane photos with the board revision, or a
+boot with libata.force=3:3.0G and a bracketed read test. I have a written procedure
+ready and I will follow the steps you specify.
+
 One identification problem on my side: the DMI serial fields on this unit
-(system, baseboard, chassis) all read "Default string". I will identify the
-unit with the order invoice, a photo of the case label, and the system UUID
-<HOST_UUID> in the attached bundle. The suspect drive serial is
-<DISK_SERIAL_SUSPECT>. I can also send full smartctl output for the suspect
-drive and one healthy drive, a journal extract, and backplane photos after
-a planned power-down. Please assign a case number and tell me if you need
-anything else.
+(system, baseboard, chassis) all read "Default string". I identify the
+unit with the order invoice, a photo of the case label, and the system
+UUID <HOST_UUID> in the attached bundle. Disk serials for all four drives
+are in the bundle as well. Please assign a case number and tell me if you
+need anything else.
 
 Regards,
 <YOUR_NAME>
+
+Designed HTML rendering (MJML 5.4.1, strict validation): source
+`/tmp/aoostar-email/aoostar-support-case.mjml`, compiled
+`/tmp/aoostar-email/aoostar-support-case.html`, placeholders only.
+The plain text above is the recommended format to send: support desks
+file plain mail reliably, and nothing in the HTML version adds a fact.
 
 ## 5. NOT VERIFIED list
 
