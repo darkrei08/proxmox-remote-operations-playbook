@@ -1107,6 +1107,22 @@ guest for a new reason, stop; do not unlock repeatedly.
 - No entry into the NAS guest; scrub state remains `NOT VERIFIED`.
 - No `git push`, merge, or tag.
 
+### Addendum 2026-12-11: stale-lock condition gone (live re-check)
+
+Live re-check on 2026-12-11 found: NO lock line in any guest config (the
+affected container-class guest included), no leftover `vzdump` snapshot
+on the affected guest, the guest running, and 0 active tasks. PBS holds
+fresh snapshots for that guest dated 2026-12-09, 2026-12-10 and
+2026-12-11 — i.e. its backups are succeeding again and the stale-lock
+condition is gone. By what mechanism the lock was removed between
+2026-12-10 evening and 2026-12-11 is `NOT VERIFIED`; no mechanism is
+claimed here. No unlock command was executed by master.
+
+The 2026-12-11 02:00 run still ended "job errors" overall: a different
+guest failed, and which one was not identified in this pass. The success
+criterion from this section is met for the affected guest; the whole job
+is not claimed green.
+
 ## 9. Gate 2A re-verification (2026-12-10, later)
 
 Read-only re-verification of the section 6 recorded state, performed
