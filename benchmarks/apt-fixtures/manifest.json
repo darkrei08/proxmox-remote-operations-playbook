@@ -1,0 +1,58 @@
+{
+  "corpus": "apt-synthetic-fixtures-v1",
+  "fixture_count": 6,
+  "fixtures": [
+    {
+      "bytes": 802,
+      "fixture_id": "apt-original-pec",
+      "kind": "pec-original",
+      "path": "pec/original.eml",
+      "sha256": "e35ed6ad344255842af17a91a0b18fedd9f07377c651434c0096a95f093c2bdb",
+      "synthetic": true
+    },
+    {
+      "bytes": 2676,
+      "fixture_id": "apt-pec-accettazione",
+      "kind": "pec-receipt-acceptance",
+      "path": "pec/accettazione.eml",
+      "sha256": "ce67e3d60bf79ee7b68a4f1c7e714174e99602f837d336d8c2c9c197723ba752",
+      "synthetic": true
+    },
+    {
+      "bytes": 2652,
+      "fixture_id": "apt-pec-consegna",
+      "kind": "pec-receipt-delivery",
+      "path": "pec/consegna.eml",
+      "sha256": "5d44d6f31b293b33a2bf215f8100e2c23c182e7f5872ef11d516a1c1a80df92a",
+      "synthetic": true
+    },
+    {
+      "bytes": 1097,
+      "fixture_id": "apt-suap-mda-submission",
+      "kind": "suap-mda-submission",
+      "path": "suap/mda-submission.xml",
+      "sha256": "5812f8024290136c4ecc8ff0caec9f620dacdec844a3b3af0934d6d55e0fb00d",
+      "synthetic": true
+    },
+    {
+      "bytes": 720,
+      "fixture_id": "apt-scia-classification",
+      "kind": "scia-classification",
+      "path": "scia/classification-sample.json",
+      "sha256": "268b4c729eb271d59cc0e809720b9ff61668fea8edff19a0672fbd1dd9026586",
+      "synthetic": true
+    },
+    {
+      "bytes": 1315,
+      "fixture_id": "apt-sist-cin-cir-entities",
+      "kind": "entity-resolution",
+      "path": "entities/sist-cin-cir.json",
+      "sha256": "bf6b7cf493b18998ac2dd54f4a7821a35bbb99010d653e0bda2bb9b0b7c6073e",
+      "synthetic": true
+    }
+  ],
+  "generator": "benchmarks/generate_apt_fixtures.py",
+  "generator_seed": 20261211,
+  "generator_version": "1.0.0",
+  "synthetic": true
+}

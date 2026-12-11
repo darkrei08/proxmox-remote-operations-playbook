@@ -1,0 +1,22 @@
+{
+  "classification_inputs": {
+    "attachment_kinds_synthetic": [
+      "istanza",
+      "planimetria"
+    ],
+    "channel_synthetic": "pec-ricevuta-correlata",
+    "declared_activity_code_synthetic": "ACT-SYNTH-001",
+    "document_type_signals": [
+      "modulo-scia-sintetico",
+      "dichiarazione-sostitutiva-sintetica"
+    ],
+    "form_template_synthetic": "scia-form-synthetic-v0"
+  },
+  "classification_status": "proposed",
+  "expected_synthetic_class": "scia-synthetic-class-alpha",
+  "fixture_kind": "scia-classification-sample",
+  "human_verification_required": true,
+  "legal_effect": "none-automatic",
+  "note": "Synthetic vocabulary only; not verified against any real SCIA schema.",
+  "synthetic": true
+}

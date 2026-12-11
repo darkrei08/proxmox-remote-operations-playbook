@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Submission xmlns="http://example.invalid/apt-synthetic/suap-mda/v1" schemaVersion="synthetic-v1">
+  <EnteSintetico>ente-sintetico.example.invalid</EnteSintetico>
+  <Pratica>
+    <IdentificativoPratica>PRATICA-SYNTH-0001</IdentificativoPratica>
+    <ProtocolloSintetico>PROT-SYNTH-6737</ProtocolloSintetico>
+    <DataPresentazione>2026-12-11T09:00:00+01:00</DataPresentazione>
+  </Pratica>
+  <Richiedente>
+    <Denominazione>Richiedente Sintetico APT-SPEC</Denominazione>
+    <Mittente>mittente-sintetico@pec.example.invalid</Mittente>
+  </Richiedente>
+  <Allegati>
+    <Allegato>
+      <NomeFile>istanza-sintetica.txt</NomeFile>
+      <MimeType>text/plain</MimeType>
+      <Bytes>59</Bytes>
+      <Sha256>eb0a78aca9a38d993e817b618f523f51d1f64ff0d88a1b81b11d33f3cdde2f1d</Sha256>
+    </Allegato>
+    <Allegato>
+      <NomeFile>planimetria-sintetica.txt</NomeFile>
+      <MimeType>text/plain</MimeType>
+      <Bytes>63</Bytes>
+      <Sha256>3514d6f39539c51a897371a695b384b32c2d28fc55f1e7b9648c2852df924fe7</Sha256>
+    </Allegato>
+  </Allegati>
+</Submission>
