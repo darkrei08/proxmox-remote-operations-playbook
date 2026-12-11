@@ -76,7 +76,8 @@ def main() -> int:
     svc = [t for t in SERVICE_TOKENS if t in compose_active]
     rows.append(check("test5 embedding services absent", "absent",
                       "PRESENT:" + ",".join(svc) if svc else "absent",
-                      "live embedder+pgvector is NOT VERIFIED / scoped out"))
+                      "native stack has no embedder; live embedder deployment "
+                      "is covered by the 2026-12-11 addendum in the evidence file"))
     prov = [t for t in PROVIDER_TOKENS if t in compose_active or t in env_text]
     rows.append(check("test5/8 provider+embedding env absent", "absent",
                       "PRESENT:" + ",".join(prov) if prov else "absent",
@@ -132,7 +133,9 @@ def main() -> int:
         "summary_checks": len(rows),
         "mismatches": len(mismatches),
         "live_verdicts": {
-            "test5": "PASS-refused native/connector; live embedder+pgvector NOT VERIFIED",
+            "test5": "PASS-refused native/connector; live embedder+pgvector "
+                     "PASS-refused in disposable deployment (evidence addendum); "
+                     "native stacks/paperless still has no embedder",
             "test6": "PASS-refused documented guard path; native importer FAIL-observed inherited",
             "test8": "PASS-refused offline profile; generic FAIL-observed (open by design)",
         },
