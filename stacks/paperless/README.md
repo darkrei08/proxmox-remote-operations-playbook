@@ -128,6 +128,35 @@ network) for isolation. Evidence: `benchmarks/isolation-evidence.md`
 test 6; round-trip into fresh deployments verified in
 `benchmarks/backup-restore-evidence.md`.
 
+**Restore pre-flight guard (#92 residual):** always run
+`restore_guard.py` in this directory before `document_importer`:
+
+```bash
+# after document_exporter, stamp the set with its owning deployment id
+python3 stacks/paperless/restore_guard.py stamp \
+  --export-dir <export-dir> --deployment-id <owning-deployment-id>
+# before importing, check the target (observed count is mandatory)
+python3 stacks/paperless/restore_guard.py check \
+  --export-dir <export-dir> --target-deployment-id <target-deployment-id> \
+  --target-doc-count <observed-count-in-target>
+```
+
+Exit 0 ALLOW only for same-deployment into an empty target; exit 2
+missing/ambiguous metadata, 3 cross-deployment, 4 non-empty target
+all REFUSE before the importer runs. The deployment id is an
+operator-managed label (not a secret): a clean rebuild of the same
+deployment is provisioned with the same id. Bypassing the guard and
+running the importer directly remains possible with shell access, so
+the guard is a documented-path control, not a replacement for
+deployment separation. Measured drill: `benchmarks/backup-restore-evidence.md`
+(second residuals run, 2026-12-11).
+
+The offline profile also sets `PAPERLESS_ENABLE_UPDATE_CHECK=false`
+(`compose.offline.yaml`): the 3.5.1 UI-settings view then reports
+`update_checking.backend_setting=false`, which migrates the frontend
+update-checking setting to disabled (no GitHub API ping from the
+browser, nothing on the processing path).
+
 ## Validation
 
 Run from the repository root, config rendering only (never starts
