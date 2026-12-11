@@ -107,8 +107,14 @@ does **not** fit the previous ~1.75 GB headroom claim; raise the WSL2
 cap explicitly if you run email under Profile A. Measured 2026-12-11:
 30/30 synthetic `.eml` fixtures consumed with content and archive PDFs,
 originals byte-identical 30/30 (`benchmarks/email-evidence.md`);
-attachment *text* is not extracted into content. **NOT RUN:** mail-rule
-(IMAP) ingestion/retention (#89 residual) and real-world `.eml` variety.
+attachment *text* is not extracted into content. Mail-rule (IMAP)
+ingestion/retention was measured 2026-12-11 with a disposable
+GreenMail (`compose.mailtest.yaml`, test-only): attachments-only rule
+with mark-read action consumed the synthetic attachment,
+stored original byte-identical, server message retained same UID
+byte-identical and marked read, no duplicate on re-trigger
+(`benchmarks/mail-rule-imap-evidence.md`). **NOT RUN:** real-world
+`.eml` variety, live mailbox providers, destructive rule actions.
 
 ## Backup / restore
 

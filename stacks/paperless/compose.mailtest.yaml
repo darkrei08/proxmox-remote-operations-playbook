@@ -1,0 +1,20 @@
+# Disposable IMAP test server for the #89 residual mail-rule check ONLY.
+# Synthetic mail, loopback-published ports, throwaway stack: never deploy
+# this file to a real mailbox. GreenMail standalone is test software; the
+# image is digest-pinned (verified from the registry 2026-12-11, #89).
+# Ports (host loopback only): SMTP 11025, IMAP 11143, REST API 18180.
+services:
+  greenmail:
+    image: greenmail/standalone:2.0.1@sha256:49911cf829d6c2c8c101d2a646064426b7b8868f04103ab6c3d92a44c7f15242
+    container_name: paperless-test-greenmail
+    hostname: greenmail
+    restart: "no"
+    mem_limit: 512m
+    environment:
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap
+        -Dgreenmail.setup.test.api -Dgreenmail.hostname=greenmail
+    ports:
+      - "127.0.0.1:11025:3025"
+      - "127.0.0.1:11143:3143"
+      - "127.0.0.1:18180:8080"
