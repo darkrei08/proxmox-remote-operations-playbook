@@ -205,9 +205,9 @@ it is not a fault. Only optimize if a specific thing is too slow.
 Two deliberate setups (not defaults; each needs approval in the admin console):
 
 ```bash
-# reach a whole LAN segment (e.g. 192.168.1.x devices) through one host:
+# reach a whole LAN segment (e.g. devices on <lan-subnet>) through one host:
 sudo sysctl -w net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1
-sudo tailscale set --advertise-routes=192.168.1.0/24
+sudo tailscale set --advertise-routes=<lan-subnet>
 sudo tailscale set --accept-routes          # on the client
 
 # send my internet traffic out through a chosen device:
