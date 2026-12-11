@@ -301,6 +301,87 @@ runtime service described in section 2.
   drive power. Not tested here; mentioned only so support knows the
   alternative under consideration.
 
+### 6.5 Deep online research (2026-12-11, primary sources read directly)
+
+GitHub search (`gh search repos/issues/code` for AOOSTAR WTR SATA/backplane/
+`libata.force`) returned no other issue or repository on this fault: the
+realworldtec field-notes repo and the OdinsEntropy passthrough fix are the
+only substantive hits, plus display/fan projects. The Rocky Linux WTR PRO
+guide covers installation only. Everything below was read at the source,
+not via search snippets, unless marked as such.
+
+**Bay order (realworldtec/Aoostar-WTR `docs/hardware.md`): bay 1 is the
+bottom bay, bay 4 the top; `sdX` follows SATA ports, not bays.** This pins
+the numbering convention but still does not map `ata3` to a bay on this unit.
+If SESNut (`second bay from the top`) and this convention both hold, the
+suspect bay would be bay 3 - the same bay in their own CRC case:
+
+- Their bay-3 drive built up thousands of CRC (SMART 199) under ShredOS burn-
+  in with LPM on (`med_power_with_dipm`) and fell 6.0 -> 1.5 Gb/s; the other
+  three stayed at 0. One-hour reads then showed no new errors on a known-good
+  drive in bay 3 or on the suspect drive in bay 4, and the drive was replaced
+  (successor certified clean with LPM off). Difference from this host: LPM
+  was on during their failure and is persisted off here, yet `ata3` still
+  downshifted - so `max_performance` is not sufficient on this unit, and
+  their drives were 24/28 TB against our 14 TB.
+- AOOSTAR confirmed to them a design limit on cold-boot inrush: the 120 W
+  adapter cannot spin up four 28 TB drives at once (POST hang), the box is
+  rated for drives up to 22 TB, and Seagate low-current spin-up (`ultra`)
+  is their fix. Power-path design limits on this chassis are therefore
+  documented with the manufacturer, in their own words to two owners.
+
+**Unraid forum, thread 185123 (read directly, owner pras1011):** the SATA
+backplane cannot take the power draw of four drives spinning up together
+(server reboots, larger PSU does not help, AOOSTAR confirmed the power
+restriction), and AOOSTAR told him the backplane cannot be upgraded. This
+is a spin-up power fault, not our link fault, but it is a second direct
+record of AOOSTAR confirming a backplane design limit and refusing a board
+upgrade.
+
+**Proxmox forum, thread 160039 (read directly):** the passthrough CPU-
+throttling fault (different defect, same chassis). Reporting owners relay
+that AOOSTAR is aware via Discord, and one rep statement that it `cannot
+be and will not be fixed due to how APU is built`. Owner-relayed, not an
+AOOSTAR publication; noted only as precedent for how this chassis's design
+limits have been answered.
+
+**BIOS settings dump (markuspabst/OptimizedAoostarWtrProBiosSettings,
+5825U):** SATA Configuration offers `SATA Mode: AHCI`, per-controller
+`SATA0/SATA1 Port0/Port1: Auto`, and `Aggressive SATA Device Sleep
+Port0/Port1: Auto`. No per-port link-speed option appears in that dump.
+Worth adding to the support questions: should Aggressive SATA Device Sleep
+be Disabled on this board, given `max_performance` did not hold the link?
+
+**Official AOOSTAR channels (aoostar.com, read directly 2026-12-11):**
+
+- After-sales/returns email: `aoostar-shop@outlook.com` (Return & Warranty
+  Policy page). This answers question 3's channel part: the draft in
+  section 4 can be sent there today.
+- Warranty: 12 months; 30-day returns; DOA report within 7 days. For a
+  malfunction, AOOSTAR covers return shipping if the order is under six
+  months old, the buyer pays beyond six months; returns must be requested
+  by email first, nothing accepted unsolicited.
+- Contact-information page lists a German address in Leverkusen - the only
+  EU contact found. No Italy-specific channel, portal, or EU warranty terms
+  were found on the official site; do not assume Italian consumer-law terms
+  apply automatically to a direct aoostar.com purchase.
+- Accessories collection lists only eGPU docks: no spare backplane or SATA
+  board SKU exists in the store, consistent with prior research.
+- Drivers page lists a `5825U WTR PRO BIOS` download (seen in search
+  results; the page itself returned no readable content on fetch, so its
+  version/date is `NOT VERIFIED`). Combined with the two different `0.33`
+  build dates seen in the field (ours `02/06/2025`, OdinsEntropy's
+  `01/28/2026`), which build is current remains an open question for
+  support.
+
+**Kernel syntax, verified at torvalds/linux `kernel-parameters.txt`:**
+`libata.force=[PORT[.DEVICE]:]VAL` - PORT/DEVICE are decimal numbers
+matching the ATA ID printed on the console, so the suspect port token is
+`3` (`libata.force=3:3.0G`); forceable link speeds are `1.5Gbps` and
+`3.0Gbps`. The staged libata downshift and read-only `sata_spd_limit`
+remain as documented in sections 1-2 and
+[ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md).
+
 ## Private-copy note
 
 Host serials, disk serials, the system UUID, and the private host address
