@@ -635,7 +635,21 @@ floor and the 48 GiB operating target from Wave I decision 4.
 | Stopped guest disk | 20G | 69.06% | about 13.8 GiB |
 | Stopped guest disk | 19G | 47.67% | about 9.1 GiB |
 | Stopped guest disk | 8G | 98.92% | about 7.9 GiB |
-| Remaining 11 stopped guest disks | (not itemised here) | (not itemised here) | the remainder of the 134.3 GiB total |
+| Remaining 11 stopped guest disks | (not itemised here) | (not itemised here) | about 44.7 GiB allocated (arithmetic remainder, see note) |
+
+Remainder note: the six itemised allocations above sum to about
+89.6 GiB on their rounded per-LV figures (19.6 + 19.6 + 19.6 + 13.8 +
+9.1 + 7.9 GiB), leaving about 44.7 GiB of the stated 134.3 GiB total
+for the remaining 11 LVs on an allocated basis. The probe
+aggregation as handed to this ticket reported about 53 GiB for
+those 11 LVs; that figure does not reconcile with the 134.3 GiB
+total on an allocated basis, and whether its basis was allocated or
+virtual size is `NOT VERIFIED` here. The allocated remainder
+recorded in the table is therefore the derived subtraction
+(134.3 GiB total minus about 89.6 GiB itemised); the reported
+about 53 GiB is retained in this note for provenance only and is
+not used in any total or framing figure below. A master correction
+of the probe basis, if one differs, supersedes this note.
 
 Framing, recorded without adopting it as a proposal: deleting every
 stopped guest disk would reclaim about 134 GiB of pool allocation
