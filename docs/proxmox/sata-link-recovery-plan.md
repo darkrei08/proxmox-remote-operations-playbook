@@ -17,7 +17,7 @@ private notes.
 
 | Item | Value |
 |---|---|
-| Local issue | none: derived from read-only host measurements, not an imported ticket |
+| Local issue | [#25](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/25) H05 (LVM-thin and NVMe I/O health and tuning) |
 | Source issue | none |
 | Measurement dates | `2026-12-07` and `2026-12-08`, read-only SSH; not re-executed for this document |
 | Document retrieval date | `2026-12-08` |
@@ -375,6 +375,7 @@ and record both verdicts in the work unit. Read-only, no host mutation.
 
 Reseat or replace the cable, attempt the RMA, or open the AOOSTAR case, according
 to the row that matched.
+AOOSTAR response analysis and ranked options: [sata-aoostar-response-analysis.md](sata-aoostar-response-analysis.md).
 
 Record the evidence bundle before any part is replaced: `smartctl -x` for the
 suspect disk and for the bay's original disk, the kernel log with timestamps

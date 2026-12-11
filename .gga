@@ -1,7 +1,7 @@
 # Gentleman Guardian Angel Configuration
 PROVIDER="kilo:reviewer-model"
-FILE_PATTERNS="*.sh,*.md"
-EXCLUDE_PATTERNS="*.test.ts,*.spec.ts,*.log"
+FILE_PATTERNS="*.md"
+EXCLUDE_PATTERNS="*.log"
 RULES_FILE="AGENTS.md"
 STRICT_MODE="true"
 TIMEOUT="900"
