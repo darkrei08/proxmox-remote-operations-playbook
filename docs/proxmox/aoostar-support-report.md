@@ -1,0 +1,218 @@
+# AOOSTAR support report: WTR PRO (AMD 5825U) `ata3` SATA downgrade
+
+Status: support-ready evidence bundle and draft, dated `2026-12-11`. Local
+documentation only. Nothing was sent, posted, or committed to the host for
+this report; the live evidence below was collected read-only.
+
+| Item | Value |
+|---|---|
+| Product | AOOSTAR WTR PRO, AMD Ryzen 7 5825U variant |
+| Affected port | `ata3` / `host2`, port 1 of AHCI function `0000:05:00.1` |
+| Local evidence | [ata3-monitoring-evidence.md](ata3-monitoring-evidence.md), [sata-link-recovery-plan.md](sata-link-recovery-plan.md), [ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md), [sata-aoostar-response-analysis.md](sata-aoostar-response-analysis.md) |
+| Upstream thread | [realworldtec/Aoostar-WTR#1](https://github.com/realworldtec/Aoostar-WTR/issues/1) (operator issue `2026-12-09`; SESNut reply `#issuecomment-7612649885` `2026-12-11`; operator follow-up `#issuecomment-7613519350` `2026-12-11`) |
+| Redaction | Placeholders only for serials and private addresses; see the private copy note at the end |
+
+## 1. Evidence bundle (public-safe)
+
+### 1.1 Host and firmware
+
+| Field | Value | Source |
+|---|---|---|
+| Manufacturer / product | `TianBei` / `WTR PRO` | `dmidecode -s system-manufacturer`, `-s system-product-name` |
+| CPU | AMD Ryzen 7 5825U with Radeon Graphics | `dmidecode -s processor-version` |
+| BIOS vendor / version / date | American Megatrends International, LLC. / `0.33` / `02/06/2025` | `dmidecode -s bios-vendor`, `-s bios-version`, `-s bios-release-date` |
+| Host serial | `<HOST_SERIAL>` (see note below) | `dmidecode -s system-serial-number` |
+| System UUID | `<HOST_UUID>` | `dmidecode -s system-uuid` |
+| Kernel | `7.0.14-30-pve` | `uname -r` |
+| Proxmox VE | `pve-manager/9.3.1/4cbab754a7da645d` | `pveversion` |
+| Boot under measurement | `2026-11-25 16:42:45`, still up at collection on `2026-12-11` | `uptime -s`, `uptime -p` |
+
+The host serial fields return the placeholder string `Default string` on this
+unit (system, baseboard, and chassis serials are all unset). AOOSTAR will need
+the purchase order / invoice or a photo of the case label to identify the unit;
+the system UUID and the BIOS version above are the machine-readable fallback.
+
+### 1.2 Port map and link state
+
+Two AMD FCH SATA controllers (rev 81, AHCI mode): `05:00.0` owns `ata1`/`ata2`
+(hosts 0/1), `05:00.1` owns `ata3`/`ata4` (hosts 2/3). The suspect disk is on
+`ata3`: its device path resolves to `.../ata3/host2/target2:0:0/2:0:0:0`, and
+`pci-0000:05:00.1-ata-1` follows the same port.
+
+| Link | `sata_spd` | `sata_spd_limit` | LPM policy | Disk CRC |
+|---|---|---|---|---|
+| link1 (ata1) | `6.0 Gbps` | `<unknown>` | `max_performance` | 0 |
+| link2 (ata2) | `6.0 Gbps` | `<unknown>` | `max_performance` | 0 |
+| link3 (ata3) | `1.5 Gbps` | `1.5 Gbps` | `max_performance` | `7570` |
+| link4 (ata4) | `6.0 Gbps` | `<unknown>` | `max_performance` | 0 |
+
+Only the `ata3` link is downshifted, and only its disk carries CRC errors.
+Commands: `cat /sys/class/ata_link/link<N>/sata_spd{,_limit}`,
+`cat /sys/class/scsi_host/host<N>/link_power_management_policy`,
+`readlink -f /sys/block/<DEV>/device`.
+
+### 1.3 SMART and PHY state
+
+Suspect disk: `<DISK_MODEL>` (Seagate Exos X16 family, 14 TB, SATA 3.3,
+firmware `<DISK_FIRMWARE: to-collect-if-needed>`); serial `<DISK_SERIAL_SUSPECT>`.
+
+| Counter | Suspect (`ata3`) | Other three disks |
+|---|---|---|
+| `UDMA_CRC_Error_Count` (199) | `7570` | `0` |
+| `Reallocated_Sector_Ct` (5) | `0` | `0` |
+| `Current_Pending_Sector` (197) | `0` | `0` |
+| `Offline_Uncorrectable` (198) | `0` | `0` |
+| Overall health | `PASSED` | `PASSED` |
+| Temperature | 37 C | 35-38 C |
+| Power-on hours | 15197 | 17659-18065 |
+
+PHY event counters on the suspect disk (`smartctl -l sataphy /dev/<DEV>`):
+ICRC `3206`, R_ERR device-to-host data FIS `3239`, R_ERR device-to-host
+non-data FIS `1829`, R_ERR host-to-device `0`. Errors are device-to-host only.
+Full SMART attribute dumps, the `dmesg` extract, and the disk serials belong in
+the private bundle sent to support, not in this public copy.
+
+### 1.4 Kernel error signature
+
+Current boot (`2026-11-25` to `2026-12-09`, `journalctl -k -b`; the live `dmesg`
+ring had already rotated, so the journal is the record):
+
+| Signal | Count / value |
+|---|---|
+| `ata3.00: exception` | `3005` (first `Nov 25 16:43:41`, last `Dec 09 05:01:30`) |
+| `hard resetting link` (ata3) | `3005` |
+| Failed `READ FPDMA QUEUED` | `8847` |
+| Failed `WRITE FPDMA QUEUED` | `44` |
+| Exceptions in the last 24 h at collection | `0` |
+| Signature | `Emask 0x10 (ATA bus error)`, `SError: { RecovData UnrecovData 10B8B BadCRC }`, `irq_stat 0x08000000, interface fatal error`, `action 0x6 frozen`, then `SATA link up 1.5 Gbps (SStatus 113 SControl 310)`, `configured for UDMA/33` |
+
+The whole challenge for support is that the media is clean and only transport
+fails: CRC/PHY errors grow under load, the link trains only at 1.5 Gb/s, and
+the disk itself passes SMART with zero reallocated or pending sectors.
+
+### 1.5 Behaviour under load and idle
+
+- Idle: a 20 GB direct read (`dd iflag=direct`, `ionice -c3`) at 1.5 Gb/s added
+  zero CRC and zero PHY errors; the counter stayed at `7570` before and after
+  (see [ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md)).
+- Under normal pool load: the CRC counter grew over the documented timeline
+  (`7411` -> `7485` -> `7570` between `2026-12-07` and `2026-12-09`); it has
+  not grown since, but the link never retrains above 1.5 Gb/s on this boot.
+  Compare deltas over a known interval, never the absolute cumulative value.
+
+## 2. Change log: what was tried
+
+| Date | Change | Result |
+|---|---|---|
+| `2026-12-07 ~16:41` | LPM policy set to `max_performance` on the suspect port, then persisted on all four ports and at boot via `sata-lpm-max.service` (oneshot, enabled and active at collection; the kernel option `ahci.mobile_lpm_policy=1` is ignored on these ports, so a runtime write is used) | One trigger removed (18.3 clean hours, then a 14-minute burst of 72 hard resets); the CRC counter still moved `7485` -> `7570`. LPM is necessary, not sufficient |
+| `2026-12-08` | Host-side daily monitor installed (`disk-health.sh`, cron `17 6 * * *`): one log line per disk, syslog alert on CRC growth or non-zero media counters | First run recorded `crc=7485(+0)` on the suspect disk and `crc=0(+0)` on the others; delivery of the syslog alert is not verified |
+| `2026-12-09` | Runtime attempt to raise the link: `echo "3.0 Gbps" > sata_spd_limit` | `Permission denied` (file is `-r--r--r--` on kernel `7.0.14-30-pve`); the limit is read-only at runtime in libata and is read only at link configuration/reset, so a boot parameter (`libata.force=<port>:<gen>`; token to verify on the host before use) plus a reboot is the only route. No reboot was performed: the test is `BLOCKED` on operator approval |
+| `2026-12-09` | The same 20 GB idle read at 1.5 Gb/s (final confirmation) | Zero new CRC/PHY errors; link stayed at 1.5 Gb/s |
+| `2026-12-11` | This report assembled; live values re-collected read-only | CRC still `7570`; BIOS `0.33`; no `libata.force` on the command line; no host change made |
+
+Not tried, and not authorized by this document: a `libata.force` boot cap, any
+disk/bay swap, reseating connectors, or fitting a replacement backplane. Each
+is gated in [sata-link-recovery-plan.md](sata-link-recovery-plan.md) and
+[ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md).
+
+## 3. Questions for AOOSTAR
+
+1. **Bay numbering.** Community reports say the fault is always the second bay
+   from the top. Is `ata3` (port 1 of `05:00.1`) the second bay from the top on
+   the AMD WTR PRO? We have not proved the physical bay number on this host
+   (the LED/blink test in [sata-link-recovery-plan.md](sata-link-recovery-plan.md)
+   is still pending) and are asking for the official port-to-bay map so we can
+   verify the alignment.
+2. **Revised backplane revision.** SESNut reports that AOOSTAR sent replacement
+   backplanes to affected owners and that they do not fix the fault because it
+   is a design error. Does a revised backplane revision exist, or are
+   replacements the same board? If a revised revision exists, what is its part
+   revision code and how is it identified on the board silkscreen?
+3. **Official case channel for Italy.** What is the official support contact
+   (email or portal) and case process for a customer in Italy, and which
+   evidence bundle do you want filed with the case: host serial (note ours is
+   unset, see 1.1), BIOS version, kernel/dmesg extract, CRC delta over a known
+   interval, photos of the backplane, purchase invoice?
+4. **3.0 Gb/s cap validation.** Several owners report capping the link at
+   3.0 Gb/s via `libata.force=<port>:3.0G` is stable. With a 14 TB HDD (well
+   under 3 Gb/s sequential) that would remove the throughput loss at 1.5 Gb/s.
+   Has AOOSTAR validated that workaround on the AMD board, and is it supported?
+5. **Firmware fix.** Is any BIOS/firmware update planned or available for the
+   backplane trace or the AHCI link training on the AMD WTR PRO, and if so
+   which version addresses `ata3`?
+
+## 4. Ready-to-send email draft
+
+Subject: WTR PRO (AMD 5825U) - one SATA port (ata3) stuck at 1.5 Gb/s with growing UDMA CRC errors - support case request
+
+Hello AOOSTAR Support,
+
+I own a WTR PRO with the AMD Ryzen 7 5825U. Exactly one SATA port misbehaves:
+`ata3` / `host2` (port 1 of AHCI function `0000:05:00.1`) negotiates only
+1.5 Gb/s while the other three links run at 6.0 Gb/s, and its disk's
+`UDMA_CRC_Error_Count` has grown to 7570 (0 on the other three disks). SMART
+otherwise reports PASSED with 0 reallocated and 0 pending sectors, so the
+media is clean and only transport fails.
+
+Measured facts (Proxmox VE 9.3.1, kernel 7.0.14-30-pve, BIOS 0.33):
+
+- Kernel signature: `Emask 0x10 (ATA bus error)`, `SError: { RecovData
+  UnrecovData 10B8B BadCRC }`, `irq_stat 0x08000000, interface fatal error`;
+  3005 exceptions and 3005 hard resets on this boot, first Nov 25 16:43,
+  last Dec 09 05:01; 8847 failed READ FPDMA QUEUED commands.
+- PHY counters on the affected disk: ICRC 3206, R_ERR device-to-host data FIS
+  3239, R_ERR device-to-host non-data FIS 1829.
+- We set link power management to `max_performance` on all four ports and
+  persisted it at boot; the CRC counter still moved (7485 to 7570).
+- A 20 GB idle direct read at 1.5 Gb/s added zero errors, but the counter
+  grows under load and the link never retrains above 1.5 Gb/s.
+- `sata_spd_limit` is read-only at runtime, so a 3.0 Gb/s cap would need a
+  `libata.force` boot parameter and a reboot, which we have not done.
+
+Community reports (SESNut, realworldtec/Aoostar-WTR#1) say this is a known
+engineering error on the AMD version, always in the second bay from the top,
+and that replacement backplanes do not fix it. Could you please confirm:
+
+1. The official port-to-bay map: is `ata3` the second bay from the top?
+2. Whether a revised backplane revision exists, or replacements are the same
+   board.
+3. The official case channel for Italy and the evidence bundle you want
+   (host serial `<HOST_SERIAL>`, BIOS 0.33, kernel/dmesg extract, CRC delta
+   over a known interval, backplane photos).
+4. Whether a 3.0 Gb/s `libata.force` cap is validated/supported on the AMD
+   board.
+5. Whether any firmware/BIOS fix for the backplane trace is planned.
+
+I can supply the full evidence bundle (section 1 of the attached document,
+with host and disk serials) as soon as you confirm the channel.
+
+Thank you.
+
+## 5. NOT VERIFIED list
+
+- **Physical bay number of `ata3` on this unit.** Linux names the port, not the
+  bay; no enclosure service exists on this chassis, and the LED/blink test is
+  still `BLOCKED` on a stopped-storage-guest window with the operator at the
+  chassis. The "second bay from the top" alignment from the community thread
+  is therefore `UNCONFIRMED` here.
+- **Backplane as the cause on this unit.** Not opened, swapped, or measured on
+  this host; the fault could still follow the drive, the connector, or the
+  cable. Only the gated physical swap in
+  [sata-link-recovery-plan.md](sata-link-recovery-plan.md) separates them.
+- **Replacement outcome.** No replacement backplane has been fitted or measured
+  here, and none is documented as arriving; whether a revised revision exists
+  is question 2 above.
+- **Intel variant behaviour.** Only the AMD variant is affected per community
+  reports; Intel behaviour is not testable on this host.
+- **Syslog alert delivery** of the host `disk-health` monitor (the alert is
+  handed to syslog; delivery is not verified).
+
+## Private-copy note
+
+Host serials, disk serials, the system UUID, and the private host address
+were collected read-only on `2026-12-11` and are held in the operator's
+private copy (`/tmp/aoostar-support-private.md`, mode 600), never in Git. In
+this public document they appear as `<HOST_SERIAL>`, `<HOST_UUID>`,
+`<DISK_SERIAL_SUSPECT>`, `<DISK_MODEL>`, and `<DISK_FIRMWARE: ...>`. The
+public document was privacy-scanned and its relative links verified before
+the local commit; nothing was pushed, merged, posted, or sent.
