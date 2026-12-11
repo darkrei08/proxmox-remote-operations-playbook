@@ -117,6 +117,17 @@ stack's state to back up later is the `data`, `media`, `export` and
 `db-data` volumes plus `consume/`; exporter/importer behaviour is
 documented in the WF-02 baseline and verified in #92, not here.
 
+**Importer boundary warning (#93 test 6, measured):**
+`document_importer` pointed at a *non-empty foreign* deployment
+partially overwrites existing DB rows before crashing
+(`FileExistsError`, DB/media divergence). The importer is an
+operator shell tool, **not** a boundary control: run it only into a
+fresh/empty target (or the same deployment for disaster recovery),
+and rely on deployment separation (credentials, DB, volumes,
+network) for isolation. Evidence: `benchmarks/isolation-evidence.md`
+test 6; round-trip into fresh deployments verified in
+`benchmarks/backup-restore-evidence.md`.
+
 ## Validation
 
 Run from the repository root, config rendering only (never starts
