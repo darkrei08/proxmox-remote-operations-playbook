@@ -18,6 +18,7 @@ convention used in the evidence report.
 ---
 
 To: aoostar-shop@outlook.com
+Cc: support@aoostar.shop
 Subject: WTR PRO 5825U support case: ata3 at 1.5 Gb/s with CRC errors (order #11423)
 
 Hello AOOSTAR support team,
@@ -94,7 +95,9 @@ Questions:
 2. Is there a revised backplane revision for the 4-bay SATA board? If yes,
    what is the part or revision code, and how do I identify it on the
    board? If replacements are the same board, what remedy do you offer for
-   this fault under warranty?
+   this fault under warranty? And if a replacement board does not resolve
+   it, please confirm the next remedy (replacement unit or refund) in
+   advance, so the case does not restart from zero.
 3. Is a forced 3.0 Gb/s cap, libata.force=3:3.0G, validated or supported on
    the AMD WTR PRO? On this unit 3.0 Gb/s held for about 21 seconds during
    the November cascade, which is why I want your position before I reboot
@@ -105,11 +108,11 @@ Questions:
    02/06/2025, and one other owner's 0.33 is dated 01/28/2026. Is a newer
    BIOS available for SATA link training?
 5. I bought this unit in Italy on October 26, 2025, shipped from your EU
-   warehouse (64G RAM, 1T SSD configuration). Please confirm warranty
-   coverage and return shipping costs, and whether a replacement part can
-   be shipped instead of returning the whole unit. If the 12-month policy
-   term has run from that date, please also confirm how the EU two-year
-   legal guarantee applies to this purchase.
+   warehouse (64G RAM, 1T SSD configuration). That puts the purchase
+   inside the two-year minimum legal guarantee period for EU consumers.
+   Please confirm coverage under that guarantee or your 12-month policy,
+   who bears return shipping, and whether a replacement part can be
+   shipped instead of returning the whole unit.
 
 If you want a test run first, tell me which one and I will run it in a
 planned window: the LED bay test, a single-variable drive and bay swap
@@ -122,7 +125,10 @@ One identification problem on my side: the DMI serial fields on this unit
 (system, baseboard, chassis) all read "Default string". I identify the
 unit with the order invoice, a photo of the case label, and the system
 UUID 03000200-0400-0500-0006-000700080009 in the attached bundle. Drive serials by port: ata1 ZL2Q4STM, ata2 ZL2Q519L, ata3 ZL283M14
-(suspect), ata4 ZTM0D5HG. Please assign a case number and tell me if you
+(suspect), ata4 ZTM0D5HG. I can attach the order confirmation for #11423 as
+proof of purchase, and send full smartctl output for the suspect drive and
+one healthy drive, a journal extract, photos of the unit, and backplane
+photos after a planned power-down. Please assign a case number and tell me if you
 need anything else.
 
 Regards,
