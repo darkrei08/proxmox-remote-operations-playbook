@@ -1,0 +1,14 @@
+# Disposable local webhook override (issue #94 live run, synthetic only).
+# The base compose.yaml has no host route, so a workflow webhook pointing
+# at host.docker.internal cannot resolve/connect from the webserver
+# container (root cause candidate for the 2026-12-11 "no POST received"
+# attempt). This opt-in override adds the host-gateway mapping and pins
+# the webhook egress settings explicitly. Never use outside a disposable
+# local stack: it exposes the host to webhook POSTs by design.
+services:
+  webserver:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      PAPERLESS_WEBHOOKS_ALLOW_INTERNAL_REQUESTS: "true"
+      PAPERLESS_WEBHOOKS_ALLOWED_PORTS: "18099"
