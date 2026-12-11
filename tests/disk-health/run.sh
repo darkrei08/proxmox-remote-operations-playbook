@@ -33,7 +33,7 @@ new_case() {
     TEMP_HDD_WARN=""; TEMP_HDD_CRIT=""; TEMP_GENERIC_WARN=""; TEMP_GENERIC_CRIT=""
     CAPACITY=""; CAP_DATA_WARN=""; CAP_DATA_CRIT=""; CAP_DATA_STOP=""
     CAP_META_WARN=""; CAP_META_CRIT=""; CAP_META_STOP=""
-    CAP_VG_WARN=""; CAP_VG_CRIT=""; CAP_VG_STOP=""
+    CAP_VG_WARN=""; CAP_VG_CRIT=""; CAP_VG_STOP=""; SBIN_DIRS=""
     mkdir -p "$dir/bin" "$dir/fixture/hwmon" "$dir/state"
     cat > "$dir/bin/smartctl" <<'EOF'
 #!/bin/sh
@@ -86,6 +86,7 @@ run() {
         DISK_HEALTH_VG_FREE_WARN=${CAP_VG_WARN:-} \
         DISK_HEALTH_VG_FREE_CRIT=${CAP_VG_CRIT:-} \
         DISK_HEALTH_VG_FREE_STOP=${CAP_VG_STOP:-} \
+        DISK_HEALTH_SBIN_DIRS=${SBIN_DIRS:-/usr/local/sbin:/usr/sbin:/sbin} \
         sh "$SCRIPT" >"$dir/out" 2>&1
     rc=$?
 }
@@ -125,6 +126,7 @@ if command -v smartctl >/dev/null 2>&1; then
 else
     mkdir -p "$dir/empty"
     FIXTURE=$dir/fixture PATH=$dir/empty:/usr/bin:/bin DISK_HEALTH_STATE=$dir/state \
+        DISK_HEALTH_SBIN_DIRS=$dir/no-sbin \
         DISK_HEALTH_LOG=$dir/log sh "$SCRIPT" >"$dir/out" 2>&1
     rc=$?
     expect_rc 2 && ok
@@ -196,6 +198,7 @@ wait "$holder" 2>/dev/null
 new_case no-jq
 rm -f "$dir/bin/jq"
 FIXTURE=$dir/fixture PATH=$dir/bin DISK_HEALTH_STATE=$dir/state \
+    DISK_HEALTH_SBIN_DIRS=$dir/no-sbin \
     DISK_HEALTH_LOG=$dir/log /bin/sh "$SCRIPT" >"$dir/out" 2>&1
 rc=$?
 expect_rc 2 && ok
@@ -537,6 +540,7 @@ for tool in jq flock date cat wc mv mktemp rm mkdir tr cut sed awk; do
 done
 ln -sf "$dir/bin/smartctl" "$dir/restricted/smartctl"
 FIXTURE=$dir/fixture PATH=$dir/restricted HWMON_ROOT=$dir/fixture/hwmon \
+    DISK_HEALTH_SBIN_DIRS=$dir/no-sbin \
     DISK_HEALTH_STATE=$dir/state DISK_HEALTH_LOG=$dir/log \
     /bin/sh "$SCRIPT" >"$dir/out" 2>&1
 rc=$?
@@ -581,6 +585,41 @@ printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
 capacity_fixture '84.00 2.66\n' '100.00\n'
 CAP_DATA_WARN=garbage run
 expect_rc 0 && expect_log 'capacity thin-data percent=84.00 WARN threshold=80' && ok
+
+# 55 cron-like PATH (B11-fix): PATH has no sbin dir and no fake bin, so
+# smartctl is reachable only through the sbin list the script appends
+# (DISK_HEALTH_SBIN_DIRS points it at a fake sbin; the standard default
+# is proven by construction in the script, the override keeps the test
+# off the real /usr/sbin). The curated cron bin holds symlinks to the
+# /usr/bin-class tools the script needs. Phase 2 then proves append
+# never prepend: a working fake smartctl first on PATH beats a broken
+# one in the appended sbin dir.
+new_case cron-path-sbin
+printf '%s' "$(attrs 0 0 0)" > "$dir/fixture/A_sda"
+mkdir -p "$dir/sbin" "$dir/cronbin"
+for tool in jq flock date cat wc mv mktemp rm mkdir tr cut sed awk; do
+    tool_path=$(command -v "$tool" 2>/dev/null) && ln -sf "$tool_path" "$dir/cronbin/$tool"
+done
+cp "$dir/bin/smartctl" "$dir/smartctl.good"
+rm -f "$dir/bin/smartctl"
+cp "$dir/smartctl.good" "$dir/sbin/smartctl"
+FIXTURE=$dir/fixture PATH=$dir/cronbin HWMON_ROOT=$dir/fixture/hwmon \
+    DISK_HEALTH_SBIN_DIRS=$dir/sbin \
+    DISK_HEALTH_STATE=$dir/state DISK_HEALTH_LOG=$dir/log \
+    /bin/sh "$SCRIPT" >"$dir/out" 2>&1
+rc=$?
+expect_rc 0 && expect_log 'crc=0(+0)' && [ "$(cat "$dir/state/SER1.crc")" = 0 ]
+phase1_rc=$?
+cp "$dir/smartctl.good" "$dir/bin/smartctl"
+printf '#!/bin/sh\nexit 9\n' > "$dir/sbin/smartctl"
+chmod +x "$dir/sbin/smartctl"
+rm -f "$dir/state/SER1.crc" "$dir/log"
+FIXTURE=$dir/fixture PATH=$dir/bin:$dir/cronbin HWMON_ROOT=$dir/fixture/hwmon \
+    DISK_HEALTH_SBIN_DIRS=$dir/sbin \
+    DISK_HEALTH_STATE=$dir/state DISK_HEALTH_LOG=$dir/log \
+    /bin/sh "$SCRIPT" >"$dir/out" 2>&1
+rc=$?
+expect_rc 0 && expect_log 'crc=0(+0)' && [ "$phase1_rc" -eq 0 ] && [ "$(cat "$dir/state/SER1.crc")" = 0 ] && ok
 
 printf '\n%s passed, %s failed\n' "$pass" "$failed"
 [ "$failed" -eq 0 ]
