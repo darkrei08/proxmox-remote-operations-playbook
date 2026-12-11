@@ -165,8 +165,8 @@ profile now forcing `PAPERLESS_ENABLE_UPDATE_CHECK=false` (browser
 execution still NOT RUN); cross-deployment restore is REFUSED on
 the documented guard path (`stacks/paperless/restore_guard.py`,
 measured below), while direct importer bypass remains an operator
-shell action, not a boundary (owner reframing still needed for
-#92 closure).
+shell action, not a boundary (owner acceptance recorded
+2026-12-11, below).
 
 ## Residuals run 2026-12-11
 
@@ -291,6 +291,14 @@ the importer itself remains NOT a boundary control. #92 closure
 on this row still needs the owner reframing/acceptance noted in
 R5; what is now proven is refusal *in test* on the documented
 path, with zero mutation (count stayed 0 on B).
+
+Owner acceptance recorded 2026-12-11: the #92 owner accepts this
+documented-path-only perimeter for AC3. Refusal is proven in test
+on the guard path with zero mutation; bypass requires shell
+access on the host, which already equals host compromise. The
+native importer unguarded partial-mutation behaviour (#93 test 6)
+remains a known residual outside this perimeter and is not
+claimed as a boundary control.
 
 Cleanup, measured: `docker compose down -v` rc 0 for
 `paperless-r92a/b/c` (finally-block re-ran all three); no
