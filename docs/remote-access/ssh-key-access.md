@@ -220,19 +220,29 @@ there [3].
 
 ## Step 4: install the public key on the server
 
-One physical line per OS. The pattern is identical: stream the `.pub` file over
-stdin, and let one remote shell command create `~/.ssh` (700), append the key,
-and fix `authorized_keys` to 600, chained with `&&` so a failure stops the rest.
+One physical line per remote command. The pattern is identical: stream the
+`.pub` file over stdin, and let the remote shell create `~/.ssh` (700), append
+the key, and fix `authorized_keys` to 600. `-i` plus `-o IdentitiesOnly=yes`
+select exactly this key: without them, a pre-existing default
+`~/.ssh/id_ed25519` is offered as well and prompts for its passphrase at every
+step (observed on Windows, 2026-12-11), even though Step 1 should have retired
+it. The flags make the install correct either way. The first connection still
+falls back to the account password once, because the new key is not installed
+yet; that single password prompt is expected, the triple passphrase prompt
+is not.
 
 ```powershell
-# Windows PowerShell: ONE line. Do not wrap it.
-$target = '<USERNAME>@<IP_HERDR>'   # edit once, then paste the next line as-is
-Get-Content "$env:USERPROFILE\.ssh\id_ed25519_herdr.pub" | ssh $target 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
+# Windows PowerShell: each command on ONE physical line. Do not wrap it.
+$target = '<USERNAME>@<IP_HERDR>'   # edit once, then paste the next lines as-is
+$keyPath = "$env:USERPROFILE\.ssh\id_ed25519_herdr"
+ssh -i $keyPath -o IdentitiesOnly=yes $target 'mkdir -p ~/.ssh && chmod 700 ~/.ssh'
+Get-Content "$keyPath.pub" | ssh -i $keyPath -o IdentitiesOnly=yes $target 'cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
 ```
 
 ```bash
-# Linux / macOS: ONE line. Do not wrap it.
-cat ~/.ssh/id_ed25519_herdr.pub | ssh '<USERNAME>@<IP_HERDR>' 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
+# Linux / macOS: each command on ONE physical line. Do not wrap it.
+ssh -i ~/.ssh/id_ed25519_herdr -o IdentitiesOnly=yes '<USERNAME>@<IP_HERDR>' 'mkdir -p ~/.ssh && chmod 700 ~/.ssh'
+cat ~/.ssh/id_ed25519_herdr.pub | ssh -i ~/.ssh/id_ed25519_herdr -o IdentitiesOnly=yes '<USERNAME>@<IP_HERDR>' 'cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
 ```
 
 Linux/macOS alternative, same result:
@@ -257,7 +267,7 @@ Why the quoting is shaped this way:
 Verify on the server immediately (read-only):
 
 ```bash
-ssh '<USERNAME>@<IP_HERDR>' 'stat -c "%a %U %n" ~/.ssh ~/.ssh/authorized_keys; wc -l < ~/.ssh/authorized_keys; ssh-keygen -lf ~/.ssh/authorized_keys'
+ssh -i ~/.ssh/id_ed25519_herdr -o IdentitiesOnly=yes '<USERNAME>@<IP_HERDR>' 'stat -c "%a %U %n" ~/.ssh ~/.ssh/authorized_keys; wc -l < ~/.ssh/authorized_keys; ssh-keygen -lf ~/.ssh/authorized_keys'
 ```
 
 Expect `700`, then `600`, then the new key's fingerprint as the last line.
@@ -319,6 +329,13 @@ ssh -fN herdr
 `-f` backgrounds after authentication, `-N` runs no remote command [4]. Then
 verify listeners locally; exit code 0 is not proof (see Troubleshooting).
 
+On Windows, `ssh -fN` can appear to hang: the backgrounded process keeps the
+console handles, so the PowerShell prompt does not return even though the
+tunnel is already listening (observed on OpenSSH_for_Windows 9.5p2,
+2026-12-11). Check the listener first. To start the tunnel fully detached,
+so the prompt returns immediately, use
+`Start-Process ssh -ArgumentList '-fN','herdr' -WindowStyle Hidden`.
+
 ```powershell
 # Windows PowerShell: every forwarded port must print True once
 @(3002,3010,7080,8000,8001,8765,8787,9010,11235,54545,51121) | ForEach-Object { "$_ : $(Test-NetConnection 127.0.0.1 -Port $_ -InformationLevel Quiet -WarningAction SilentlyContinue)" }
@@ -356,6 +373,7 @@ kill "$pid"
 | PowerShell here-string never ends / parser error | Closing delimiter was indented. PowerShell requires the closing `'@` to start in column 1, and the opening `@'` to end its line with nothing after it | See the example below this table; keep the closing delimiter flush left |
 | Still asks for a password | Wrong effective config, key not installed, unloaded agent, or wrong server user | `ssh -G herdr` (Step 5 check), `ssh-add -l`, `ssh -v herdr` (look for `Offering public key:` then `Authentication succeeded`), server-side `stat` 700/600 and `wc -l` from Step 4. Also confirm `User` matches the account whose `authorized_keys` holds the key |
 | `bind [127.0.0.1]:3002: Address already in use` with `-fN` | An old tunnel (or another program) owns the local port. In a throwaway-sshd test the background child printed this error while the `-fN` parent still exited 0, so the exit code did not report it | Stop the old tunnel (Step 6 owner lookup), then verify with `Test-NetConnection`/`nc`/`ss`. The listener check is authoritative, not `$?` |
+| `ssh -fN herdr` appears hung on Windows, prompt never returns | Backgrounded ssh keeps the console handles on Windows OpenSSH; the tunnel is usually already listening (observed 2026-12-11) | Check the listener with `Test-NetConnection` (Step 6). Start detached with `Start-Process ssh -ArgumentList '-fN','herdr' -WindowStyle Hidden` |
 | `Permission denied (publickey)` immediately, no prompt | Server rejected the key: wrong user, key line missing, or modes too open (`Authentication refused: bad ownership or modes`, observed in the local test when a path component was world-writable) | Step 4 verify block server-side; `~/.ssh` 700, `authorized_keys` 600, both owned by the login user |
 | `REMOTE HOST IDENTIFICATION HAS CHANGED` | Server reinstalled or address reused; or a stale `known_hosts` entry | Verify the new fingerprint out of band first, then remove only that host's line (`ssh-keygen -R <IP_HERDR>`) and reconnect. Never bypass with `StrictHostKeyChecking no` as a permanent setting |
 
@@ -378,9 +396,10 @@ the first line that disagrees with this document.
 
 ## Verification status
 
-Evidence labels per [docs index](../README.md#evidence-labels). Local checks ran
-2026-12-11 against a throwaway `sshd` on `127.0.0.1:2223` with a temporary root;
-no live host was contacted and no real key was used.
+Evidence labels per [docs index](../README.md#evidence-labels), most recent run:
+local checks 2026-12-11 against a throwaway `sshd` on `127.0.0.1:2223` with
+temporary keys. The Windows row was run by the operator on the office PC
+against the live host (session transcript, 2026-12-11).
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -391,7 +410,8 @@ no live host was contacted and no real key was used.
 | Eleven-`LocalForward` config with `IdentitiesOnly yes` and `ExitOnForwardFailure yes` parses | PASS | `ssh -G herdr` printed both flags and exactly 11 `localforward` lines |
 | Background tunnel start/stop with listener verification (`ss`, `nc`) | PASS | Free local ports bound on start, gone after `kill` of the identified PID |
 | `ExitOnForwardFailure` busy-port behaviour under `-fN` | NOT VERIFIED as an exit-code signal | Background child printed `Address already in use`; parent exited 0 in the test. Documented as: verify the listener |
-| Windows service commands, macOS Keychain flags, KeePassXC settings path | NOT RUN | No Windows/macOS machine available; quoted from cited vendor documentation |
+| Windows end-to-end on the office PC (agent service, key generation, `ssh-add`, config fix, silent login, detached tunnel) | PASS (operator-run) | Session transcript 2026-12-11: silent `CONNECTION_OK` login with no password prompt, ports 3002 and 9010 `True` via `Test-NetConnection` after a detached restart. Full eleven-port loop after the final restart NOT RUN |
+| macOS Keychain flags, KeePassXC settings path | NOT RUN | No macOS machine available; quoted from cited vendor documentation |
 | `keepassxc-cli` installed on this host | NOT RUN | Headless host; package contents verified from the downloaded `.deb` only (`dpkg -c`) |
 
 ## Sources
