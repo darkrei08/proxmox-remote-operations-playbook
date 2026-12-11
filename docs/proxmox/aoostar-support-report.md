@@ -201,10 +201,10 @@ without editing this bundle:
 
 - [aoostar-support-email.md](aoostar-support-email.md): the single final
   email, with the private values support needs already filled in (system
-  UUID `03000200-0400-0500-0006-000700080009` and drive serials by port).
-  Three placeholders remain for data only the operator has:
-  `<ORDER_NUMBER>`, `<PURCHASE_DATE>`, `<YOUR_NAME>`. LAN address and
-  hostname are excluded on purpose: support does not need them.
+  UUID `03000200-0400-0500-0006-000700080009`, drive serials by port, order
+  #11423, purchase date October 26, 2025, EU warehouse). Home address,
+  phone, payment details, carrier tracking, LAN address, and hostname are
+  excluded on purpose: support does not need them.
 - [aoostar-support-email.html](aoostar-support-email.html): designed
   rendering of the same text (MJML source beside it:
   [aoostar-support-email.mjml](aoostar-support-email.mjml)). Send the plain
