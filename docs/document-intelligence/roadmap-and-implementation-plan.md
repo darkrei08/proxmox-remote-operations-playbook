@@ -7,6 +7,15 @@ Implementation tickets #87-#103 were created in GitHub on 2026-12-10 and are tra
 #63; the V0-1 scaffold code (`stacks/paperless/`) and the benchmark foundation
 (`benchmarks/`) landed with them, unbooted and unmeasured.
 
+Tracker refresh against `origin/dev` at `c340ef3` (map realignment, #63): #89, #92, #94,
+#95 and #96-#103 are all **CLOSED** (verified via `gh`); #93 (V0-6 isolation) stays **OPEN**
+with live embedder evidence on `dev` via PR #189 merge `1f21b6d`
+(`benchmarks/isolation-live-evidence-93.md`: test5 PASS-refused live; test6 importer
+FAIL-observed inherited from PR #127; test8 generic-profile FAIL-observed by design;
+`all_nine_refused=false`). The map stays OPEN because #93 remains open for the operator-scoped
+residuals. The historical sentences above stand as the creation record; the closed set is the
+current frontier.
+
 ## Principle
 
 Build the smallest resumable, measurable Paperless reference stack first; validate each
