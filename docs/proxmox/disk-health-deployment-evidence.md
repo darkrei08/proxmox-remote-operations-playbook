@@ -308,3 +308,36 @@ self-test or write-mode SMART command, the per-class threshold code change
 (documented only; no one-line constant is safe, see verdict above),
 `git push`, merge, or tag. The branch stays in `DEVELOPMENT` pending
 explicit merge authorization.
+
+### N1 implementation note (2026-12-11, issue #31, offline only)
+
+Contract implemented in `scripts/proxmox/disk-health.sh`, following the
+Wave B design above (doc wins where wording differed): when
+`DISK_HEALTH_NOTIFY_CMD` is set, `alert()` additionally pipes the alert
+line on stdin to that command (a single executable path, e.g. a
+root-only wrapper that carries any recipient); no argument is passed.
+When unset or empty, behaviour is identical to before (`logger` only).
+A failing or missing notify command is logged via `logger` (stderr when
+`logger` is absent), never recurses into `alert()`, and never changes
+the exit-code contract or aborts the run. No recipient, address, or URL
+literal was added to the script or the tests.
+
+Test evidence (`tests/disk-health/run.sh`, before: 25 passed, 0 failed;
+after: 29 passed, 0 failed, under both `bash` and `sh`): the 25 existing
+cases pass unchanged with the hook unset; `notify-sink` asserts the
+CRC-growth alert reaches a stdin sink exactly once with no argv and
+exit `1`; `notify-failure` (command exits nonzero) and `notify-missing`
+(command does not exist) still exit `1` with state written;
+`notify-synthetic` is the Wave B synthetic end-to-end (fake `smartctl`
+first on `PATH`, sink under the test tmpdir, a fake `sendmail` stub that
+records any invocation and was not invoked, so no real mail path was
+reachable). `shellcheck -S warning` and `bash -n` on the script: PASS.
+
+Install remains GATED, unchanged from the gated steps above: a separate
+approval is required before any host install, the root-only recipient
+file and cron-environment wiring, and the single approved real delivery.
+Rollback for the code change as implemented: unset
+`DISK_HEALTH_NOTIFY_CMD` (restores the previous `logger`-only behaviour
+with no state-format change), or restore the previous script version.
+Nothing was installed on a host and no real notification was sent in
+this ticket.

@@ -20,12 +20,15 @@
 # collection error (exit 2), never a silent success.
 #
 # Exit codes: 0 healthy, 1 alert, 2 unknown/collection error, 3 both.
-# The alert is only handed to syslog; delivery itself is not verified here.
+# The alert is handed to syslog; when DISK_HEALTH_NOTIFY_CMD names an
+# executable, the same alert text is also piped to it on stdin. Delivery
+# itself is not verified here, and a failed notify attempt never changes
+# the exit-code contract (the run continues; the failure is logged).
 #
 # Environment overrides exist for offline tests:
 #   DISK_HEALTH_STATE, DISK_HEALTH_LOG, DISK_HEALTH_MAX_LOG_BYTES,
 #   DISK_HEALTH_LOCK_WAIT, HWMON_ROOT, DISK_HEALTH_TEMP_WARN,
-#   DISK_HEALTH_TEMP_CRIT
+#   DISK_HEALTH_TEMP_CRIT, DISK_HEALTH_NOTIFY_CMD
 set -u
 
 STATE=${DISK_HEALTH_STATE:-/var/lib/disk-health}
@@ -35,6 +38,9 @@ LOCK_WAIT=${DISK_HEALTH_LOCK_WAIT:-300}
 HWMON=${HWMON_ROOT:-/sys/class/hwmon}
 TEMP_WARN=${DISK_HEALTH_TEMP_WARN:-60}
 TEMP_CRIT=${DISK_HEALTH_TEMP_CRIT:-70}
+# Optional notify executable (a single command path, e.g. a wrapper);
+# empty/unset means no notification attempt, exactly as before.
+NOTIFY_CMD=${DISK_HEALTH_NOTIFY_CMD:-}
 case $TEMP_WARN in ''|*[!0-9]*) TEMP_WARN=60 ;; esac
 case $TEMP_CRIT in ''|*[!0-9]*) TEMP_CRIT=70 ;; esac
 [ "$TEMP_CRIT" -ge "$TEMP_WARN" ] || TEMP_CRIT=$TEMP_WARN
@@ -47,6 +53,17 @@ alert() {
         logger -t disk-health "$1"
     else
         printf 'disk-health: %s\n' "$1" >&2
+    fi
+    # Fire-and-forget notify hook: pipe the alert text on stdin. A missing
+    # or failing notify command is logged (never recursing into alert())
+    # and must not change the exit-code contract or abort the run.
+    [ -n "$NOTIFY_CMD" ] || return 0
+    if ! printf '%s\n' "$1" | "$NOTIFY_CMD" >/dev/null 2>&1; then
+        if command -v logger >/dev/null 2>&1; then
+            logger -t disk-health "NOTIFY failed: $1"
+        else
+            printf 'disk-health: NOTIFY failed: %s\n' "$1" >&2
+        fi
     fi
 }
 
