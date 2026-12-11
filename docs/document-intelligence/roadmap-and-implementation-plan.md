@@ -138,7 +138,7 @@ tracked by the V0/P1 items above - not by reopening architecture questions.
 | paperless-esig / DSS / pyHanko | Specify extension points in V0; P1 tickets above | WF-08, WF-14 register |
 | Second Brain connector (Tier T) | Implement in V0 (backend repo) | WF-09 |
 | Media Distillation | Contracts in V0; implementation V0.2 | WF-10 |
-| Google / Azure cloud OCR | Interfaces only, disabled; institutional denial | WF-11 |
+| Google / Azure cloud OCR | Interfaces only, disabled; institutional denial | WF-11; entitlement evaluation deferred, non-assumption retained: [workspace-entitlement-evaluation.md](workspace-entitlement-evaluation.md) (#103) |
 
 ## Hardware budgets (detail in hardware profiles)
 
