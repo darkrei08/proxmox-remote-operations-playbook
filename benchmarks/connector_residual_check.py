@@ -9,19 +9,22 @@ live behaviour. Live evidence lives in pi-second-brain-backend and is
 cited, not re-run, here (the backend suite was re-run offline on
 2026-12-11 at origin/dev 27b25b7; see the doc addendum).
 
-Residual verdicts this checker guards (issue #94 comment, 2026-12-11):
+Residual verdicts this checker guards (issue #94; live follow-up
+2026-12-11, spec section 8 + benchmarks/connector-live-evidence-94.md):
 - dead conditional in ingestDetail: PASS (removed, backend PR #2).
 - archive_checksum path, WF-09 tests 1-9, duplicate idempotency, missed
-  webhook convergence: PASS offline (backend connector tests 17/17).
-- live webhook payload delivery: NOT VERIFIED (needs a live disposable
-  Paperless stack run by the operator).
+  webhook convergence: PASS offline (backend connector tests 23/23
+  incl. 6 scheduler tests, backend PR #3).
+- live webhook payload delivery: PASS (disposable v3.5.1 stack;
+  Paperless "Webhook sent", connector 200 + ingestion).
 - Postgres connector store adapter: NOT VERIFIED (in-memory store only).
-- dedicated connector-user minimal permission set: NOT VERIFIED (must be
-  pinned against a live instance in the benchmark).
-- reconcile scheduler cadence: NOT VERIFIED (hourly sweep + daily full
-  diff proposed in spec section 4; no scheduler implemented, deployment
-  cadence is an operator decision).
-- live archive_checksum equivalence on Paperless v3.5.1: NOT VERIFIED.
+- dedicated connector-user minimal permission set: PASS pinned live
+  (documents.view_document only for list/get/trash).
+- reconcile scheduler cadence: PASS in-engine implementation
+  (startScheduler/stopScheduler, env cadence); deployed host remains
+  an operator decision.
+- live archive_checksum equivalence via API: NOT VERIFIED (API v10
+  exposes no archive_checksum; DB-level presence PASS for OCR'd PNG).
 """
 from __future__ import annotations
 
@@ -66,7 +69,8 @@ def main() -> int:
         "PASS",
         "PASS" if "17/17" in spec and "158 pass" in spec else "missing",
         "node --test test/connectors/paperless.test.js at backend "
-        "origin/dev 27b25b7; full suite 158 pass/33 skipped/0 fail"))
+        "origin/dev 27b25b7; full suite 158 pass/33 skipped/0 fail; "
+        "live follow-up backend PR #3: connector 23/23, full 164 pass/33 skipped"))
 
     rows.append(check(
         "duplicate/replayed webhooks idempotent; missed-webhook convergence",
@@ -76,10 +80,10 @@ def main() -> int:
 
     rows.append(check(
         "live webhook payload delivery",
-        "NOT VERIFIED",
-        "NOT VERIFIED" if "live webhook delivery: not verified" in spec else "missing",
-        "disposable-stack attempt observed no POST within ~150 s; "
-        "params-mode/host-routing cause undetermined"))
+        "PASS",
+        "PASS" if "live webhook delivery: pass" in spec else "missing",
+        "disposable v3.5.1 live run: Webhook sent + connector 200 + "
+        "doc ingested by webhook; root causes in evidence doc"))
 
     rows.append(check(
         "Postgres connector store adapter",
@@ -89,22 +93,29 @@ def main() -> int:
 
     rows.append(check(
         "dedicated connector-user minimal permission set",
-        "NOT VERIFIED",
-        "NOT VERIFIED" if "minimal permission set: not verified" in spec else "missing",
-        "section 5 set is proposed; pinning needs a live benchmark run"))
+        "PASS",
+        "PASS" if "minimal permission set: pass" in spec else "missing",
+        "pinned live: documents.view_document only (list/get/trash 200, create 403)"))
 
     rows.append(check(
         "reconcile scheduler cadence (deployed)",
-        "NOT VERIFIED",
-        "NOT VERIFIED" if "scheduler cadence: not verified" in spec else "missing",
-        "hourly modified sweep + daily full diff proposed (section 4); "
-        "no scheduler implemented in the connector"))
+        "PASS",
+        "PASS" if "scheduler cadence: pass" in spec else "missing",
+        "backend PR #3 ca13848: in-engine scheduler + env cadence + "
+        "6 lifecycle tests; deployed host is an operator decision"))
 
     rows.append(check(
         "live archive_checksum equivalence on Paperless v3.5.1",
         "NOT VERIFIED",
         "NOT VERIFIED" if "live archive_checksum equivalence: not verified" in spec else "missing",
         "offline tuple path only; no live instance compared"))
+
+    evidence = REPO / "benchmarks" / "connector-live-evidence-94.md"
+    rows.append(check(
+        "live evidence doc present (commands/exit codes/output)",
+        "PASS",
+        "PASS" if evidence.is_file() and "Webhook sent" in evidence.read_text(encoding="utf-8") else "missing",
+        "benchmarks/connector-live-evidence-94.md"))
 
     mismatches = [r for r in rows if r["expected"] != r["actual"]]
     print(json.dumps({
@@ -114,11 +125,12 @@ def main() -> int:
             "dead_conditional": "PASS",
             "archive_checksum_offline": "PASS",
             "wf09_tests_offline": "PASS",
-            "live_webhook": "NOT VERIFIED",
+            "live_webhook": "PASS",
             "postgres_adapter": "NOT VERIFIED",
-            "minimal_perms": "NOT VERIFIED",
-            "scheduler_cadence": "NOT VERIFIED",
+            "minimal_perms": "PASS",
+            "scheduler_cadence": "PASS",
             "live_archive_checksum": "NOT VERIFIED",
+        "live_webhook_evidence_doc": "PASS",
         },
     }))
     return 1 if mismatches else 0

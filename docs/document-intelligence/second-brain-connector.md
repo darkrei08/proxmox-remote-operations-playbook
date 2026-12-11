@@ -238,3 +238,19 @@ live Paperless): `node --test test/connectors/paperless.test.js` -
 | Minimal permission set: NOT VERIFIED | NOT VERIFIED | Section 5's dedicated-user set (global View Documents plus view rights on tags/types/custom fields) stays PROPOSED; the minimal set must be pinned against a live instance in the benchmark (spec section 5). Awaiting operator live run |
 | Scheduler cadence: NOT VERIFIED | NOT VERIFIED | Section 4 proposes an hourly `modified__gte` sweep plus a daily full diff, and `reconcile()` exists as a manual/reviewable entry point, but no scheduler is implemented in the connector (no interval/cron wiring) and no cadence has been deployed. Deployment cadence and host are an operator decision |
 | Live archive_checksum equivalence: NOT VERIFIED | NOT VERIFIED | The offline tuple path is PASS above; equivalence of `archive_checksum` values against a live Paperless v3.5.1 instance was not compared. Needs the operator's disposable live stack |
+
+
+## 8. Live follow-up verdicts (2026-12-11 addendum, #94)
+
+Live disposable-stack run (synthetic only, torn down; full commands
+and outputs in `benchmarks/connector-live-evidence-94.md`). This
+section supersedes the NOT VERIFIED rows of section 7 where stated;
+section 7 stays as the historical offline record.
+
+| Residual | Verdict now | Evidence |
+|---|---|---|
+| Live webhook delivery: PASS | PASS | Disposable Paperless v3.5.1 + real backend webhook handler: Paperless logged `Webhook sent to http://host.docker.internal:18099/webhook`, connector replied HTTP 200 to `{"doc_id": 7}`, and doc 7 was ingested by the webhook alone (active, 1 segment, marker text retrievable). Four causes isolated and fixed in disposable config only: `use_params` default ignores the body (set `false`), missing host-gateway `extra_hosts` (new opt-in `stacks/paperless/compose.webhook-local.yaml`), loopback-only listener bind (connection refused via gateway IP), and `as_json:true` double-encoding the string body (set `as_json:false`) |
+| Minimal permission set: PASS | PASS (pinned live) | Dedicated user with exactly `documents.view_document`: list 200, get 200, trash 200; tags 403 (client never calls it); document create 403. The client operations need no other global permission |
+| Scheduler cadence: PASS | PASS (implementation); deployed host NOT VERIFIED | Backend PR #3 (commit `ca13848a21d7958169254bf1f3a96ce1e52e0f5d`, base `dev`): `startScheduler`/`stopScheduler`, frequent sweep (default hourly) + daily full reconcile via `setInterval` + `unref()`, cadence via options or `PAPERLESS_CONNECTOR_RECONCILE_INTERVAL_MS` / `PAPERLESS_CONNECTOR_FULL_RECONCILE_INTERVAL_MS`, overlap-skip and error containment, 6 new lifecycle tests. Connector suite 23/23, full backend suite 197 tests / 164 pass / 0 fail / 33 skipped, exit 0. Both cadences run the same full-diff `reconcile()`; deployed host/cadence choice remains an operator decision |
+| Live archive_checksum equivalence: NOT VERIFIED | NOT VERIFIED (API) | Live on txt/pdf/png: API v10 serialises no `archive_checksum` (version entries or root), so there is nothing for the connector to compare - its tuple component stays `null` live. DB-level presence PASS for the OCR'd PNG (`archive_checksum` + `archive_filename` set). Offline tuple path stays PASS (section 7) |
+| Postgres store adapter: NOT VERIFIED | NOT VERIFIED | Unchanged: in-memory `Map` store only; no adapter built in this follow-up |
