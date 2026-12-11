@@ -103,6 +103,59 @@ class MetricTests(unittest.TestCase):
         self.assertEqual(run_benchmark.cer("a  b\n", " a b "), 0.0)
 
 
+class SplitTests(unittest.TestCase):
+    ENTRIES = [{"id": "d1", "split": "dev"}, {"id": "d2", "split": "dev"},
+               {"id": "h1", "split": "heldout"}]
+
+    def test_default_refused_on_split_manifest(self):
+        with self.assertRaises(ValueError):
+            run_benchmark.select_split(self.ENTRIES, None)
+
+    def test_dev_never_includes_heldout(self):
+        got = run_benchmark.select_split(self.ENTRIES, "dev")
+        self.assertEqual([e["id"] for e in got], ["d1", "d2"])
+        got = run_benchmark.select_split(self.ENTRIES, "heldout")
+        self.assertEqual([e["id"] for e in got], ["h1"])
+        self.assertEqual(len(run_benchmark.select_split(self.ENTRIES, "all")), 3)
+
+    def test_unsplit_manifest_default_ok_explicit_rejected(self):
+        entries = [{"id": "s1"}]
+        self.assertEqual(run_benchmark.select_split(entries, None), entries)
+        with self.assertRaises(ValueError):
+            run_benchmark.select_split(entries, "dev")
+
+    def test_percentile_nearest_rank(self):
+        self.assertEqual(run_benchmark.percentile([1, 2, 3, 4], 50), 2)
+        self.assertEqual(run_benchmark.percentile([1, 2, 3, 4], 95), 4)
+        self.assertIsNone(run_benchmark.percentile([], 50))
+
+    def test_cli_default_refusal_and_dev_filter(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            root = tmp / "corpus"
+            root.mkdir()
+            docs = []
+            for doc_id, split in (("d1", "dev"), ("h1", "heldout")):
+                (root / f"{doc_id}.txt").write_text("x\n", encoding="utf-8")
+                docs.append({"id": doc_id, "path": f"{doc_id}.txt",
+                             "class": "text_txt", "language": "it",
+                             "format": "txt", "split": split, "sha256": "0",
+                             "bytes": 2, "expected_text": "x"})
+            manifest = tmp / "m.manifest.json"
+            manifest.write_text(json.dumps({"documents": docs}), encoding="utf-8")
+            report = tmp / "r.json"
+            refused = run_cli([HARNESS, "--manifest", manifest,
+                               "--corpus-root", root, "--out", report])
+            self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
+            self.assertIn("--split", refused.stderr)
+            dev = run_cli([HARNESS, "--manifest", manifest, "--corpus-root", root,
+                           "--split", "dev", "--out", report])
+            self.assertEqual(dev.returncode, 0, dev.stderr + dev.stdout)
+            data = json.loads(report.read_text(encoding="utf-8"))
+            self.assertEqual([r["id"] for r in data["documents"]], ["d1"])
+            self.assertEqual(data["split"], "dev")
+
+
 class ConfidenceParserTests(unittest.TestCase):
     def test_parse_tsv_confidence(self):
         header = "\t".join(["level", "page_num", "block_num", "par_num",

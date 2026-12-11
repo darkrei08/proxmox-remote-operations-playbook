@@ -15,7 +15,13 @@ is also empty after normalization, else 1.0.
 
 Usage:
   python3 benchmarks/run_benchmark.py [--manifest PATH] [--corpus-root DIR]
-      [--limit N] [--class CLASS] [--ocr-lang ita+eng] [--out report.json]
+      [--limit N] [--class CLASS] [--split dev|heldout|all]
+      [--ocr-lang ita+eng] [--out report.json]
+Split discipline (#95 V0-8b): manifests carrying a per-document `split`
+field refuse to run by default; an explicit `--split dev|heldout|all` is
+required. `--split dev` is the development-iteration path and never
+touches held-out documents. Manifests without a `split` field (scanned
+smoke) are unaffected by default and reject an explicit `--split`.
 Confidence (#95 residual): each measured row also carries tesseract
 word-confidence from a second TSV run (level-5 words, conf >= 0):
 document mean/min plus per-page means. The Paperless API exposes no
@@ -37,7 +43,7 @@ import tempfile
 import time
 from pathlib import Path
 
-HARNESS_VERSION = "1.1.0"
+HARNESS_VERSION = "1.2.0"
 FIGURE_CLASS = "measured-direct-cli"
 OCR_TIMEOUT_S = 60
 
@@ -204,9 +210,50 @@ def rasterize_pdf(pdftoppm: str, pdf: Path, tmpdir: Path):
     return (pages[0], None) if pages else (None, "rasterize_error: no page produced")
 
 
+def select_split(entries, split):
+    """Filter entries by `split`; raise ValueError on ambiguous requests.
+
+    Default (split=None) is refused when entries carry a split field, so
+    a bare run on a split manifest can never silently touch held-out.
+    """
+    has_split = any("split" in e for e in entries)
+    if split is None:
+        if has_split:
+            raise ValueError(
+                "manifest carries per-document split; pass explicit "
+                "--split dev|heldout|all (dev never touches held-out)")
+        return list(entries)
+    if split == "all":
+        return list(entries)
+    if not has_split:
+        raise ValueError(
+            f"--split {split} requested but manifest has no split field")
+    return [e for e in entries if e.get("split") == split]
+
+
+def percentile(values, pct: float):
+    """Nearest-rank percentile of a non-empty sequence; None when empty."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    rank = max(1, -(-int(pct * len(ordered)) // 100))  # ceil(pct/100 * n)
+    return ordered[min(rank, len(ordered)) - 1]
+
+
+def latency_summary(rows) -> dict:
+    """Per-document latency percentiles over measured rows (seconds)."""
+    durations = [r["duration_s"] for r in rows
+                 if r.get("status") == "measured" and r.get("duration_s") is not None]
+    return {"n": len(durations),
+            "p50_s": percentile(durations, 50),
+            "p95_s": percentile(durations, 95),
+            "max_s": max(durations) if durations else None}
+
+
 def base_row(entry: dict) -> dict:
     return {"id": entry.get("id"), "path": entry.get("path"),
             "class": entry.get("class"), "variant": entry.get("variant"),
+            "split": entry.get("split"),
             "language": entry.get("language"), "format": entry.get("format"),
             "status": None, "error_class": None, "error": None,
             "duration_s": None, "cer": None, "wer": None,
@@ -281,6 +328,8 @@ def main() -> int:
     ap.add_argument("--corpus-root", default=None)
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--class", dest="filter_class", default=None)
+    ap.add_argument("--split", choices=["dev", "heldout", "all"], default=None,
+                    help="required for split-bearing manifests; dev never touches held-out")
     ap.add_argument("--ocr-lang", default="ita+eng")
     ap.add_argument("--out", default="report.json")
     args = ap.parse_args()
@@ -288,6 +337,10 @@ def main() -> int:
     manifest_path = Path(args.manifest)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     entries = manifest["documents"]
+    try:
+        entries = select_split(entries, args.split)
+    except ValueError as exc:
+        ap.error(str(exc))
     if args.filter_class:
         entries = [e for e in entries if e.get("class") == args.filter_class]
     if args.limit is not None:
@@ -362,6 +415,8 @@ def main() -> int:
         "normalization": "whitespace runs collapsed to single spaces, ends stripped",
         "rss_note": ("child_peak_rss_kb is RUSAGE_CHILDREN ru_maxrss after the "
                      "document (cumulative child peak, best-effort; KiB on Linux)"),
+        "split": args.split or "unsplit-manifest",
+        "latency": latency_summary(rows),
         "documents": rows,
         "aggregates": aggregate(rows),
     }

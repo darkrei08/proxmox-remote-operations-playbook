@@ -7,13 +7,19 @@ for the residual tests still match the repo's config/docs/evidence - it
 does NOT mean all nine WF-13 tests refused. Tests 1-4, 7, 9 were observed
 live in PR #127 (benchmarks/isolation-evidence.md) and are not re-run here.
 
-Residual verdicts this checker guards:
-- test 5 (embedding retrieval): NOT VERIFIED - no live embedder/pgvector
-  in the native stack; connector-level evidence lives in another repo.
+Residual verdicts this checker guards (operator decisions on #93,
+2026-12-11T11:38:15Z: test 5 connector scope accepted, test 6
+guard-as-control YES, test 8 profile-scoped YES):
+- test 5 (embedding retrieval): NOT VERIFIED live-native - no live
+  embedder/pgvector in the native stack; connector-level evidence lives
+  in another repo and is cited, not re-run, never claimed live PASS.
 - test 6 (backup/restore importer): FAIL-observed for the native importer
-  (partial DB overwrite before crash, PR #127); README guidance present.
-- test 8 (unauthorised provider): PASS-refused at config level and on the
-  offline profile; FAIL-observed network egress on the generic profile.
+  on the direct-shell path (partial DB overwrite before crash, PR #127);
+  PROVEN refused (exit 2/3/4) on the documented restore-guard path;
+  README guidance present. Guard bypass by a shell operator remains.
+- test 8 (unauthorised provider): PASS-refused at config level and on
+  the offline profile (profile-scoped); FAIL-observed network egress
+  on the generic profile, retained honestly, never PASS for it.
 """
 from __future__ import annotations
 
@@ -55,6 +61,7 @@ def main() -> int:
     env_text = norm(read(STACK / ".env.example"))
     readme = norm(read(STACK / "README.md"))
     evidence = read(REPO / "benchmarks" / "isolation-evidence.md")
+    backup_evidence = read(REPO / "benchmarks" / "backup-restore-evidence.md")
     base = norm(active(read(STACK / "compose.yaml")))
     offline = norm(active(read(STACK / "compose.offline.yaml")))
 
@@ -81,8 +88,19 @@ def main() -> int:
         "test6 native importer refusal", "FAIL-observed",
         "FAIL-observed" if "| 6 |" in evidence and "FAIL-observed" in evidence
         else "missing",
-        "PR #127 measured partial overwrite; guard-as-control is an "
-        "operator decision, not claimed here"))
+        "PR #127 measured partial overwrite on the direct-shell path; "
+        "retained as FAIL-observed, not weakened to PASS"))
+
+    guard_ok = ("restore_guard.py" in readme
+                and "exit 3" in backup_evidence
+                and "cross_deployment" in backup_evidence
+                and "PROVEN refused on documented path" in backup_evidence
+                and "PROVEN refused** (documented guard path)" in evidence)
+    rows.append(check(
+        "test6 restore-guard documented path", "PROVEN refused",
+        "PROVEN refused" if guard_ok else "missing",
+        "exit 3 cross-deployment, target count unchanged; shell bypass "
+        "remains possible (operator decision: guard-as-control YES)"))
 
     generic_open = "internal: true" not in base and "egress is open by default" in readme
     rows.append(check(
@@ -105,11 +123,16 @@ def main() -> int:
         "summary_checks": len(rows),
         "mismatches": len(mismatches),
         "residual_verdicts": {
-            "test5": "NOT VERIFIED",
-            "test6": "FAIL-observed (native importer); guidance present",
-            "test8": "PASS-refused config/offline; FAIL-observed generic network",
+            "test5": "NOT VERIFIED live-native; connector scope accepted",
+            "test6": "PROVEN refused guard path; FAIL-observed native importer (direct shell)",
+            "test8": "PASS-refused config/offline profile-scoped; FAIL-observed generic network",
         },
         "all_nine_refused": False,
+        "operator_scoped_decisions_2026_12_11": {
+            "test5_connector_scope": "accepted",
+            "test6_guard_as_control": "YES",
+            "test8_profile_scoped": "YES",
+        },
     }))
     return 1 if mismatches else 0
 
