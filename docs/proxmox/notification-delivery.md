@@ -255,9 +255,12 @@ N4 capacity alerts.
 | Item | Value |
 |---|---|
 | Artifact | `scripts/proxmox/disk-health.sh` |
-| SHA-256 (full) | `72c903ea6d842722df5f8d0a45a8af1ae173a67208ddbfc12dba3190e1c99eec` |
-| Size / repo mode | 24572 bytes / `0755` |
-| Offline gate (rerun in this ticket) | `bash tests/disk-health/run.sh`: 54 passed, 0 failed; `shellcheck -S warning`: clean |
+| SHA-256 (full) | `2b0e4e0ffbd64a5d06e9f57357a0fc7dd9a6fb5bc844ef2156954b3156a7b58d` |
+| Size / repo mode | 25121 bytes / `0755` |
+| Offline gate (rerun in this ticket) | `bash tests/disk-health/run.sh`: 56 passed, 0 failed; `shellcheck -S warning`: clean |
+
+Pin refreshed 2026-12-11 after the B11 cron-PATH fix (case 55) and the
+wrapper-mode guard (case 56); the previous pin is superseded.
 
 Pre-checks (read-only, before touching anything): offline gate above
 green in the execution worktree; host installed-script SHA-256 and
@@ -345,7 +348,7 @@ first; nothing is flushed silently.
 Approval sentence template (the one gated unit; fill the date only):
 
 > Approve the N5 consolidated pack as written on <date>: install
-> `disk-health.sh` SHA-256 `72c903ea6d84...` (prefix) with the
+> `disk-health.sh` SHA-256 `2b0e4e0ffbd6...` (prefix) with the
 > root-only notify wrapper (mode `0700`, fixed recipient host-only),
 > cron env `DISK_HEALTH_NOTIFY_CMD` (and optional
 > `DISK_HEALTH_METRICS_FILE`), the synthetic sink checks, one real
@@ -377,9 +380,9 @@ observation time.
 
 | Command | Result |
 |---|---|
-| `bash tests/disk-health/run.sh` (repo script at the pack pin) | `PASS` (54 passed, 0 failed) |
+| `bash tests/disk-health/run.sh` (repo script at the pack pin) | `PASS` (56 passed, 0 failed) |
 | `shellcheck -S warning scripts/proxmox/disk-health.sh` | `PASS` |
-| `sha256sum scripts/proxmox/disk-health.sh` | `72c903ea6d842722df5f8d0a45a8af1ae173a67208ddbfc12dba3190e1c99eec` |
+| `sha256sum scripts/proxmox/disk-health.sh` | `2b0e4e0ffbd64a5d06e9f57357a0fc7dd9a6fb5bc844ef2156954b3156a7b58d` |
 | Markdown relative-link check from [CONTRIBUTING.md](../../CONTRIBUTING.md) | `PASS` (see ticket report) |
 | `git diff --check` | `PASS` (see ticket report) |
 | `bash scripts/checks/privacy-scan.sh docs/proxmox/notification-delivery.md docs/proxmox/README.md` | `PASS` (see ticket report) |
