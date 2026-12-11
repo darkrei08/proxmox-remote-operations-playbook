@@ -216,3 +216,50 @@ the advertisement is pending approval, it is not reachable yet.
 For a single host, Serve per port is the correct answer and Services are ceremony. Add
 Services the day you have a second machine serving the same thing, or the day you get
 tired of re-pointing bookmarks after a host rename.
+
+## Tailscale SSH: servers only on Linux and macOS
+
+`tailscale ssh` has two halves with different support:
+
+- **Client**: any OS. `tailscale ssh user@host` resolves the MagicDNS name and
+  checks the destination's SSH host key against the key the node advertises to
+  the coordination server.
+- **Server**: Linux and macOS only. Enable with `tailscale set --ssh`; the
+  tailnet policy then decides who may connect, and no OpenSSH server or key
+  files are needed on that host.
+
+On Windows there is no Tailscale SSH server: `tailscale set --ssh` answers
+`The Tailscale SSH server is not supported on windows` (verified on the office
+PC, 2026-12-11). The client symptom is `No ED25519 host key is known ...
+strict checking`, because the node advertises no SSH host key (`RunSSH` empty
+in `tailscale status --json`). That error against a Windows peer is expected,
+not a fault to debug: do not restart services or relax
+`StrictHostKeyChecking` for it.
+
+### SSH to a Windows peer: plain OpenSSH over the tailnet
+
+Run the Microsoft OpenSSH Server on the Windows host as usual, reach it at its
+Tailscale address, and let OpenSSH do the authentication. Full procedure:
+[SSH key access, Step 7](ssh-key-access.md#step-7-windows-as-a-server-inbound-and-remoteforward).
+Short form from a Linux/macOS client:
+
+```bash
+ssh -i ~/.ssh/id_ed25519_to_windows -o IdentitiesOnly=yes '<WINDOWS_USER>@<WINDOWS_TAILSCALE_IP>'
+```
+
+That exact command was verified live 2026-12-11 (Windows 10.4 `sshd`, key in
+`administrators_authorized_keys`). Expected failure modes and fixes are in the
+[troubleshooting table](ssh-key-access.md#troubleshooting).
+
+### When `tailscale ssh` is the right tool
+
+Use it for Linux/macOS servers where you do not want to manage `sshd`, keys,
+or `authorized_keys` at all: policy decides access, Tailscale checks the
+host key itself. Keep plain SSH for Windows peers and anywhere you already
+run your own `sshd`.
+
+Sources: Tailscale, "Tailscale SSH" and "SSH over Tailscale"
+(<https://tailscale.com/docs/features/tailscale-ssh>,
+<https://tailscale.com/docs/reference/ssh-over-tailscale>); live check
+2026-12-11 on the office PC (`tailscale set --ssh` unsupported-on-Windows
+response).

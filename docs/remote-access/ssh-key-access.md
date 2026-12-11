@@ -432,9 +432,11 @@ Restart-Service sshd
 the user, then dials the local sshd. Do not rely on it for a freshly
 installed sshd, though: on 2026-12-11 it failed with `No ED25519 host key is
 known ... strict checking` even after restarting both the Tailscale and
-`sshd` services, because the new sshd host key was not yet advertised by the
-node. Direct key login (below) worked immediately; treat `tailscale ssh` as
-unavailable until the node republishes its SSH host key.
+`sshd` services. Root cause confirmed later the same day: `tailscale set
+--ssh` on the PC answers `The Tailscale SSH server is not supported on
+windows` [9] — there is no server mode to enable on Windows, so the node
+advertises no SSH host key. Direct key login (below) worked immediately and
+is the supported path to a Windows peer.
 
 From herdr, inbound direction:
 
@@ -508,7 +510,7 @@ loopback need `GatewayPorts` server-side.
 | Still asks for a password | Wrong effective config, key not installed, unloaded agent, or wrong server user | `ssh -G herdr` (Step 5 check), `ssh-add -l`, `ssh -v herdr` (look for `Offering public key:` then `Authentication succeeded`), server-side `stat` 700/600 and `wc -l` from Step 4. Also confirm `User` matches the account whose `authorized_keys` holds the key |
 | `bind [127.0.0.1]:3002: Address already in use` with `-fN` | An old tunnel (or another program) owns the local port. In a throwaway-sshd test the background child printed this error while the `-fN` parent still exited 0, so the exit code did not report it | Stop the old tunnel (Step 6 owner lookup), then verify with `Test-NetConnection`/`nc`/`ss`. The listener check is authoritative, not `$?` |
 | `Connection refused` on the Windows PC's port 22 from herdr, also via `tailscale ssh` | Host answers (ping/Tailscale OK) but nothing listens on 22: `sshd` stopped or the OpenSSH Server capability not installed | Step 7: install if `NotPresent`, `Set-Service sshd -StartupType Automatic`, `Start-Service sshd`, confirm `Running`. If DISM answers `Interfaccia non registrata`, use the Win32-OpenSSH MSI fallback in Step 7 |
-| `tailscale ssh` fails with `No ED25519 host key is known ... strict checking` although SSH works | The node's Tailscale-advertised SSH host key is stale or absent (fresh sshd key not yet republished); restarting Tailscale + `sshd` did not fix it on 2026-12-11 | Use direct key login to the Tailscale IP. Retry `tailscale ssh` only after the node republishes its key; never paper over it with permanent `StrictHostKeyChecking no` |
+| `tailscale ssh` fails with `No ED25519 host key is known ... strict checking` against the Windows PC | Expected: Tailscale SSH servers are not supported on Windows [9]; verified on the PC itself (`tailscale set --ssh` -> `The Tailscale SSH server is not supported on windows`), peer `RunSSH` empty | Do not attempt to enable it on Windows. Use direct key login to the Tailscale IP (Step 7); `tailscale ssh` remains for Linux/macOS peers only |
 | A `-fN` tunnel started over a remote `ssh` command vanishes when the session ends | Windows OpenSSH child processes started with `Start-Process` from a remote session are torn down with the session | Start tunnels from an interactive local console, or via a scheduled task when they must be launched remotely (Step 7 canonical proof) |
 | Windows answers `Permission denied (publickey)` although the key is in `%USERPROFILE%\.ssh\authorized_keys` | The account is an administrator: sshd reads `C:\ProgramData\ssh\administrators_authorized_keys` instead, and rejects it if ACLs are wider than Administrators/SYSTEM | Step 7: put the key in `administrators_authorized_keys` and restrict its ACLs to Administrators + SYSTEM only |
 | A `-R` forward never answers on the server | Server refused the bind (`AllowTcpForwarding no`), wrong bind address, or the target is not listening where the *client* sees it | Client `-v` output must show `remote forward success`; confirm the target listens on the client's loopback (`Test-NetConnection` on the client); keep binds on loopback unless `GatewayPorts` is set server-side |
@@ -554,7 +556,7 @@ against the live host (session transcript, 2026-12-11).
 | TCP 22 / `sshd` inbound on the office Windows PC | PASS after MSI install | First observed `Connection refused` (service missing), then `Add-WindowsCapability` failed elevated with `Interfaccia non registrata`; Win32-OpenSSH 10.4.0.0 MSI installed, banner `OpenSSH_for_Windows_10.4`, port 22 open from herdr |
 | Inbound key login herdr -> Windows (`id_ed25519_to_windows`, `administrators_authorized_keys` + restricted ACLs) | PASS | Direct `ssh Admin@<WINDOWS_IP>` printed the Windows computer name, exit 0. Private key stayed on herdr; only the public half was copied on the PC |
 | Outbound Windows -> herdr (`ssh herdr hostname` from Windows) | PASS | Printed `herdr`, exit 0; the PC's existing `ssh herdr` tunnelprocess also held listeners on all eleven forwarded ports on the Windows loopback |
-| `tailscale ssh` herdr -> office Windows PC | FAIL-observed | `No ED25519 host key is known ... strict checking` (exit 255) after Tailscale + sshd restarts; node SSH host key not advertised. Direct key login works (row above) |
+| `tailscale ssh` herdr -> office Windows PC | NOT APPLICABLE (unsupported) | `tailscale set --ssh` on the PC, 2026-12-11: `The Tailscale SSH server is not supported on windows`; peer `RunSSH` empty in `tailscale status --json`. Client symptom: `No ED25519 host key is known ... strict checking` (exit 255). Direct key login works (row above) |
 | Eleven forwarded services listening on herdr | PASS | `ss -tln` per port 2026-12-11: all eleven ports LISTEN on 127.0.0.1 |
 | Live `-L` proof (`-L 2222` herdr -> Windows loopback SSH) | PASS | Listener on herdr 2222, login through it printed the Windows computer name, exit 0; test tunnel PID killed after |
 | Live `-R` proof, herdr client -> Windows server listener | PASS | `netstat` on Windows showed `127.0.0.1:2223 LISTENING` while the herdr `-R` tunnel was up; tunnel killed after |
@@ -582,7 +584,9 @@ Retrieved 2026-12-11 unless noted as local checks.
 7. ArchWiki, "KWallet" (credential store, no SSH agent service out of the box):
    <https://wiki.archlinux.org/title/Kwallet>
 8. Local inventory, 2026-12-11: `apt-cache policy` and `dpkg -c` on `keepassxc-minimal 2.7.10+dfsg1-1` (ships `/usr/bin/keepassxc-cli`; SSH agent plugin only in `keepassxc-full`), `ssh -V` (OpenSSH_10.0p2), `gpg --version` (2.4.7), `ss -tlnp` (all eleven forwarded ports listening on the server).
-9. Live office-PC / herdr tests, 2026-12-11 (this session): Win32-OpenSSH release `10.4.0.0p1-Preview` asset list via `gh api repos/PowerShell/Win32-OpenSSH/releases/latest`; `nc`/`ssh`/`tailscale ping` probes; inbound key login and `-L`/`-R` proofs in Step 7. Upstream: <https://github.com/PowerShell/Win32-OpenSSH/releases/tag/10.4.0.0p1-Preview>
+9. Tailscale, "Tailscale SSH" (server support by OS) and "SSH over Tailscale": <https://tailscale.com/docs/features/tailscale-ssh>, <https://tailscale.com/docs/reference/ssh-over-tailscale>; live check 2026-12-11: `tailscale set --ssh` on the office PC answered `The Tailscale SSH server is not supported on windows`.
+10. Microsoft Learn, "Get started with OpenSSH Server for Windows": <https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse>
+11. Live office-PC / herdr tests, 2026-12-11 (this session): Win32-OpenSSH release `10.4.0.0p1-Preview` asset list via `gh api repos/PowerShell/Win32-OpenSSH/releases/latest`; `nc`/`ssh`/`tailscale ping` probes; inbound key login and `-L`/`-R` proofs in Step 7. Upstream: <https://github.com/PowerShell/Win32-OpenSSH/releases/tag/10.4.0.0p1-Preview>
 
 Related: [ssh-keygen flow in `cli-login.md`](cli-login.md),
 [forwarding mechanics in `ssh-forwarding-media.md`](ssh-forwarding-media.md),
