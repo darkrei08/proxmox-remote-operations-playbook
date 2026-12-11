@@ -408,6 +408,54 @@ matching the ATA ID printed on the console, so the suspect port token is
 remain as documented in sections 1-2 and
 [ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md).
 
+### 6.6 Deep research: addresses, guarantee, email improvements (2026-12-11)
+
+Method (pi-data-search contract): discovery with the Pi web search tool,
+direct fetches of canonical URLs through the helper (`search.mjs --url`,
+route HTTP), GitHub state through `gh`. One citation per claim below;
+retrieval times are UTC from the helper records.
+
+| Claim | Source (canonical URL, title, provider, retrieved, freshness) |
+|---|---|
+| After-sales email `aoostar-shop@outlook.com`; 12-month warranty; malfunction return shipping covered by AOOSTAR only for orders under six months, buyer pays after; returns accepted only after an email request, with AOOSTAR then providing the return address | <https://aoostar.com/pages/return-warranty-policy> - Return & Warranty Policy - provider `http` - 2026-12-11T09:43:18Z - fresh |
+| `support@aoostar.shop` appears on the official Bulk Quotation page (raw HTML grep 2026-12-11; helper text extraction returned empty, page is JS-rendered). Its after-sales label comes from a search snippet, not direct text, so the address is verified, the label is weaker evidence | <https://aoostar.com/pages/bulk-quotation-1> - Bulk Quotation - provider `http` (raw HTML) - 2026-12-11 |
+| `tianbei2023@126.com` is published for shipping help: "request help from our online customer service/ email tianbei2023@126.com, we will check if there is a suitable channel to ship the product to your country" - logistics role, not the primary warranty desk | <https://aoostar.com/policies/shipping-policy> - Shipping policy - provider `http` - 2026-12-11T09:44:29Z - fresh |
+| EU minimum legal guarantee: seller must repair or replace faulty goods at no cost; minimum 2 years from receipt; defect apparent within 1 year is presumed present at delivery, unless seller proves otherwise (some countries extend this reversal to 2 years); refund route if repair/replacement impossible or not within a reasonable time. Our purchase (26 Oct 2025) sits inside the 2-year period, while the 12-month policy term ran to 26 Oct 2026 - hence question 5 now asks for confirmation under both | <https://europa.eu/youreurope/citizens/consumers/shopping/guarantees/index_en.htm> - Guarantees on goods bought in the EU - provider `http` - 2026-12-11T09:43:52Z - fresh (refetched after a truncated first fetch) |
+| Owner outcome, snippet only: one Trustpilot report describes a replacement backplane that did not fix the fault, then a full replacement unit after about six weeks. `NOT VERIFIED` by direct fetch in this pass; the refusal-avoidance value is the escalation ask now in question 2, not the anecdote | discovery snippet, trustpilot.com review page - not directly retrieved |
+
+Failures, truncation, omissions (contract record):
+
+- `failures`: elevenforum.com thread fetch failed through the helper route
+  in order - HTTP 403, then Crawl4AI `not configured`, then Playwright
+  `disabled` (opt-in not set). Preserved as unavailable; no other provider
+  was substituted. The thread is therefore not cited for any claim here.
+- `truncated`: the first europa.eu fetch was truncated mid-sentence
+  (`truncated=true`); refetched with a larger bound, `truncated=false`.
+- `omitted`: Firecrawl MCP tools are not in this session's live tool list,
+  so the Firecrawl route was not used; Exa is unavailable (missing API
+  key, earlier attempt); BrowserOS was not authorized and public pages
+  did not need it; Trustpilot was not fetched (discovery snippet only).
+  GitHub search via `gh` found no RMA-outcome reports beyond the upstream
+  issue already recorded.
+
+Improvements applied to the email from this research:
+
+- Routing: `To` stays `aoostar-shop@outlook.com` (after-sales on the
+  warranty page); `Cc: support@aoostar.shop` added (official domain,
+  address verified on the bulk page). `tianbei2023@126.com` is held as
+  escalation only if no case number arrives, because its published role
+  is shipping help. Personal staff addresses seen raw on the bulk page
+  are not used.
+- Question 2 now asks in advance for the next remedy if a replacement
+  board does not resolve the fault (unit replacement or refund), so the
+  case cannot restart from zero after a failed part swap.
+- Question 5 now states the purchase sits inside the two-year EU minimum
+  guarantee period and asks for coverage confirmation under the guarantee
+  or the 12-month policy, plus who bears return shipping.
+- Closing now offers the order confirmation as proof of purchase and
+  photos of the unit, matching the evidence style the warranty page
+  itself prescribes for damaged/DOA items.
+
 ## Private-copy note
 
 Host serials, disk serials, the system UUID, and the private host address

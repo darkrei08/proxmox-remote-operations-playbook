@@ -459,3 +459,37 @@ case carries failing default `lvs`/`vgs` stubs, so no case can pick
 a real `lvs`/`vgs` from the inherited `PATH`. `shellcheck -S warning`
 (script and test) clean. Real-host `lvs`/`vgs` output shape and
 install behaviour: `NOT VERIFIED` (offline only, install gated).
+
+### Follow-up sample (2026-12-11, issue #25)
+
+Append-only addition. One new read-only host-side sample point,
+2026-12-11 at about 10:00 CET (busy window), recorded in the same
+table format as the existing points in section 2. No prior point
+above is changed by this note. Nothing was written on the host, and
+no guest was entered for this sample.
+
+| Reading | When | Data% | Metadata% | VG free |
+|---|---|---|---|---|
+| This ticket (fresh sample) | 2026-12-10, 17:01-17:02 CET | 75.06% | 2.66% | 8 GiB |
+| Follow-up sample (this note) | 2026-12-11, about 10:00 CET, busy window | 75.38% | 2.67% | 8.00 GiB of 952.87 GiB |
+
+Arithmetic delta against the 2026-12-10 point: data +0.32 points
+(75.06% to 75.38%) in about one day, metadata +0.01 points (2.66% to
+2.67%), VG free unchanged at 8.00 GiB. This delta is stated as
+arithmetic only. It is explicitly not a projection: two points one
+day apart cannot estimate days-to-full, because growth here is
+workload-driven (backups, updates, large writes), not linear. The
+days-to-full estimate therefore stays **NOT ESTIMABLE**. What is
+needed for a defensible rate is repeated samples over weeks under
+comparable load, spanning backup and update cycles, as set out in
+section 2.
+
+VG reserve state, restated without softening: the Wave I decision
+above keeps at least 48 GiB of VG free extents as the operating
+reserve, with a hard floor of 24 GiB free. At 8.00 GiB free this
+sample is still below the 24 GiB floor and below the 48 GiB target:
+the reserve decision is still violated and remains at risk, exactly
+as recorded for 2026-12-10. No extents were freed by this sample.
+
+I/O latency and fio rows remain `NOT RUN`, unchanged. This sample
+changes no I/O tuning recommendation.
