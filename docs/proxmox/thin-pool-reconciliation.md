@@ -588,3 +588,81 @@ Days-to-full stays **NOT ESTIMABLE** on the three points above.
 I/O latency rows (`fio` and latency percentiles) remain `NOT RUN`;
 nothing here changes an I/O tuning recommendation. R1-R5 are all
 `WAITING APPROVAL`, each under its own gate.
+
+### R2 prep: stopped-guest disk inventory and sample point 4 (2026-12-11, issue #25)
+
+Append-only addition. Evidence is the master read-only host probes of
+2026-12-11 at about 13:30 CET (`lvs` joined to guest status,
+aggregated on the host): sizes, percentages and aggregates only. No
+guest is named or identified here: every disk below is a `stopped
+guest disk` by size class only, and no private address, hostname,
+identifier or device serial is recorded. No snapshot or disk was
+deleted, resized or trimmed by this inventory, and no deletion is
+proposed by it. R2 execution stays per item, under the deletion gate
+in the ranked table above, after the operator identifies which
+stopped services are retired versus parked.
+
+#### Sample point 4 (2026-12-11, about 13:30 CET)
+
+| Reading | When | Data% | VG free |
+|---|---|---|---|
+| This ticket (fresh sample) | 2026-12-10, 17:01-17:02 CET | 75.06% | 8 GiB |
+| Follow-up sample | 2026-12-11, about 10:00 CET, busy window | 75.38% | 8.00 GiB of 952.87 GiB |
+| Midday sample | 2026-12-11, about 11:50 CET | 75.37% | 8.00 GiB of 952.87 GiB |
+| Sample point 4 (this note) | 2026-12-11, about 13:30 CET | 75.58% | 8.00 GiB |
+
+The full data% series across these probes is 75.06% on 2026-12-10,
+75.38% and 75.37% on 2026-12-11 morning and midday, 75.46% at about
+12:47 CET, and 75.58% at about 13:30 CET: a slow creep of about
++0.3 points/day, stated as arithmetic only. That arithmetic is not
+a projection: days-to-full remains **NOT ESTIMABLE**, and no
+days-to-full figure is derived from this series. VG free is
+unchanged at 8.00 GiB at sample point 4, still below the 24 GiB hard
+floor and the 48 GiB operating target from Wave I decision 4.
+
+#### Stopped-guest disk inventory (2026-12-11, about 13:30 CET)
+
+17 stopped guest thin LVs hold 134.3 GiB allocated in total.
+`Allocated` here is virtual size times the volume's own
+`data_percent`, as in section 1, not guest filesystem usage
+(section 3).
+
+| Stopped guest disk (size class only) | Virtual size | Allocated share | Allocated (approx.) |
+|---|---|---|---|
+| Stopped guest disk | 23G | 85.22% | about 19.6 GiB |
+| Stopped guest disk | 20G | 97.95% | about 19.6 GiB |
+| Stopped guest disk | 20G | 97.79% | about 19.6 GiB |
+| Stopped guest disk | 20G | 69.06% | about 13.8 GiB |
+| Stopped guest disk | 19G | 47.67% | about 9.1 GiB |
+| Stopped guest disk | 8G | 98.92% | about 7.9 GiB |
+| Remaining 11 stopped guest disks | (not itemised here) | (not itemised here) | about 44.7 GiB allocated (arithmetic remainder, see note) |
+
+Remainder note: the six itemised allocations above sum to about
+89.6 GiB on their rounded per-LV figures (19.6 + 19.6 + 19.6 + 13.8 +
+9.1 + 7.9 GiB), leaving about 44.7 GiB of the stated 134.3 GiB total
+for the remaining 11 LVs on an allocated basis. The probe
+aggregation as handed to this ticket reported about 53 GiB for
+those 11 LVs; that figure does not reconcile with the 134.3 GiB
+total on an allocated basis, and whether its basis was allocated or
+virtual size is `NOT VERIFIED` here. The allocated remainder
+recorded in the table is therefore the derived subtraction
+(134.3 GiB total minus about 89.6 GiB itemised); the reported
+about 53 GiB is retained in this note for provenance only and is
+not used in any total or framing figure below. A master correction
+of the probe basis, if one differs, supersedes this note.
+
+Framing, recorded without adopting it as a proposal: deleting every
+stopped guest disk would reclaim about 134 GiB of pool allocation
+(data% would fall roughly 16 points). That is **not** the proposal.
+R2 execution is per item, after operator identification of which
+stopped services are retired versus parked; the names needed for
+that identification are intentionally not recorded in this document.
+Even deleting only the three largest LVs above would free about
+59 GiB of pool allocation, which in allocated terms alone exceeds
+the gap from 8.00 GiB to the 24 GiB floor. VG free extents and
+reclaimed pool allocation are related but distinct measures:
+deleting a thin LV frees allocation inside the pool, while VG free
+extents change only if the pool or VG layout itself is changed
+under a separate gate, so no VG-free figure after a hypothetical
+deletion is claimed here. No deletion was executed by this
+inventory.
