@@ -12,7 +12,9 @@ pve_host_baseline_disk_health_mode: "0755"
 # SHA-256 of scripts/proxmox/disk-health.sh at the approved baseline.
 # If the reviewed script changes, update this pin in the same reviewable
 # change; a mismatch fails the run before anything is copied.
-pve_host_baseline_disk_health_expected_sha256: "f4b34983bd07a7533e4d6977d9a5c006c728fcb22c499ffe4e35c5366cd24322"
+# Pin refreshed 2026-12-11 after the reviewed N1-N4 + PATH-fix script
+# changes; host verified identical (/usr/local/bin/disk-health.sh, 0755).
+pve_host_baseline_disk_health_expected_sha256: "2b0e4e0ffbd64a5d06e9f57357a0fc7dd9a6fb5bc844ef2156954b3156a7b58d"
 
 pve_host_baseline_disk_health_state_dir: "/var/lib/disk-health"
 pve_host_baseline_disk_health_state_mode: "0755"
