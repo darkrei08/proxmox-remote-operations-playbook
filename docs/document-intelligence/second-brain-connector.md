@@ -254,3 +254,18 @@ section 7 stays as the historical offline record.
 | Scheduler cadence: PASS | PASS (implementation); deployed host NOT VERIFIED | Backend PR #3 (commit `ca13848a21d7958169254bf1f3a96ce1e52e0f5d`, base `dev`): `startScheduler`/`stopScheduler`, frequent sweep (default hourly) + daily full reconcile via `setInterval` + `unref()`, cadence via options or `PAPERLESS_CONNECTOR_RECONCILE_INTERVAL_MS` / `PAPERLESS_CONNECTOR_FULL_RECONCILE_INTERVAL_MS`, overlap-skip and error containment, 6 new lifecycle tests. Connector suite 23/23, full backend suite 197 tests / 164 pass / 0 fail / 33 skipped, exit 0. Both cadences run the same full-diff `reconcile()`; deployed host/cadence choice remains an operator decision |
 | Live archive_checksum equivalence: NOT VERIFIED | NOT VERIFIED (API) | Live on txt/pdf/png: API v10 serialises no `archive_checksum` (version entries or root), so there is nothing for the connector to compare - its tuple component stays `null` live. DB-level presence PASS for the OCR'd PNG (`archive_checksum` + `archive_filename` set). Offline tuple path stays PASS (section 7) |
 | Postgres store adapter: NOT VERIFIED | NOT VERIFIED | Unchanged: in-memory `Map` store only; no adapter built in this follow-up |
+
+## 9. Postgres adapter + live archive_checksum follow-up (2026-12-11, #94)
+
+Second follow-up (synthetic only, disposable stacks torn down; full
+commands, exits, and values in `benchmarks/connector-live-evidence-94.md`
+section 9). This section supersedes the section 8 rows for the
+Postgres adapter and live archive_checksum where stated; the API
+exposure verdict is unchanged. Backend: `feat/pg-store-94` from
+`origin/dev` (8862860); playbook: `fix/pg-evidence-94`.
+
+| Residual | Verdict now | Evidence |
+|---|---|---|
+| Postgres store adapter: PASS | PASS (opt-in; Map default unchanged) | Backend `postgres-connector-store.js`: `CONNECTOR_STORE=postgres` + `DATABASE_URL` (`pg` already a declared dependency, dynamic import with clear missing-package error), same method names/call shape as the Map store, write-behind to self-created connector tables, `init`/`flush`/`close`. Unit CRUD equivalence vs Map (fake pool) 9/9 exit 0; live `postgres:16` integration 1/1 exit 0 and graceful skip (1 skipped, exit 0) with no database URL; connector suite 23/23 and full backend suite 207 tests / 173 pass / 0 fail / 34 skipped, exit 0. Limitation: reads are cache reads until re-`init()`; the engine does not call `flush()` itself (documented in the backend README) |
+| Live archive_checksum equivalence (DB/file/offline): PASS | PASS | Disposable Paperless v3.5.1, OCR'd synthetic PNG (doc 1): DB `archive_checksum` equals sha256 of the archive file in the container (`d105fe3b...fa2f1bb3`), and the connector offline/engine tuple carries that same value (engine `checksum` also equals DB `checksum`); connector check exit 0 |
+| archive_checksum via API: NOT VERIFIED (not exposed) | NOT VERIFIED (API) | Same live run, recorded separately: API v10 detail (HTTP 200) exposes no `archive_checksum` on root or version entries (`archived_file_name` only), so the live connector tuple component stays `null` |
