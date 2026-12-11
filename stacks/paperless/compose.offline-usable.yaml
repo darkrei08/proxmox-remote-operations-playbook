@@ -1,0 +1,41 @@
+# Usable offline override (STAB-05, #205; WF-11): authorized local
+# browser access WITHOUT reopening the processing/data path.
+#
+# Why not compose.offline.yaml alone? Putting every service on the
+# internal default network blocks egress, but on Compose 2.26 the
+# published loopback port then never materialises (runtime evidence:
+# smoke run b3fe0edc; host curl 000 vs container curl 200), so no
+# authorized local browser access exists.
+#
+# Topology here:
+# - backend (internal: true): db + broker only, plus webserver for
+#   its DB/broker connections. No NAT egress for db/broker.
+# - frontend (bridge): webserver only. The loopback publish from
+#   compose.yaml materialises here, giving local browser access.
+#
+# Honest limit (measured, STAB-05): the webserver container also
+# hosts the consumer/OCR worker in this scaffold, and via frontend
+# it keeps NAT egress at the network level. Nothing in Compose
+# stops the webserver process from reaching out; the controls that
+# hold today are application-level (no cloud provider configured,
+# PAPERLESS_ENABLE_UPDATE_CHECK=false below) plus the still-required
+# host firewall policy for a hard deny. Do not present this file as
+# a security boundary for the webserver container itself.
+services:
+  webserver:
+    environment:
+      PAPERLESS_ENABLE_UPDATE_CHECK: "false"
+    networks:
+      - frontend
+      - backend
+  db:
+    networks:
+      - backend
+  broker:
+    networks:
+      - backend
+networks:
+  backend:
+    internal: true
+  frontend:
+    driver: bridge
