@@ -19,7 +19,7 @@ Evidence labels, used in every row below:
 Private addresses are placeholders (`<dns-primary>`, `<dns-secondary>`,
 `<router>`, `<docker-host>`), as in the rest of this directory. The probe
 host for this run is a LAN guest whose own `/etc/resolv.conf` is managed by
-Tailscale (`nameserver 100.100.100.100`, IPv6 tailnet resolver); it is not
+Tailscale (`nameserver <tailnet-resolver>`, IPv6 tailnet resolver); it is not
 the `<docker-host>` guest and not the Proxmox host, so guest-internal
 checks (local `ss`, `docker inspect`) from the earlier probes cannot be
 repeated here. Those keep their documented labels.
@@ -157,7 +157,7 @@ bash scripts/checks/privacy-scan.sh docs/proxmox/dns-ownership-survey-81.md scri
 Probe contract: exit 0 only if every UDP and TCP DNS probe answers;
 exit 1 if any fails; exit 2 on usage errors or no servers. `dig` rc=9
 means no servers could be reached. With no arguments the probe uses the
-IPv4 nameservers from `/etc/resolv.conf`.
+IPv4 and IPv6 nameservers from `/etc/resolv.conf`.
 
 Live command log for this run (this host, UTC):
 

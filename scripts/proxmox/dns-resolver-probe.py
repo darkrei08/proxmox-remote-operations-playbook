@@ -12,6 +12,7 @@ With no HOST and no --label, the nameservers in /etc/resolv.conf are used.
 """
 import argparse
 import http.client
+import ipaddress
 import os
 import random
 import socket
@@ -46,6 +47,12 @@ def probe_dns(host, port, name, timeout, use_tcp):
     qid = random.randint(0, 65535)
     query = build_query(name, qid)
     try:
+        is_ipv6 = ipaddress.ip_address(host).version == 6
+    except ValueError:
+        is_ipv6 = False
+    family = socket.AF_INET6 if is_ipv6 else socket.AF_INET
+    address = (host, port, 0, 0) if is_ipv6 else (host, port)
+    try:
         if use_tcp:
             with socket.create_connection((host, port), timeout=timeout) as sock:
                 sock.settimeout(timeout)
@@ -61,9 +68,9 @@ def probe_dns(host, port, name, timeout, use_tcp):
                         break
                     data += chunk
         else:
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            with socket.socket(family, socket.SOCK_DGRAM) as sock:
                 sock.settimeout(timeout)
-                sock.sendto(query, (host, port))
+                sock.sendto(query, address)
                 data, _addr = sock.recvfrom(4096)
     except (socket.timeout, TimeoutError):
         return transport, "FAIL", "timeout"
@@ -77,7 +84,10 @@ def probe_http(spec, timeout):
     host, sep, port_s = spec.rpartition(":")
     if not sep:
         return "http", "FAIL", "bad --http spec (want HOST:PORT)"
-    port = int(port_s)
+    try:
+        port = int(port_s)
+    except ValueError:
+        return "http", "FAIL", "bad --http spec (want HOST:PORT)"
     try:
         conn = http.client.HTTPSConnection(
             host, port, timeout=timeout,
@@ -122,6 +132,14 @@ def main(argv=None):
         if not sep or not host:
             parser.error(f"bad --label {item!r} (want LABEL=HOST)")
         targets.append((label, host))
+    for spec in args.http:
+        host, sep, port_s = spec.rpartition(":")
+        if not sep or not host:
+            parser.error(f"bad --http {spec!r} (want HOST:PORT)")
+        try:
+            int(port_s)
+        except ValueError:
+            parser.error(f"bad --http {spec!r} (want HOST:PORT with numeric port)")
     for host in args.servers:
         targets.append((host, host))
     if not targets:
