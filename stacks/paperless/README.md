@@ -89,6 +89,27 @@ webserver is published on loopback only.
   hard deny beyond Compose; do not present the Compose network
   alone as a security boundary.
 
+## Email ingestion (opt-in override)
+
+`.eml` ingestion needs Tika + Gotenberg, which the base stack does not
+provide (without them the email parser fails with `Connection refused`,
+#95). Add the override explicitly:
+
+```bash
+docker compose -f compose.yaml -f compose.profile-a.yaml -f compose.email.yaml up -d
+```
+
+`tika` (1024m) and `gotenberg` (512m) publish no ports; the webserver
+gets `PAPERLESS_TIKA_ENABLED=1`, `PAPERLESS_TIKA_ENDPOINT` and
+`PAPERLESS_TIKA_GOTENBERG_ENDPOINT`. Budget: profile-a sum 4352m +
+1536m = **5888m (~5.75 GiB)**, leaving only ~256MiB of the 6 GiB cap - this
+does **not** fit the previous ~1.75 GB headroom claim; raise the WSL2
+cap explicitly if you run email under Profile A. Measured 2026-12-11:
+30/30 synthetic `.eml` fixtures consumed with content and archive PDFs,
+originals byte-identical 30/30 (`benchmarks/email-evidence.md`);
+attachment *text* is not extracted into content. **NOT RUN:** mail-rule
+(IMAP) ingestion/retention (#89 residual) and real-world `.eml` variety.
+
 ## Backup / restore
 
 Not in this ticket: the full backup/restore runbook is ticket #92. This

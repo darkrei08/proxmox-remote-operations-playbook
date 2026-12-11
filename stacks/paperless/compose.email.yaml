@@ -1,0 +1,34 @@
+# Email conversion override (opt-in, issue #95): adds Tika + Gotenberg so
+# Paperless can convert .eml messages. Paperless renders email HTML via
+# Gotenberg's Chromium route and extracts email text via Tika; both
+# services are required (upstream docker-compose.postgres-tika.yml).
+# Base stack without this file is unchanged and cannot ingest .eml:
+# its email parser fails with "Error while converting email to PDF:
+# [Errno 111] Connection refused" (#95 full-benchmark evidence).
+# No published ports: tika/gotenberg are reachable only on the Compose
+# network. Secrets come from .env only, as in compose.yaml.
+services:
+  webserver:
+    environment:
+      PAPERLESS_TIKA_ENABLED: "1"
+      PAPERLESS_TIKA_ENDPOINT: http://tika:9998
+      PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://gotenberg:3000
+  tika:
+    # Tag + digest pin, verified from the registry 2026-12-10 (issue #95).
+    # Tika 3.3.1.x: Tika 4 broke endpoints Paperless uses (upstream pin).
+    image: apache/tika:3.3.1.0@sha256:90b7fa1dc018434075fce9e1d9b88b1e3d0ea6979d0cf86e116c79a8073ae973
+    container_name: paperless-tika
+    hostname: tika
+    restart: unless-stopped
+    mem_limit: 1024m
+  gotenberg:
+    # Tag + digest pin, verified from the registry 2026-12-10 (issue #95).
+    image: gotenberg/gotenberg:8.38@sha256:36245dca2cd860d7d2b07bb12af29b26efb72e47af7cdd968f8943301c0113b9
+    container_name: paperless-gotenberg
+    hostname: gotenberg
+    restart: unless-stopped
+    command:
+      - gotenberg
+      - --chromium-disable-javascript=true
+      - --chromium-allow-list=^file:///tmp/.*
+    mem_limit: 512m
