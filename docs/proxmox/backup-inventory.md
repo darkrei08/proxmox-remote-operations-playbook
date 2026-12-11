@@ -10,7 +10,7 @@ Read-only inventory of the Proxmox node `pve.example`, its PBS container `pbs.ex
 - PBS container: datastore, prune, verify, sync and remote configuration; GC status; snapshot counts; mounts; key file names (contents never read).
 - NAS VM: pool health, dataset list, snapshot list, snapshot tasks, replication, cloud sync, root cron, NFS exports, and dataset quotas.
 
-Not inspected in this pass: per-application dumps inside individual guests, drive SMART data, and the contents of datastore chunks.
+Not inspected in this pass: drive SMART data, and the contents of datastore chunks. Per-application dumps inside individual guests were enumerated in a second, read-only pass on 2026-12-11 (see [Guest-by-guest application-native dumps](#guest-by-guest-application-native-dumps)); the limits of that pass are listed there.
 
 ## Inventory
 
@@ -75,9 +75,33 @@ NFS dump job details:
 
 No independent repository exists on the PVE node, the PBS container, or the NAS.
 
-### Application-native dumps
+### Guest-by-guest application-native dumps
 
-`NOT INSPECTED`: dumps produced inside individual guests (databases, app exports) were not enumerated in this pass. They may exist and are outside this inventory until a guest-by-guest check is run.
+Evidence: read-only probes by the operator, 2026-12-11 ~10:00 CET; this section records them and no new probe was run for this update. Guest, container, pool and dataset names are recorded by role only, per [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+Methods:
+
+- Running LXC guests, checked individually over SSH + `pct exec`: systemd running services matching mysql/maria/postgres/mongo/redis/sqlite, user crontab lines matching dump/backup/pg_dump/mysqldump, `/etc/cron.d` names matching dump/backup.
+- Docker-host guest (application stack, 16 running containers): container process/image level and cron level (user crontab, `/etc/cron.d`).
+- PBS guest: service state only; its host-level jobs are inventoried above.
+- NAS VM: guest agent (snapshot count only; names and datasets not recorded here by policy).
+
+| Guest role | DB/state found | App-native dump schedule | Verdict |
+|---|---|---|---|
+| 9 running LXC guests (DNS filtering, tunnel, package cache, container registry, orchestration and other application/test guests) | No DB services in any of them | No dump/backup cron entries in any of them | No app-native dump; protection is the host-level PBS job only |
+| Docker-host guest: Git-service DB container | PostgreSQL 16, healthy (10 days at probe time) | None: no dump/backup crontab lines on the guest; `/etc/cron.d` contains only `e2scrub_all` | **No application-native dump schedule exists**; its only backup is the whole-guest PBS job above |
+| Docker-host guest: feed-aggregator cache container | Redis (cache role) | None found (same cron check as above) | No app-native dump; PBS guest backup only |
+| Docker-host guest: uptime-monitor container | SQLite state inside the container | None found (same cron check as above) | No app-native dump; PBS guest backup only |
+| Docker-host guest: Git-service and container-management applications | Application state in container volumes | None found (same cron check as above) | No app-native dump; PBS guest backup only |
+| PBS guest | `proxmox-backup` service active | Host-level PBS jobs, inventoried above | No separate guest-internal dump checked |
+| NAS VM (storage guest) | 80 ZFS snapshots across pools (storage-level protection layer) | Periodic snapshot schedule inside the NAS: `NOT VERIFIED` in this pass (the 2026-12-10 host pass above recorded no snapshot tasks) | Storage-level layer only; snapshot names and datasets not recorded here by policy |
+
+`NOT INSPECTED` in this pass (explicit limits):
+
+- Stopped guests (no app-native state reachable).
+- The Windows VM guest OS internals.
+- In-container database files beyond process/image/cron level (for example SQLite file ages).
+- The NAS snapshot schedule and replication tasks.
 
 ### Encryption and key storage
 
@@ -127,7 +151,7 @@ The PVE task history contains zero restore entries, so no restore has ever been 
 5. **No verification and no restore tests.** Silent chunk corruption would only be discovered during a real recovery, and the recovery time is unknown.
 6. **The datastore is capped at 2 TiB.** At the measured usage (12% datastore content, 15.64% filesystem per `pvesm status`) there is headroom, but a full quota fails backups without a second copy.
 7. **Backups are unencrypted on a permissive NFS export.** The datastore export uses AUTH_SYS with `no_root_squash`, so any process on the PVE node can read or rewrite it.
-8. **Coverage gaps.** `/var/lib/zot/*` is excluded, the PBS container and the PVE host configuration are not backed up, and app-native dumps are unknown.
+8. **Coverage gaps.** `/var/lib/zot/*` is excluded, the PBS container and the PVE host configuration are not backed up, and the Git-service PostgreSQL database has no app-native dump (whole-guest PBS backup only); app-native dumps remain unknown for stopped guests, the Windows guest OS and in-container database files (see the `NOT INSPECTED` list above).
 9. **Stale archives look usable.** The disabled NFS dump job left 240 GiB of June archives, including a partial one, with no pruning and no restore test.
 10. **Schedule overlap is unmeasured.** GC (03:00) and prune (03:30) start 1 to 1.5 hours after the backup job; if a run lasts longer, PBS locks serialize them and a prune or GC can be skipped.
 
@@ -139,7 +163,7 @@ The PVE task history contains zero restore entries, so no restore has ever been 
 - Add NAS snapshot and replication tasks for the datastore dataset.
 - Back up the PBS container configuration and the PVE host configuration.
 - Decide the fate of the stale NFS dump archives (keep as cold copy or delete).
-- Enumerate app-native dumps inside each guest.
+- Enumerate app-native dumps in the remaining uninspected surface: stopped guests, the Windows guest OS internals, and in-container database files (running guests are covered by the 2026-12-11 pass above).
 - Capture last-run results and durations for both `vzdump` jobs.
 
 ## Measurement reconciliation
