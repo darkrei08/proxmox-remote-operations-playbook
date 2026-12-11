@@ -369,11 +369,13 @@ kill "$pid"
 Steps 1-6 make Windows a client of `herdr`: outbound dial, plus eleven
 `LocalForward` ports. Two things stay unproven until Windows also runs its
 own SSH server: running commands *on* Windows from herdr (inbound), and
-`RemoteForward`. Live check 2026-12-11 from herdr: `tailscale ping` to the
-office PC answered via DERP relay at ~68 ms (direct path not established),
-but TCP 22 refused connections, and both `ssh` and `tailscale ssh` failed on
-that same refused dial. Reachable host, stopped server: the signature of a
-non-running `sshd` service.
+`RemoteForward`. First live check 2026-12-11 from herdr: `tailscale ping` to
+the office PC answered via DERP relay at ~68 ms (direct path not
+established), but TCP 22 refused connections. Reachable host, stopped
+server: the signature of a missing `sshd` service. After an MSI install of
+Win32-OpenSSH 10.4 (below), inbound key login, outbound `ssh herdr`, and both
+`-L` and `-R` proofs passed the same day; `tailscale ssh` stayed blocked
+(see Verification status).
 
 On the Windows PC, PowerShell **as Administrator**, once:
 
@@ -386,6 +388,25 @@ Start-Service sshd
 Get-Service sshd    # must print Running
 ```
 
+Observed failure on the office PC, 2026-12-11: `Add-WindowsCapability` first
+refused without elevation, then failed even elevated with `Interfaccia non
+registrata` (interface not registered, a DISM servicing error). Fallback that
+worked: the official Win32-OpenSSH MSI (asset name includes the version,
+`OpenSSH-Win64-v10.4.0.0.msi`). One physical line per command; a pasted long
+URL can split at the terminal width and silently drop `-OutFile`, so build
+the URL from short pieces if the paste wraps:
+
+```powershell
+$dl = "https://github.com/PowerShell/"
+$dl += "Win32-OpenSSH/releases/download/"
+$dl += "10.4.0.0p1-Preview/"
+$dl += "OpenSSH-Win64-v10.4.0.0.msi"
+Invoke-WebRequest $dl -OutFile "$env:TEMP\OpenSSH-Win64.msi"
+Start-Process "$env:TEMP\OpenSSH-Win64.msi" -Wait   # wizard: defaults through
+Set-Service sshd -StartupType Automatic
+Start-Service sshd
+```
+
 The installer adds a firewall rule for inbound TCP 22. With a third-party
 firewall, allow the `sshd` program there instead of opening ports by hand.
 
@@ -393,10 +414,27 @@ Inbound key auth follows the Step 4 pattern, with one Windows trap: for an
 account in the Administrators group, OpenSSH ignores
 `%USERPROFILE%\.ssh\authorized_keys` and reads
 `C:\ProgramData\ssh\administrators_authorized_keys` instead, accepting it
-only when ACLs are restricted to Administrators and SYSTEM (the installer
-creates the file with those ACLs). `tailscale ssh <USERNAME>@<WINDOWS_HOST>`
-needs no key: Tailscale authenticates the user, then dials the local sshd,
-so it starts working as soon as the service runs.
+only when ACLs are restricted to Administrators and SYSTEM. Never send a
+private key in chat to enable inbound login: generate a dedicated key pair
+on the *calling* host and install only its public half here. On the office
+PC, the herdr-side key pair `id_ed25519_to_windows` (fingerprint
+`SHA256:5ZqCnHPB+hl6rM7UDfVFaXEhkTQ+6LDboRcF0jtUNw0`) was installed exactly
+this way, 2026-12-11:
+
+```powershell
+New-Item -ItemType Directory -Force "$env:ProgramData\ssh"
+Copy-Item "$env:USERPROFILE\.ssh\<PUBLIC_KEY_FILE>" "$env:ProgramData\ssh\administrators_authorized_keys" -Force
+icacls "$env:ProgramData\ssh\administrators_authorized_keys" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F"
+Restart-Service sshd
+```
+
+`tailscale ssh <USERNAME>@<WINDOWS_HOST>` needs no key: Tailscale authenticates
+the user, then dials the local sshd. Do not rely on it for a freshly
+installed sshd, though: on 2026-12-11 it failed with `No ED25519 host key is
+known ... strict checking` even after restarting both the Tailscale and
+`sshd` services, because the new sshd host key was not yet advertised by the
+node. Direct key login (below) worked immediately; treat `tailscale ssh` as
+unavailable until the node republishes its SSH host key.
 
 From herdr, inbound direction:
 
@@ -434,6 +472,26 @@ ssh -fN -R 127.0.0.1:2223:127.0.0.1:22 '<USERNAME>@<WINDOWS_IP>'
 ssh -p 2223 -o BatchMode=yes '<USERNAME>@127.0.0.1' hostname    # prints the Windows hostname
 ```
 
+Canonical direction (`-R` opened by the Windows client, listener on herdr).
+Same proof, roles reversed; this is the form a permanent Step 5
+`RemoteForward` line would take:
+
+```powershell
+# Windows PowerShell, interactive local console:
+Start-Process ssh -ArgumentList '-fN','-R','127.0.0.1:2223:127.0.0.1:22','herdr' -WindowStyle Hidden
+```
+
+```bash
+# From herdr: must print the Windows computer name, proving the -R carried it
+ssh -p 2223 -o BatchMode=yes '<USERNAME>@127.0.0.1' 'echo %COMPUTERNAME%'
+```
+
+Note: a tunnel started from inside a remote `ssh` session dies with that
+session on Windows OpenSSH. The 2026-12-11 canonical proof therefore ran the
+same `ssh.exe -fN -R ... herdr` command from a one-shot scheduled task,
+verified the listener on herdr, connected through it, then stopped the exact
+PID and unregistered the task. Interactive local launch needs no task.
+
 Stop each test tunnel by its exact PID (Step 6 rules). A permanent
 `RemoteForward` line in the client's Step 5 block publishes that port on
 herdr for every `ssh -fN herdr`; loopback binds need no server change
@@ -449,7 +507,9 @@ loopback need `GatewayPorts` server-side.
 | PowerShell here-string never ends / parser error | Closing delimiter was indented. PowerShell requires the closing `'@` to start in column 1, and the opening `@'` to end its line with nothing after it | See the example below this table; keep the closing delimiter flush left |
 | Still asks for a password | Wrong effective config, key not installed, unloaded agent, or wrong server user | `ssh -G herdr` (Step 5 check), `ssh-add -l`, `ssh -v herdr` (look for `Offering public key:` then `Authentication succeeded`), server-side `stat` 700/600 and `wc -l` from Step 4. Also confirm `User` matches the account whose `authorized_keys` holds the key |
 | `bind [127.0.0.1]:3002: Address already in use` with `-fN` | An old tunnel (or another program) owns the local port. In a throwaway-sshd test the background child printed this error while the `-fN` parent still exited 0, so the exit code did not report it | Stop the old tunnel (Step 6 owner lookup), then verify with `Test-NetConnection`/`nc`/`ss`. The listener check is authoritative, not `$?` |
-| `Connection refused` on the Windows PC's port 22 from herdr, also via `tailscale ssh` | Host answers (ping/Tailscale OK) but nothing listens on 22: `sshd` stopped or the OpenSSH Server capability not installed | Step 7: install if `NotPresent`, `Set-Service sshd -StartupType Automatic`, `Start-Service sshd`, confirm `Running` |
+| `Connection refused` on the Windows PC's port 22 from herdr, also via `tailscale ssh` | Host answers (ping/Tailscale OK) but nothing listens on 22: `sshd` stopped or the OpenSSH Server capability not installed | Step 7: install if `NotPresent`, `Set-Service sshd -StartupType Automatic`, `Start-Service sshd`, confirm `Running`. If DISM answers `Interfaccia non registrata`, use the Win32-OpenSSH MSI fallback in Step 7 |
+| `tailscale ssh` fails with `No ED25519 host key is known ... strict checking` although SSH works | The node's Tailscale-advertised SSH host key is stale or absent (fresh sshd key not yet republished); restarting Tailscale + `sshd` did not fix it on 2026-12-11 | Use direct key login to the Tailscale IP. Retry `tailscale ssh` only after the node republishes its key; never paper over it with permanent `StrictHostKeyChecking no` |
+| A `-fN` tunnel started over a remote `ssh` command vanishes when the session ends | Windows OpenSSH child processes started with `Start-Process` from a remote session are torn down with the session | Start tunnels from an interactive local console, or via a scheduled task when they must be launched remotely (Step 7 canonical proof) |
 | Windows answers `Permission denied (publickey)` although the key is in `%USERPROFILE%\.ssh\authorized_keys` | The account is an administrator: sshd reads `C:\ProgramData\ssh\administrators_authorized_keys` instead, and rejects it if ACLs are wider than Administrators/SYSTEM | Step 7: put the key in `administrators_authorized_keys` and restrict its ACLs to Administrators + SYSTEM only |
 | A `-R` forward never answers on the server | Server refused the bind (`AllowTcpForwarding no`), wrong bind address, or the target is not listening where the *client* sees it | Client `-v` output must show `remote forward success`; confirm the target listens on the client's loopback (`Test-NetConnection` on the client); keep binds on loopback unless `GatewayPorts` is set server-side |
 | `ssh -fN herdr` appears hung on Windows, prompt never returns | Backgrounded ssh keeps the console handles on Windows OpenSSH; the tunnel is usually already listening (observed 2026-12-11) | Check the listener with `Test-NetConnection` (Step 6). Start detached with `Start-Process ssh -ArgumentList '-fN','herdr' -WindowStyle Hidden` |
@@ -491,9 +551,14 @@ against the live host (session transcript, 2026-12-11).
 | `ExitOnForwardFailure` busy-port behaviour under `-fN` | NOT VERIFIED as an exit-code signal | Background child printed `Address already in use`; parent exited 0 in the test. Documented as: verify the listener |
 | Windows end-to-end on the office PC (agent service, key generation, `ssh-add`, config fix, silent login, detached tunnel) | PASS (operator-run) | Session transcript 2026-12-11: silent `CONNECTION_OK` login with no password prompt, ports 3002 and 9010 `True` via `Test-NetConnection` after a detached restart. Full eleven-port loop after the final restart NOT RUN |
 | Tailscale reachability herdr -> office Windows PC | PASS, relay only | `tailscale ping` 2026-12-11: pongs via DERP relay ~68 ms, direct connection not established (exit 1); traffic is relayed, not direct |
-| TCP 22 / `sshd` inbound on the office Windows PC | FAIL-observed | `nc` and `ssh` 2026-12-11: `Connection refused` on the Windows Tailscale address port 22; `tailscale ssh` fails on the same dial. Cause: `sshd` not running. Fix: Step 7 |
+| TCP 22 / `sshd` inbound on the office Windows PC | PASS after MSI install | First observed `Connection refused` (service missing), then `Add-WindowsCapability` failed elevated with `Interfaccia non registrata`; Win32-OpenSSH 10.4.0.0 MSI installed, banner `OpenSSH_for_Windows_10.4`, port 22 open from herdr |
+| Inbound key login herdr -> Windows (`id_ed25519_to_windows`, `administrators_authorized_keys` + restricted ACLs) | PASS | Direct `ssh Admin@<WINDOWS_IP>` printed the Windows computer name, exit 0. Private key stayed on herdr; only the public half was copied on the PC |
+| Outbound Windows -> herdr (`ssh herdr hostname` from Windows) | PASS | Printed `herdr`, exit 0; the PC's existing `ssh herdr` tunnelprocess also held listeners on all eleven forwarded ports on the Windows loopback |
+| `tailscale ssh` herdr -> office Windows PC | FAIL-observed | `No ED25519 host key is known ... strict checking` (exit 255) after Tailscale + sshd restarts; node SSH host key not advertised. Direct key login works (row above) |
 | Eleven forwarded services listening on herdr | PASS | `ss -tln` per port 2026-12-11: all eleven ports LISTEN on 127.0.0.1 |
-| Live `-L`/`-R` proof through the Windows sshd (`:2222`/`:2223` pair) | NOT RUN | Blocked on the `sshd` row above; exact commands in Step 7 |
+| Live `-L` proof (`-L 2222` herdr -> Windows loopback SSH) | PASS | Listener on herdr 2222, login through it printed the Windows computer name, exit 0; test tunnel PID killed after |
+| Live `-R` proof, herdr client -> Windows server listener | PASS | `netstat` on Windows showed `127.0.0.1:2223 LISTENING` while the herdr `-R` tunnel was up; tunnel killed after |
+| Live `-R` proof, canonical (Windows client -> herdr listener 2223) | PASS | `ssh.exe -fN -R 127.0.0.1:2223:127.0.0.1:22 herdr` via one-shot scheduled task; herdr listener appeared, login through 2223 printed the Windows computer name, exit 0; tunnel PID stopped and task unregistered after |
 | macOS Keychain flags, KeePassXC settings path | NOT RUN | No macOS machine available; quoted from cited vendor documentation |
 | `keepassxc-cli` installed on this host | NOT RUN | Headless host; package contents verified from the downloaded `.deb` only (`dpkg -c`) |
 
@@ -517,6 +582,7 @@ Retrieved 2026-12-11 unless noted as local checks.
 7. ArchWiki, "KWallet" (credential store, no SSH agent service out of the box):
    <https://wiki.archlinux.org/title/Kwallet>
 8. Local inventory, 2026-12-11: `apt-cache policy` and `dpkg -c` on `keepassxc-minimal 2.7.10+dfsg1-1` (ships `/usr/bin/keepassxc-cli`; SSH agent plugin only in `keepassxc-full`), `ssh -V` (OpenSSH_10.0p2), `gpg --version` (2.4.7), `ss -tlnp` (all eleven forwarded ports listening on the server).
+9. Live office-PC / herdr tests, 2026-12-11 (this session): Win32-OpenSSH release `10.4.0.0p1-Preview` asset list via `gh api repos/PowerShell/Win32-OpenSSH/releases/latest`; `nc`/`ssh`/`tailscale ping` probes; inbound key login and `-L`/`-R` proofs in Step 7. Upstream: <https://github.com/PowerShell/Win32-OpenSSH/releases/tag/10.4.0.0p1-Preview>
 
 Related: [ssh-keygen flow in `cli-login.md`](cli-login.md),
 [forwarding mechanics in `ssh-forwarding-media.md`](ssh-forwarding-media.md),
