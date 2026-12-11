@@ -1,11 +1,15 @@
 # Optimization benchmark: coherent before/after design (issue #36, Ticket L)
 
-Status: **DESIGN ONLY**. No heavy benchmark was executed for this ticket: no
-`fio` hammering, no OCR or synthetic load beyond the profiles defined below,
-no multi-hour run, no host or guest mutation. Every profile and every arm in
-this document is `NOT RUN` until its change is separately approved and
-applied. This document defines the one coherent before/after measurement for
-the gated changes charted in [host-optimization-audit.md](host-optimization-audit.md);
+Status: **DESIGN ONLY, with one executed read-only baseline**. No heavy
+benchmark was executed for this ticket: no `fio` hammering, no OCR or
+synthetic load beyond the profiles defined below, no multi-hour run, no
+host or guest mutation. **P0 busy-window executed 2026-12-11** (dated
+subsection in section 1): a read-only light sample under the stated busy
+conditions; it is **not** a quiet-host/idle P0. Quiet-host P0 is still
+`NOT RUN`, profiles P1-P4 are `NOT RUN`, and every B arm in section 4 is
+`NOT RUN` until its change is separately approved and applied. This
+document defines the one coherent before/after measurement for the gated
+changes charted in [host-optimization-audit.md](host-optimization-audit.md);
 it adds no new change proposal and authorizes none.
 
 Relationship to [benchmark-plan.md](benchmark-plan.md): that plan remains the
@@ -81,6 +85,32 @@ QEMU RSS on top); cumulative PSI totals prove past stalls and attribute
 nothing to current windows; the 81.95% thin reading and all `NOT VERIFIED`
 items above are excluded from every trend and days-to-full estimate.
 
+### P0 executed 2026-12-11 — busy-window baseline (read-only)
+
+Append-only dated record. This subsection does not edit or replace the
+2026-12-10 baseline table above. Master-collected by host ssh,
+2026-12-11 10:00 CET, read-only. **Busy-window caveat: this is NOT a
+quiet-host baseline.** Label it `busy-window P0` everywhere it is cited;
+the quiet-host/idle P0 defined in section 2 is still `NOT RUN`.
+
+| Signal | Busy-window P0 value (2026-12-11 10:00 CET) |
+|---|---|
+| Condition | **BUSY window**: host up 15d17h; load average 23.60 / 18.84 / 19.67; 6 logged users; multiple agent sessions active; `vmstat` cpu idle 0-2%. Baseline honesty: this is NOT a quiet-host baseline; label `busy-window P0` |
+| Memory (`free -m`) | MemTotal 63715 MiB; used 59145 MiB; free 852 MiB; buff/cache 7790 MiB; available 4570 MiB |
+| Swap | Total 16383 MiB, used 16383 MiB, free ~0 (184 KiB); single swap partition prio -1, 100% used. `vmstat 1s x4`: si 0-66 KiB/s, so 0-103 KiB/s (swap FULL but near-zero swap traffic in the sample) |
+| PSI (host) | Memory `some` avg10=0.08 avg60=0.16 avg300=0.22; io `some` avg10=1.14 avg60=0.50 avg300=0.44, `full` ~0; cpu `some` avg10=23.91 avg60=21.40 avg300=17.00 |
+| Thin pool / VG free | data_percent 75.38, metadata_percent 2.67 (2026-12-11) vs 75.06/2.66 (2026-12-10); VG free 8.00 GiB of 952.87 GiB. Two points ~1 day apart: days-to-full still NOT ESTIMABLE (do not project) |
+| CPU governor / KSM | `performance` (policy0 sampled; #33 recorded `performance` on all policies). KSM run=1 (`ksmtuned`) |
+| Host ZFS ARC | `zfs_arc_max=0` (default); host ARC size ~49 KiB because no pools live on the host (NAS pool is inside `<truenas-vm>`) |
+| TrueNAS VM pools (guest agent) | main pool 50.9T size, 3.99T alloc, 7% cap; boot-pool 31G, 23.0G alloc, 74% cap |
+| Guests running at sample time | truenas VM + windows VM; LXC pihole1, ts1, degoog, cloudflared, dockge-role docker host, app guests, apt-cacher-ng, zot-registry, herdr, setup-ai-debian-test, pbs (full list in [guest-inventory.md](guest-inventory.md); no IDs recorded here) |
+
+Recorded verdict for this sample: **P0 executed (busy-window)**,
+2026-12-11. It does not satisfy the idle definition in section 2 (agent
+sessions were active), so it must never be cited as a quiet-host or true
+idle baseline. Quiet-host P0: `NOT RUN`. Profiles P1-P4: `NOT RUN`.
+Every B arm in section 4: `NOT RUN`.
+
 ## 2. Workload profiles (comparable, repeatable)
 
 One coherent profile set replaces the S1-S8 list for optimization
@@ -113,6 +143,9 @@ an aborted run into a result — on any of:
   instead, honestly).
 - Purpose: the missing true-idle baseline of section 1; reference arm for
   the Wave H governor trial and for pre-flight state in every other arm.
+- Execution record: **busy-window P0 executed 2026-12-11** (section 1 dated
+  subsection). That run had multiple agent sessions active, so it is NOT
+  this idle P0; label it `busy-window P0`. Quiet-host P0 remains `NOT RUN`.
 - Repeat: minimum 2 runs per arm (section 5).
 
 ### P1 — Normal guest/Docker activity (30 min)
@@ -320,7 +353,7 @@ Optimization-complete claims exist **only** for items implemented and
 verified as recorded; everything proposed stays in the not-implemented
 list. No completion percentages are used anywhere in this document.
 
-Implemented + verified (recorded evidence, all 2026-12-10):
+Implemented + verified (recorded evidence; dates per row):
 
 | Item | State | Evidence |
 |---|---|---|
@@ -329,6 +362,7 @@ Implemented + verified (recorded evidence, all 2026-12-10):
 | One isolated restore drill executed | Gate 2B PASS once (13.71 s timed restore, disconnected boot, sentinel MATCH, cleanup verified); one-time approval, does not carry over | pbs-restore-drill.md section 10 |
 | Agent admission (Wave C) | Implemented off-by-default in its owning repo per the Ticket L brief; **not activated on this host** — decisions are `NOT APPLICABLE` in every profile until a separate activation gate. The playbook-side spec remains design evidence | agent-admission-control.md OPS-20 rollout |
 | Ansible `pve-host-baseline` (Wave K) | Offline authoring + local validation only (syntax/lint/check-mode on localhost); no real-host run. Manages only the two already-approved items above (collector install, PBS read-back) | ansible-automation.md Ticket K |
+| P0 busy-window baseline (2026-12-11) | `EXECUTED (busy-window, read-only)`: master-collected host-ssh sample at 2026-12-11 10:00 CET under stated busy conditions (load 23.60/18.84/19.67, cpu idle 0-2%). NOT a quiet-host/idle baseline; quiet-host P0 still `NOT RUN`; every B arm still `NOT RUN` | section 1 dated subsection `P0 executed 2026-12-11` |
 
 Not implemented — every item below is `WAITING APPROVAL`, text only, each
 under its own gate (section 4 gives the measurement each one owes):
@@ -350,13 +384,14 @@ under its own gate (section 4 gives the measurement each one owes):
 - PBS stale-lock removal (pbs-restore-drill section 8 proposal) and the
   first scheduled verify run's result read-back (due 2026-12-13 05:00).
 
-Unresolved fog carried forward unchanged: true idle baseline (P0 never
-run), storage latency percentiles (no `fio`/`iostat` row run yet), boot
-time, per-guest anonymous-vs-cache peaks and coincident-peak series,
-guest-internal pressure of the Windows VM and protected guest (`NOT
-VERIFIED` by boundary), ARC persistence mechanism on the NAS guest build,
-thin-pool days-to-full (not estimable from same-day points), and end-to-end
-discard return.
+Unresolved fog carried forward: busy-window P0 executed 2026-12-11
+(section 1 dated subsection); **quiet-host P0 still `NOT RUN`** (true idle
+baseline remains fog), storage latency percentiles (no `fio`/`iostat` row
+run yet), boot time, per-guest anonymous-vs-cache peaks and
+coincident-peak series, guest-internal pressure of the Windows VM and
+protected guest (`NOT VERIFIED` by boundary), ARC persistence mechanism
+on the NAS guest build, thin-pool days-to-full (not estimable from two
+points ~1 day apart), and end-to-end discard return.
 
 ## Verification (for this document)
 
@@ -382,11 +417,12 @@ bash scripts/checks/privacy-scan.sh docs/proxmox/optimization-benchmark.md docs/
 
 ## NOT RUN
 
-- Every profile P0-P4, every arm A/B in section 4, and the fresh light
-  host sample for Ticket L (`NOT RUN`: no usable host alias in this
-  session; no endpoint guessed).
+- Profiles P1-P4, quiet-host P0, and every B arm in section 4 (`NOT RUN`).
+  P0 busy-window was executed read-only on 2026-12-11 (section 1 dated
+  subsection); that is not a quiet-host/idle P0 and closes no B arm.
 - `fio`, `iostat` latency rows, OCR, boot timing, any new backup, verify,
   GC, restore, trim, or SMART self-test.
 - Any host or guest mutation, any scheduler or admission activation.
-- `git push`, merge, or tag: forbidden by this ticket; the branch stays
-  in `DEVELOPMENT` pending explicit merge authorization.
+- Merge or tag for this P0 record: not performed by this execution; the
+  `dev`-targeted PR (`Refs #36`) recording it stays pending explicit
+  merge authorization.
