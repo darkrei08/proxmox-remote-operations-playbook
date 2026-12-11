@@ -103,6 +103,28 @@ class MetricTests(unittest.TestCase):
         self.assertEqual(run_benchmark.cer("a  b\n", " a b "), 0.0)
 
 
+class ConfidenceParserTests(unittest.TestCase):
+    def test_parse_tsv_confidence(self):
+        header = "\t".join(["level", "page_num", "block_num", "par_num",
+                             "line_num", "word_num", "left", "top", "width",
+                             "height", "conf", "text"])
+        def w(page, conf, text):
+            return "\t".join(["5", str(page), "1", "1", "1", "1",
+                                "0", "0", "10", "10", str(conf), text])
+        rows = [w(1, 90.0, "alpha"), w(1, 50.0, "beta"),
+                w(1, -1, "gamma"), w(2, 80.0, "delta")]
+        conf = run_benchmark.parse_tsv_confidence(chr(10).join([header, *rows]))
+        self.assertEqual(conf["words"], 3)
+        self.assertAlmostEqual(conf["mean_confidence"], 220.0 / 3, places=3)
+        self.assertEqual(conf["min_confidence"], 50.0)
+        self.assertEqual(conf["pages"], [
+            {"page": 1, "words": 2, "mean_confidence": 70.0},
+            {"page": 2, "words": 1, "mean_confidence": 80.0},
+        ])
+        self.assertIsNone(run_benchmark.parse_tsv_confidence(header))
+        self.assertIsNone(run_benchmark.parse_tsv_confidence(""))
+
+
 @unittest.skipUnless(shutil.which("tesseract"), "tesseract not on PATH")
 class HarnessSmokeTests(unittest.TestCase):
     def test_harness_on_generated_png_fixtures(self):
@@ -122,6 +144,11 @@ class HarnessSmokeTests(unittest.TestCase):
                 self.assertEqual(row["status"], "measured", row["id"])
                 self.assertLess(row["cer"], CLEAN_CER_MAX,
                                 f"{row['id']} CER={row['cer']}")
+                conf = row.get("confidence") or {}
+                self.assertGreater(conf.get("words", 0), 0, row["id"])
+                self.assertTrue(0 <= conf["mean_confidence"] <= 100,
+                                f"{row['id']} conf={conf}")
+                self.assertEqual(len(conf["pages"]), 1, row["id"])
 
 
 if __name__ == "__main__":

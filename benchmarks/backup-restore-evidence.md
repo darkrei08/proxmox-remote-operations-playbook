@@ -159,6 +159,14 @@ Issue #92 therefore remains open only for: the R3 update-check
 residual (bounded probes only; frontend NOT RUN) and the
 cross-deployment row (NOT SATISFIED as a boundary control - see R5
 framing). All other rows are PROVEN or SUPERSEDED-PROVEN above.
+-> **SUPERSEDED 2026-12-11 (second residuals run, below):** R3 is
+PROVEN at config/backend/frontend-code level with the offline
+profile now forcing `PAPERLESS_ENABLE_UPDATE_CHECK=false` (browser
+execution still NOT RUN); cross-deployment restore is REFUSED on
+the documented guard path (`stacks/paperless/restore_guard.py`,
+measured below), while direct importer bypass remains an operator
+shell action, not a boundary (owner reframing still needed for
+#92 closure).
 
 ## Residuals run 2026-12-11
 
@@ -227,6 +235,65 @@ containers/volumes/networks (nor any `paperless-*` leftovers), ports
 R3 code re-check left nothing. Nothing committed by this run; the
 only worktree change is this evidence doc.
 
+## Second residuals run 2026-12-11 (guard + offline update-check)
+
+Same sequential disposable-stack method (projects
+`paperless-r92a/b/c`, ports 18081/18082/18083, profile-a, digest-
+pinned 3.5.1, generated per-stack secrets never printed, temp dir
+removed after). Fixtures (2 this run): `smoke-born_digital-it-1.txt`
+(host sha256 `cb772e7baad61e47...`, content_len 402) and
+`scan-it-clean-4.png` (`0c00a2b3ced3eb20...`, 337). A reached 2/2
+with content (login poll 15); `document_exporter` exit 0 (7 files:
+2 originals + archive PDF + 2 thumbnails + `manifest.json` +
+`metadata.json`); set stamped `deploy-a` by
+`stacks/paperless/restore_guard.py stamp` (exit 0, sidecar
+`.deployment-id` inside the export dir; the importer ignores it,
+measured on C below).
+
+### R3 update-check (offline profile now forces disabled)
+
+`compose.offline.yaml` now sets
+`PAPERLESS_ENABLE_UPDATE_CHECK=false` on the webserver. Measured on
+offline stack B: `printenv PAPERLESS_ENABLE_UPDATE_CHECK` ->
+`false`; authenticated `GET /api/ui_settings/` ->
+`settings.update_checking.backend_setting=false`. Frontend bundle
+in the pinned image (static inspection, this run): the settings
+migration sets `UPDATE_CHECKING_ENABLED` from
+`backend_setting != "default"` as `backend_setting.toString() ===
+"true"` (so `false`), its default is `false`, and the app calls
+`checkForUpdates()` (public GitHub API ping) only behind
+`settingsService.get(UPDATE_CHECKING_ENABLED) && ...`. B logs
+(`--tail 500`): 0 update-check lines. Egress probe inside B:
+`curl https://example.com` -> HTTP 000, curl exit 6 (DNS-class,
+internal network). **Browser execution of the UI: NOT RUN** - the
+frontend verdict is from the shipped bundle code plus the live
+`backend_setting=false`, not from loading the Angular app in a
+browser. Nothing on the ingestion/processing path contacts an
+update check in any probe (this run + R3 above).
+
+### Cross-deployment restore refused (guard path, measured)
+
+| Probe | Expected | Actual | Verdict |
+|---|---|---|---|
+| Guard `check` A-set (`deploy-a`) vs fresh offline B as `deploy-b`, observed target count 0 | REFUSE before importer runs | exit 3 `REFUSE cross_deployment backup=deploy-a target=deploy-b`; B count after = 0 (importer never invoked) | **PROVEN refused on documented path** |
+| Guard `check` A-set vs fresh C as `deploy-a` (clean rebuild of same deployment), count 0 | ALLOW, then importer reproduces | exit 0 ALLOW; importer exit 0; C count 2/2, checksums + content_len MATCH A (`cb772e7b...`/402, `0c00a2b3...`/337) | **PROVEN** |
+| Guard `check` same set vs C after restore, count 2 | REFUSE non-empty | exit 4 `REFUSE target_not_empty count=2` | **PROVEN refused** |
+| Guard unit tests (`tests/paperless/test_restore_guard.py`) | allow/refuse matrix incl. missing/ambiguous sidecar and missing count | 7 unittest cases PASS, exit 0 | **PASS** |
+
+Honest limit unchanged: the guard is a pre-flight on the
+documented restore path. An operator with shell access can still
+bypass it and run the native importer directly into a non-empty
+foreign deployment (#93 test 6 partial-mutation behaviour), so
+the importer itself remains NOT a boundary control. #92 closure
+on this row still needs the owner reframing/acceptance noted in
+R5; what is now proven is refusal *in test* on the documented
+path, with zero mutation (count stayed 0 on B).
+
+Cleanup, measured: `docker compose down -v` rc 0 for
+`paperless-r92a/b/c` (finally-block re-ran all three); no
+`paperless-*` containers left (`docker ps -a --filter
+name=paperless-` empty); temp dir removed.
+
 ## Cleanup - measured this run
 
 After each stack: `docker compose down -v` for `paperless-src`,
@@ -235,3 +302,65 @@ downs as a safety net). Verified afterwards: no `paperless-*`
 containers, volumes, or networks; temp dir removed; ports
 18081/18082/18083 free (`ss`); `git status` shows only this evidence
 doc on branch `test/v05-backup-restore`. Nothing committed.
+
+## Browser UI execution addendum 2026-12-11 (#92 last open item)
+
+Closes the single remaining NOT RUN item from the second residuals
+run above: **Browser execution of the UI**. Classification labels:
+**LIVE RUN** = executed against a disposable stack / real browser in
+this run; **STATIC/RERUNNABLE** = deterministic check that needs no
+stack (rerun via `tests/paperless/test_browser_ui_offline.py`).
+
+### LIVE RUN - disposable offline stack + headless Chromium
+
+Method: named project `paperless-r92ui`, files `compose.yaml` +
+`compose.profile-a.yaml` + `compose.offline.yaml` (digest-pinned
+Paperless-ngx 3.5.1, profile-A limits), synthetic data only (one
+synthetic superuser, no documents ingested), generated secrets in a
+temp env file never printed, teardown `down -v` in an EXIT trap.
+Three preceding attempts failed at harness level only (inside-poll
+HTTP 400 from the `Host` mismatch against `PAPERLESS_URL`, a CDP
+script regex syntax error, a login-field selector miss); no verdict
+was taken from them. The run below is the evidence run.
+
+| Probe | Command / path | Exit | Actual | Verdict |
+|---|---|---|---|---|
+| Render offline config | `docker compose -p paperless-r92ui --env-file <temp> -f compose.yaml -f compose.profile-a.yaml -f compose.offline.yaml config` | 0 | rendered `PAPERLESS_ENABLE_UPDATE_CHECK: "false"`, `internal: true`, profile-A `mem_limit` 3221225472 / 1073741824 / 268435456, `cpus` 4 / 1 / 0.5 | PASS |
+| Boot stack | same compose `up -d` | 0 | webserver/db/broker up (healthy) | PASS |
+| Login page inside webserver | `docker exec paperless-webserver curl -H 'Host: paperless.local' http://127.0.0.1:8000/accounts/login/` poll | 0 at poll 16 | HTTP 200 (polls before app-ready: 000) | PASS |
+| Create synthetic superuser | `python manage.py createsuperuser --noinput` (creds via exec env, never printed) | 0 | `Superuser created successfully.` | PASS |
+| Flag in webserver env | `docker exec paperless-webserver printenv PAPERLESS_ENABLE_UPDATE_CHECK` | 0 | `false` | PASS |
+| Egress probe inside webserver | `curl https://example.com` | 6 | HTTP 000, `Could not resolve host` (internal network, no DNS/NAT egress) | PASS (no egress) |
+| Network internal | `docker network inspect paperless-r92ui_default` | 0 | `internal=true` | PASS |
+| Served settings payload (HTTP) | authenticated `GET /api/ui_settings/` inside webserver, parsed | 0 | HTTP 200, `update_checking` present, `backend_setting=false` (JSON) | PASS |
+| Host reachability of bridge IP | `curl -H 'Host: paperless.local' http://<webserver-ip>:8000/accounts/login/` from host | 0 | HTTP 200 | PASS |
+| Browser load + login | headless Chromium 156.0.8078.129 (`--headless=new`, CDP port 9223, `--host-resolver-rules MAP paperless.local <webserver-ip>`), driven by a Node 22 CDP script (built-in WebSocket; Playwright is not installed in this environment and was not used). Navigated to `/accounts/login/`, filled fields `name=login` / `name=password`, submitted | CDP_EXIT=0 | `AFTER_LOGIN href=http://paperless.local:8000/dashboard title=Dashboard - Paperless-ngx` | PASS |
+| UI loads | same browser session, navigate `/`, poll DOM, 15 s settle, screenshot | CDP_EXIT=0 | `UI_STATE bodyLen=788`, snippet `Paperless-ngx v3.5.1 ... Paperless-ngx is running!`; screenshot 101656 B, viewed (Dashboard rendered; not committed). `LOCALSTORAGE {}` | PASS - **browser execution** (real Chromium, not bundle-only) |
+| No update-check network call | CDP `Network.requestWillBeSent` capture over login + UI load + 15 s settle | CDP_EXIT=0 | `REQUEST_TOTAL 28`, `GITHUB_OR_UPDATECHECK_REQUESTS []`, `EXTERNAL_REQUESTS []` (no github.com, no update-check URL, nothing off-host) | PASS |
+| Settings payload seen by the browser | CDP `Network.getResponseBody` for `/api/ui_settings/` | CDP_EXIT=0 | `update_checking: {enabled: false, backend_setting: false}` | PASS |
+| Published port under internal network | `ss` for host port 18084 | - | absent, as documented for `internal: true` on Compose 2.26 (browser reached the webserver via its bridge IP, above) | PASS (expected) |
+| Teardown | `docker compose ... down -v` (EXIT trap) | 0 | containers/volumes/network removed; verified afterwards: no `paperless-r92ui` containers, volumes or networks, ports 18084/9223 free | PASS |
+
+`BROWSER_VERDICT uiLoaded=true githubOrUpdateCheck=0 external=0`,
+`CDP_EXIT=0`.
+
+Not run in this addendum, honestly: the bundle-module fallback under
+Node was **not** used (the preferred headless-browser path existed
+and ran, so fallback (2) was unnecessary); ingestion/OCR was not
+exercised (no documents in this run - covered by the runs above);
+a longer dwell than login + load + 15 s settle was not observed.
+
+### STATIC/RERUNNABLE - `tests/paperless/test_browser_ui_offline.py`
+
+Stdlib unittest, no stack/network/browser: asserts the offline
+override pins `PAPERLESS_ENABLE_UPDATE_CHECK=false` and
+`internal: true`, the base image is digest-pinned, profile-A limits
+are present, `docker compose config` renders the same flag/internal/
+limits when Docker is available (skipped otherwise), and this
+addendum keeps the LIVE RUN vs STATIC/RERUNNABLE classification.
+Suite result with this change (2026-12-11): new file alone
+`python3 -m unittest tests.paperless.test_browser_ui_offline -v` ->
+Ran 6 tests, OK, exit 0; full suite separately
+`python3 -m unittest discover -s tests/paperless` -> Ran 66 tests,
+OK, exit 0.
+

@@ -1107,6 +1107,53 @@ guest for a new reason, stop; do not unlock repeatedly.
 - No entry into the NAS guest; scrub state remains `NOT VERIFIED`.
 - No `git push`, merge, or tag.
 
+### Addendum 2026-12-11: stale-lock condition gone (live re-check)
+
+Live re-check on 2026-12-11 found: NO lock line in any guest config (the
+affected container-class guest included), no leftover `vzdump` snapshot
+on the affected guest, the guest running, and 0 active tasks. PBS holds
+fresh snapshots for that guest dated 2026-12-09, 2026-12-10 and
+2026-12-11 — i.e. its backups are succeeding again and the stale-lock
+condition is gone. By what mechanism the lock was removed between
+2026-12-10 evening and 2026-12-11 is `NOT VERIFIED`; no mechanism is
+claimed here. No unlock command was executed by master.
+
+The 2026-12-11 02:00 run still ended "job errors" overall: a different
+guest failed, and which one was not identified in this pass. The success
+criterion from this section is met for the affected guest; the whole job
+is not claimed green.
+
+### Addendum 2026-12-11 (afternoon): signature-ambiguity correction and approved unlock
+
+Live re-check on 2026-12-11 afternoon corrects the preceding addendum;
+the section 8 history above is not rewritten. The guest that failed the
+2026-12-11 02:00 run, locked at 02:39, is a running container-class guest
+(2 cores / 2048 MiB, the same signature section 8 recorded) carrying lock
+`backup`, with a leftover `vzdump` snapshot dated 2026-12-08 19:26:23;
+its only PBS snapshot is that incomplete 2026-12-08 one. The other
+2-core / 2048 MiB container, the candidate section 8 originally identified
+by signature alone, shows no lock, no snapshot residue, and fresh PBS
+snapshots dated 2026-12-09, 2026-12-10, and 2026-12-11. The section 8
+identification by signature alone is therefore ambiguous between the two
+same-signature guests. The still-locked guest is the setup/test
+container-class guest (role class only; no name or identifier recorded
+here).
+
+Action executed 2026-12-11 under operator approval: `pct unlock` on that
+guest only (`pct unlock <affected-guest-vmid>`, placeholder as elsewhere
+in this document) returned exit status 0; the lock line is gone and the
+guest is running. On 2026-12-11 the operator explicitly chose KEEP
+for its leftover `vzdump` guest snapshot. No snapshot deletion was
+performed and none is proposed here; the snapshot remains in place,
+and any future removal needs its own explicit approval. There were
+0 active tasks at unlock time.
+
+The 2026-12-11 02:00 run ending "job errors" is fully explained by this
+guest (locked at 02:39), correcting the preceding addendum's "a different
+guest failed, and which one was not identified" statement. The next
+02:00 run is the retry; 28 of 28 is expected if nothing else fails. That
+outcome is not yet observed.
+
 ## 9. Gate 2A re-verification (2026-12-10, later)
 
 Read-only re-verification of the section 6 recorded state, performed

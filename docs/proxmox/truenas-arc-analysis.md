@@ -6,10 +6,11 @@ mutated for this document. Sampling was done on 2026-12-10 between
 20:06:33Z and 20:08:08Z through the hypervisor guest agent (role
 `<truenas-vm>` only; no guest ID, hostname, address, serial, or pool name is
 recorded here). Four guest samples were taken 26-94 seconds apart, not the
-roughly 10 minutes originally hoped for; a 10-minute spaced re-sample is
-`NOT RUN`. Rates below therefore come from the since-boot ARC counters
-divided by the guest uptime at sample time, plus the short sample deltas,
-and are labelled as such.
+roughly 10 minutes originally hoped for; a 10-minute spaced re-sample was
+`NOT RUN` in this 2026-12-10 pass (executed 2026-12-11; see the dated
+section at the end of this document). Rates below therefore come from the
+since-boot ARC counters divided by the guest uptime at sample time, plus
+the short sample deltas, and are labelled as such.
 
 Prior context: [guest-inventory.md](guest-inventory.md) (ARC size/max and
 L2ARC presence), [gate3-readonly-inventory.md](gate3-readonly-inventory.md)
@@ -81,7 +82,8 @@ pool vdev listing: the data pool shows one `raidz2` vdev plus one `cache`
 vdev, the boot pool shows no cache/log vdev). SLOG presence class: **no**.
 Removing or adding a cache/log vdev is a pool configuration change and is
 outside this ticket; the verdict below is evidence for a separate gate,
-not a change made here.
+not a change made here. Decision recorded 2026-12-11: do not add a SLOG
+now (see the dated section at the end of this document).
 
 ## Baseline: pools and datasets
 
@@ -148,7 +150,7 @@ with `arc_meta_used` growth room.
 | Host `MemTotal` / `MemAvailable` / `MemFree` | 62.22 GiB / 10.28-10.63 GiB / 2.55-2.89 GiB | single samples across the window |
 | Host swap | 16.00 GiB total, ~0.01 GiB free | host swap remains effectively full, as in [memory-and-swap-policy.md](memory-and-swap-policy.md); this is a host figure, not NAS-guest swap |
 | Host memory PSI | avg10/60/300 `full` = 0.00; cumulative full stalls 2.36 h since boot | no stall during this window |
-| Host ARC (no host pool) | size ~48 KiB, `c` 1.94 GiB, `c_max` 61.22 GiB | ceiling stays unmanaged; capping it is a separate decision in issue #24, not changed here |
+| Host ARC (no host pool) | size ~48 KiB, `c` 1.94 GiB, `c_max` 61.22 GiB | ceiling unmanaged at sample; host-cap decision taken 2026-12-11: leave the default (see the dated section at the end), not changed here |
 | NAS VM configured RAM / balloon | 24000 MiB, `balloon: 0` | 8 cores; balloon disabled, so guest-free pages are not returned dynamically |
 | NAS VM host resident | `memhost` ~14.21 GiB, cgroup `memory.current` 14.21-14.23 GiB, `memory.swap.current` 2.59-2.60 GiB, `memory.peak` 23.27 GiB | RSS class and cgroup current are the same pages; never add them together |
 | NFS inside guest | versions `+3 +4 +4.1 +4.2`; 20 exports; 8 `nfsd` threads; TCP listener on 2049 (IPv4+IPv6), rpcbind on 111 (TCP+UDP) | version/listener classes only; no client or export path recorded |
@@ -364,8 +366,11 @@ mechanism is verified read-only.
 
 - `NOT RUN`: any ARC/L2ARC tuning change, any benchmark write, any pool
   or dataset change, any VM resize or balloon change, any host change.
-- `NOT RUN`: a second sample ~10 minutes after the first; samples were
-  26-94 s apart, and rates rely on since-boot counters.
+- `NOT RUN` in the 2026-12-10 pass: a second sample ~10 minutes after the
+  first; samples were 26-94 s apart, and Dec-10 rates rely on since-boot
+  counters. Superseded by the executed 2026-12-11 re-sample (10 samples,
+  60 s apart); its counters reset at the intervening guest reboot and are
+  not comparable to the Dec-10 since-boot totals (see the dated section).
 - `NOT VERIFIED`: the persistence mechanism for `zfs_arc_max` on this
   TrueNAS build (supported tunable path in the 25.10 series; the probed
   API method does not exist here), and the formula mapping the module
@@ -377,6 +382,70 @@ mechanism is verified read-only.
   latency percentiles (no workload was issued); whether ballooning
   would be honoured by this guest if ever enabled (balloon is disabled
   and was not tested).
-- Host ARC cap decision (issue #24 also asks about the unmanaged host
-  `c_max` of 61.22 GiB with no host pool): measured above, unchanged,
-  and deliberately not decided in this guest-scoped ticket.
+- Host ARC cap decision: **decided 2026-12-11, leave the default**
+  (`zfs_arc_max=0` on the host). The host runs no ZFS pools and its ARC is
+  near-empty, so a cap becomes relevant only if a host pool is created;
+  revisit then (see the dated section). No tunable was set.
+- SLOG decision: **decided 2026-12-11, do not add a SLOG now**. No SLOG
+  device exists and the 9-minute busy-window interval shows near-zero
+  demand misses and zero evictions; revisit only on measured NFS
+  sync-write latency, which remains `NOT VERIFIED` (carried as fog in
+  [optimization-benchmark.md](optimization-benchmark.md), issue #36).
+  No pool change was made.
+
+---
+
+## Re-sample 2026-12-11 and decisions (issue #24, H04)
+
+**Counter-reset warning (read first).** The guest rebooted on
+2026-12-11 (booted ~08:33 CET) and its uptime at sampling was 1h37m.
+ARC counters reset at boot, so the 2026-12-11 cumulative totals are
+**not comparable** to the Dec-10 since-boot totals above (378,646,648
+hits over 15.18 days then, versus ~6.9M hits in the ~1h37m since the
+Dec-11 boot). Only interval deltas inside the Dec-11 window are used
+below; no cross-pass since-boot comparison is made.
+
+Method: read-only, 10 samples 60 s apart via the hypervisor guest agent
+on `<truenas-vm>`, 09:59:56-10:09 CET (sample 1 to sample 10 spans
+9 minutes). No tunable was set and no pool, dataset, guest, or
+hypervisor state was changed for this pass; the two items below are
+assessment-level decisions recorded against this evidence.
+
+Interval deltas, sample 1 to sample 10:
+
+| Metric (`arcstats` field) | Sample 1 -> sample 10 | Note |
+|---|---|---|
+| ARC current size (`size`) | 1,046,123,736 -> 1,048,929,800 bytes (0.97 -> 0.98 GiB) | +2,806,064 bytes (+2.8 MB) over the interval |
+| ARC target (`c`) | 1,556,060,160 bytes (1.45 GiB) | stable across the window |
+| ARC maximum (`c_max`) | 23,466,278,912 bytes (21.85 GiB) | stable across the window |
+| Hits (`hits`) | +422,512 | interval delta only; see counter-reset warning |
+| Misses (`misses`) | +39 | |
+| Demand data (`demand_data_hits` / `demand_data_misses`) | +7,573 / +19 | interval hit ratio 99.75% |
+| Demand metadata (`demand_metadata_hits` / `demand_metadata_misses`) | +414,891 / +11 | interval hit ratio 99.997% |
+| L2ARC hits (`l2_hits`) | +10 | |
+| Evictions (`deleted`) | +0 | no evictions in the window |
+| Module parameter `zfs_arc_max` | 25,769,803,776 bytes (24 GiB) | unchanged |
+| Guest `MemAvailable` | ~21 GiB of 24 GiB at sample start | ARC still small (~0.97 GiB) ~1.5 h after boot |
+
+Host side, same window: host `zfs_arc_max=0` (default); host ARC size
+~49 KiB, `c` 2,087,843,584 bytes (~1.94 GiB), hits ~13k cumulative. The
+host ARC stays near-empty because no ZFS pools live on the host (the
+host pool list is empty); the NAS pool is inside `<truenas-vm>`.
+
+Decisions recorded 2026-12-11 (assessment-level; no tunable was set):
+
+1. **Host ARC cap: leave the default (`zfs_arc_max=0`).** Rationale: the
+   host runs no pools today and its ARC is near-empty (~49 KiB), so a cap
+   has nothing to bound. A cap becomes relevant only if a host pool is
+   created; revisit the decision then. This closes the Dec-10
+   "deliberately not decided" item above.
+2. **SLOG: do not add a SLOG now.** Rationale: no SLOG device exists and
+   none is justified by current evidence - the 9-minute busy-window
+   interval shows near-zero demand misses (+19 data, +11 metadata) and
+   zero evictions. Condition to revisit: measured NFS sync-write
+   latency, which is still `NOT VERIFIED` and is carried as fog in
+   [optimization-benchmark.md](optimization-benchmark.md) (issue #36).
+3. **NFS latency percentiles: still `NOT VERIFIED`.** No latency
+   instrumentation was run in this pass. This section records the spaced
+   re-sample and the two decisions above only; it does not claim
+   benchmark completion beyond the re-sample.

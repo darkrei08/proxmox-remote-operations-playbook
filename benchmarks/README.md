@@ -55,12 +55,15 @@ python3 benchmarks/generate_scanned.py --check benchmarks/corpus/scanned.manifes
 
 `run_benchmark.py` (stdlib only) OCRs the scanned fixtures with
 `tesseract <image> stdout -l <lang>` (60 s/doc timeout): PNGs directly,
-PDFs via `pdftoppm` rasterization when present, otherwise PDF rows are
-reported **NOT RUN (missing rasterizer)**. It records wall time, child
+PDFs via `pdftoppm` rasterization when present, else ghostscript
+(`gs`, pnggray 72 dpi, page 1), otherwise PDF rows are reported
+**NOT RUN (missing rasterizer)**. It records wall time, child
 peak RSS (`RUSAGE_CHILDREN`, cumulative, best-effort), CER and WER
-against `expected_text` after whitespace normalization, per-variant/
-language aggregates, and tool versions. Exit 0 when the run completes
-(even with NOT RUN rows), 2 when tesseract is missing entirely.
+against `expected_text` after whitespace normalization, per-page/
+per-word tesseract confidence from a second TSV run (level-5 words,
+conf >= 0; direct-CLI only since the Paperless API exposes none),
+per-variant/language aggregates, and tool versions. Exit 0 when the
+run completes (even with NOT RUN rows), 2 when tesseract is missing entirely.
 
 ```bash
 python3 benchmarks/run_benchmark.py --out report.json

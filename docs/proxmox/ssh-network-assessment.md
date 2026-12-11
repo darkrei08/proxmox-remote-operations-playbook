@@ -154,6 +154,85 @@ path probe evidence), so no jumbo-frame proposal is made.
   host (presence only; no share was read or tested). SMB throughput is
   `NOT VERIFIED`.
 
+## Transport layout options (H14, #34, 2026-12-11)
+
+Documentation only; offline synthesis of the sections above plus
+[sata-link-recovery-plan.md](sata-link-recovery-plan.md),
+[ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md), and
+[optimization-benchmark.md](optimization-benchmark.md). No layout
+change is proposed for execution by this ticket; option B needs its
+own approved physical unit.
+
+Evidence baseline: 1 up NIC at 2500 Mb/s carrying management,
+storage-client, and guest traffic, error counters clean; second NIC
+down/unlinked (`enp3s0` class); MTU 1500 uniform on host surfaces,
+end-to-end beyond the host `NOT VERIFIED`; 16 host NFS mounts, all
+`vers=4.2`/TCP, from one source class; the storage guest enables NFS
+`3 / 4 / 4.1 / 4.2`; the PBS datastore is itself an NFS mount from the
+storage guest on the same host (loop sense proven, packet path
+`NOT VERIFIED`); no iSCSI, `multipathd` active with no topology; SMB
+services present, throughput `NOT VERIFIED`; SATA link stuck at
+1.5 Gbps, 3.0 Gbps test did not run, cause `NOT VERIFIED`.
+
+| Option | Shape | Trade-offs |
+|---|---|---|
+| A. Status quo | Single up NIC carries management, storage-client, and guest traffic | Zero change, zero risk today. Clean error counters and agent-CPU-bound load (agent-pool guest dominates per [optimization-benchmark.md](optimization-benchmark.md)) mean no measured NIC-bound problem to fix. Shared fate: one NIC/link failure affects all classes. |
+| B. Dedicate second NIC to storage-client/NFS | Second NIC wired for host NFS mounts; first NIC keeps management + guest traffic | Isolates NFS latency/failure from management. Requires cabling + switch port: a physical unit gated on approval and presence, not this ticket. The storage guest still lives on the same host/disk, so the circular loop (below) remains. |
+| C. Mirror of B | Second NIC for management only; storage-client traffic stays on the first NIC | Same physical gate as B (second NIC is down/unlinked today). Management isolation has less value once NFS stays shared with guest traffic; no measured problem justifies either mirror today. |
+| D. VLAN segmentation on the single NIC | 802.1Q tag management/storage/guest classes on the one up link | No extra cabling, but segregation quality depends on switch/router support. Depends on the separate OPNsense map (#6) decision; not designed here. |
+| E. Jumbo frames | MTU above 1500 end-to-end | REJECTED / not proposed: end-to-end MTU beyond the host is `NOT VERIFIED`, so a larger MTU cannot be validated and could silently fragment or black-hole. Revisit only with path-probe evidence. |
+
+Recommendation: **A now, B later if measured.** No layout change is
+proposed for execution by this ticket. B is the only justified
+segregation step, and only if NFS latency under agent load is ever
+measured as a problem: today the error counters are clean and load is
+agent-CPU-bound, not NIC-bound (the agent-pool guest is the host's
+dominant load per [optimization-benchmark.md](optimization-benchmark.md)),
+so segregation buys nothing measurable until a latency measurement
+says otherwise. B and C are physical projects, not config toggles,
+because the second NIC is down/unlinked today.
+
+### NFS mount-option review
+
+Known: 16 host mounts, all `vers=4.2` over TCP, one source class;
+server enables `3 / 4 / 4.1 / 4.2`. NOT VERIFIED: `hard`/`soft`,
+`timeo`, `retrans`, `rsize`/`wsize`, `actimeo`, and explicit `proto`
+per mount; the audits recorded the version/transport class only, so
+no per-mount values are invented here.
+
+Review actions only (no mount change proposed):
+
+1. Capture full per-mount options read-only in a future approved probe
+   (host mount table class), so `hard`/`soft` and timeout behaviour are
+   known before any incident forces the question.
+2. Keep `vers=4.2`: it matches the highest version class the server
+   guest enables, already proven by all 16 mounts.
+3. Flag the circular dependency as the real layout risk, not mount
+   options: host guests depend on NFS served by a guest on the same
+   host/disk, and the PBS datastore is itself an NFS mount from that
+   guest, so storage-guest or host-disk failure takes the NFS path
+   (and backups through it) down together.
+
+### SMB and multipath verdicts
+
+- SMB: services present (active class), throughput `NOT VERIFIED`;
+  presence only, no share tested. No decision needed now; any SMB
+  change or throughput claim needs its own probe unit.
+- Multipath: `multipathd` is active with no multipath storage
+  topology to manage (no iSCSI, no multipath storage type). Leave
+  alone; nothing to configure.
+
+### SATA link (transport-adjacent)
+
+The `ata3` link remains stuck at 1.5 Gbps; the 3.0 Gbps test did not
+run (read-only `sata_spd_limit`, runtime raise impossible per
+[ata3-3gbps-test-evidence.md](ata3-3gbps-test-evidence.md)). Cause
+remains `NOT VERIFIED`: cable, backplane/bay, and drive interface are
+all unresolved. The confirming test is the operator-approved physical
+disk/bay swap window already specified in
+[sata-link-recovery-plan.md](sata-link-recovery-plan.md); referenced
+here, not re-derived, and no cause is claimed.
+
 ## Remote access
 
 | Surface | Observed class |
@@ -219,6 +298,12 @@ prior value.
    login before closing the first, console access available. Rollback:
    restore `PasswordAuthentication yes` / `PermitRootLogin yes` (today's
    effective values) and reload.
+   **Executed 2026-12-11:** drop-in installed and validated (`sshd -t` OK
+   before reload), service reloaded, effective values now
+   `passwordauthentication=no` and `permitrootlogin=without-password`
+   (prohibit-password); a fresh publickey root login was verified after
+   reload from a new connection, and a held session was kept open during
+   the reload per the gate. Candidates 2-4 remain NOT executed.
 2. **Server keepalive (stability, minor).** Set `ClientAliveInterval 60`
    with `ClientAliveCountMax 3` in a drop-in (today: `0` / `3`). Evidence:
    keepalive disabled today with a 10-99 `Connection closed` class in
@@ -229,6 +314,15 @@ prior value.
    usually costs CPU, but throughput here is `NOT VERIFIED`, so this
    candidate is measurement-gated, not evidence-supported yet. Rollback:
    restore `Compression yes` and reload.
+   **Baseline measured 2026-12-11 (master):** fixed 100 MiB random file,
+   host to workstation via `scp`, on a busy host (load about 27), single
+   runs (noisy): server-default `Compression yes` took 1.72 s
+   (58.0 MiB/s); client-forced `Compression=no` preview took 1.29 s
+   (77.7 MiB/s). This is the BEFORE measurement for this candidate only:
+   the server-side change is still NOT executed and remains its own gated
+   unit. The throughput claim is directional only (single runs on a busy
+   host); after any change, the same fixed transfer must be rerun as the
+   after-measurement before claiming an improvement.
 4. **fail2ban monitor-jail removal (tied to OPS-17, not standalone).**
    No sshd-jail tuning is proposed on current evidence (3 jails, 0 banned,
    0 failure classes). The only supported jail action is the one already

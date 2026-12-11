@@ -1,6 +1,6 @@
 <mjml lang="en" dir="ltr">
   <mj-head>
-    <mj-title>WTR PRO 5825U support case: ata3 at 1.5 Gb/s with CRC errors (order &lt;ORDER_NUMBER&gt;)</mj-title>
+    <mj-title>WTR PRO 5825U support case: ata3 at 1.5 Gb/s with CRC errors (order #11423)</mj-title>
     <mj-preview>ata3 downshifted to 1.5 Gb/s, UDMA_CRC_Error_Count 7570, measured benchmark 136 versus 271 to 280 MB/s on identical drives.</mj-preview>
     <mj-attributes>
       <mj-all font-family="Arial, Helvetica, sans-serif" />
@@ -28,7 +28,7 @@
           </mj-text>
           <mj-text padding="10px 0 0 0">
             <p style="margin:0 0 12px 0;">Hello AOOSTAR support team,</p>
-            <p style="margin:0 0 12px 0;">I bought a WTR PRO with the Ryzen 7 5825U (order &lt;ORDER_NUMBER&gt;). I would like to open a support case for a SATA port fault. This email is long because I measured the fault before writing, and I would rather answer the usual questions now than trade messages for a week.</p>
+            <p style="margin:0 0 12px 0;">I bought a WTR PRO with the Ryzen 7 5825U (order #11423). I would like to open a support case for a SATA port fault. This email is long because I measured the fault before writing, and I would rather answer the usual questions now than trade messages for a week.</p>
           </mj-text>
         </mj-column>
       </mj-section>
@@ -102,10 +102,10 @@
           <mj-text>
             <ol style="margin:0;padding-left:22px;">
               <li style="margin-bottom:8px;">Can you confirm the official port-to-bay map? Is ata3 physically bay 3? I can run the LED test with the storage guest stopped and record the bay on this unit.</li>
-              <li style="margin-bottom:8px;">Is there a revised backplane revision for the 4-bay SATA board? If yes, what is the part or revision code, and how do I identify it on the board? If replacements are the same board, what remedy do you offer under warranty?</li>
+              <li style="margin-bottom:8px;">Is there a revised backplane revision for the 4-bay SATA board? If yes, what is the part or revision code, and how do I identify it on the board? If replacements are the same board, what remedy do you offer under warranty? And if a replacement board does not resolve it, please confirm the next remedy (replacement unit or refund) in advance, so the case does not restart from zero.</li>
               <li style="margin-bottom:8px;">Is libata.force=3:3.0G validated or supported on the AMD WTR PRO? On this unit 3.0 Gb/s held about 21 seconds during the November cascade.</li>
               <li style="margin-bottom:8px;">Should Aggressive SATA Device Sleep be Disabled? Field dumps show it at Auto. Which build of BIOS 0.33 is current: mine is dated 02/06/2025, another owner's is dated 01/28/2026. Is a newer BIOS available for link training?</li>
-              <li>I bought this unit in Italy on &lt;PURCHASE_DATE&gt;. Please confirm warranty coverage and return shipping costs, and whether a part can be shipped instead of returning the whole unit.</li>
+              <li>I bought this unit in Italy on October 26, 2025, shipped from your EU warehouse (64G RAM, 1T SSD). That puts the purchase inside the two-year minimum legal guarantee period for EU consumers. Please confirm coverage under that guarantee or your 12-month policy, who bears return shipping, and whether a replacement part can be shipped instead of returning the whole unit.</li>
             </ol>
           </mj-text>
         </mj-column>
@@ -114,8 +114,8 @@
         <mj-column>
           <mj-text>
             <p style="margin:0 0 12px 0;">If you want a test run first, tell me which one and I will run it in a planned window: the LED bay test, a drive and bay swap with the pool exported, backplane photos, or a boot with libata.force=3:3.0G. I will follow the steps you specify.</p>
-            <p style="margin:0 0 12px 0;">One identification problem on my side: the DMI serial fields on this unit (system, baseboard, chassis) all read "Default string". I identify the unit with the order invoice, a photo of the case label, and the system UUID 03000200-0400-0500-0006-000700080009 in the attached bundle. Please assign a case number and tell me if you need anything else.</p>
-            <p style="margin:0;">Regards,<br />&lt;YOUR_NAME&gt;</p>
+            <p style="margin:0 0 12px 0;">One identification problem on my side: the DMI serial fields on this unit (system, baseboard, chassis) all read "Default string". I identify the unit with the order invoice, a photo of the case label, and the system UUID 03000200-0400-0500-0006-000700080009 in the attached bundle. I can attach the order confirmation for #11423 as proof of purchase, and send full smartctl output, a journal extract, photos of the unit, and backplane photos after a planned power-down. Please assign a case number and tell me if you need anything else.</p>
+            <p style="margin:0;">Regards,<br />Emanuele Andrisani</p>
           </mj-text>
         </mj-column>
       </mj-section>
