@@ -201,5 +201,94 @@ class AutoPatchStubTest(unittest.TestCase):
         self.assertTrue(calls["patch"][0]["tags"])
 
 
+FATTURAPA_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<FatturaElettronica><FatturaElettronicaBody><DatiGenerali>
+<DatiGeneraliDocumento><Numero>00001</Numero><Data>2026-12-01</Data>
+<TotaleDocumento>122.00</TotaleDocumento><Causale>Vendita synthetic</Causale>
+</DatiGeneraliDocumento></DatiGenerali>
+<CedentePrestatore><DatiAnagrafici><Denominazione>ACME Synthetic SRL</Denominazione></DatiAnagrafici></CedentePrestatore>
+<CessionarioCommittente><DatiAnagrafici><Denominazione>Cliente Synthetic SPA</Denominazione></DatiAnagrafici></CessionarioCommittente>
+</FatturaElettronicaBody></FatturaElettronica>
+"""
+
+
+class XmlFirstTest(unittest.TestCase):
+    def _write_xml(self, td, name="IT01234567890_00001.xml", text=FATTURAPA_XML):
+        f = pathlib.Path(td) / name
+        f.write_text(text, encoding="utf-8")
+        return f
+
+    def test_extract_fatturapa_fields(self):
+        fields = org.extract_xml_fields(FATTURAPA_XML.encode())
+        self.assertEqual(fields["numero"], "00001")
+        self.assertEqual(fields["data"], "2026-12-01")
+        self.assertEqual(fields["totale_documento"], "122.00")
+        self.assertEqual(fields["cedente"], "ACME Synthetic SRL")
+        self.assertEqual(fields["cessionario"], "Cliente Synthetic SPA")
+        self.assertEqual(fields["root"], "FatturaElettronica")
+
+    def test_info_derivative_deterministic_and_preserving(self):
+        import hashlib, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = self._write_xml(td)
+            first = org.xml_first_info(str(f))
+            second = org.xml_first_info(str(f))
+            self.assertEqual(first["sha256"],
+                             hashlib.sha256(FATTURAPA_XML.encode()).hexdigest())
+            self.assertEqual(first["derivative_bytes"], second["derivative_bytes"])
+            self.assertEqual(first["derivative_filename"], "IT01234567890_00001.txt")
+            text = first["derivative_bytes"].decode()
+            self.assertIn("numero: 00001", text)
+            self.assertIn("totale_documento: 122.00", text)
+
+    def test_build_xml_payload_title_and_tags(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = self._write_xml(td)
+            p = org.build_xml_payload(str(f), synthetic=True)
+            self.assertEqual(p["title"], "Fattura 00001 del 2026-12-01")
+            self.assertIn("xml-first", p["tags"])
+            self.assertIn("xml", p["tags"])
+            self.assertEqual(p["document_type"], "XML")
+            self.assertEqual(p["xml_first"]["fields"]["cedente"],
+                             "ACME Synthetic SRL")
+
+    def test_garbage_p7m_records_error_derivative(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = pathlib.Path(td) / "fattura.p7m"
+            f.write_bytes(b"not a cms blob")
+            info = org.xml_first_info(str(f))
+            self.assertIn("error", info["fields"])
+            self.assertIn(b"error:", info["derivative_bytes"])
+
+    def test_invalid_xml_records_error(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = self._write_xml(td, name="broken.xml", text="<not-closed>")
+            info = org.xml_first_info(str(f))
+            self.assertIn("error", info["fields"])
+
+    @unittest.skipUnless(__import__("shutil").which("openssl"), "openssl unavailable")
+    def test_real_p7m_signed_xml_extracts(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            xml = self._write_xml(str(td), name="fattura.xml")
+            key = td / "key.pem"; cert = td / "cert.pem"; p7m = td / "fattura.xml.p7m"
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
+                            "-keyout", str(key), "-out", str(cert),
+                            "-days", "1", "-nodes", "-subj", "/CN=synthetic"],
+                           capture_output=True, timeout=120, check=True)
+            subprocess.run(["openssl", "smime", "-sign", "-binary", "-nodetach",
+                            "-in", str(xml), "-signer", str(cert),
+                            "-inkey", str(key), "-outform", "DER", "-out", str(p7m)],
+                           capture_output=True, timeout=120, check=True)
+            info = org.xml_first_info(str(p7m))
+            self.assertNotIn("error", info["fields"])
+            self.assertEqual(info["fields"]["numero"], "00001")
+            self.assertEqual(info["kind"], "signed-xml")
+
+
 if __name__ == "__main__":
     unittest.main()
