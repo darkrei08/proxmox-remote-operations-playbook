@@ -32,7 +32,7 @@ refusal below is observed as no-route on both sides.
 | webserver TCP 1.1.1.1:80 | refused | `OSError 101` |
 | webserver HTTPS example.com:443 | refused | `gaierror` |
 | webserver TCP IPv6 2606:4700:4700::1111:443 | refused | `OSError 101` |
-| webserver routes (`/proc/net/route`) | no default | only `172.29.0.0/16` subnet route, gateway 0.0.0.0 - no default route, hence no host/gateway path |
+| webserver routes (`/proc/net/route`) | no default | only the backend subnet route, gateway none - no default route, hence no host/gateway path |
 | db DNS / TCP 1.1.1.1:80 | refused | rc=2 / `Network unreachable` |
 | broker TCP 1.1.1.1:80 + DNS (busybox) | refused | `REFUSED`, `DNS-FAIL` |
 | proxy as forward proxy (`-x`) | no fetch | example content absent |
