@@ -42,7 +42,11 @@ services:
       - data:/usr/src/paperless/data
       - media:/usr/src/paperless/media
       - export:/usr/src/paperless/export
-      - ./consume:/usr/src/paperless/consume
+      # Per-deployment consume dir (STAB-FU #233): explicit
+      # PAPERLESS_CONSUME_DIR for institutional deployments, else
+      # consume/<compose-project>. Bare ./consume is never the
+      # default: two projects in one directory must not share it.
+      - ${PAPERLESS_CONSUME_DIR:-./consume/${COMPOSE_PROJECT_NAME:-paperless}}:/usr/src/paperless/consume
     healthcheck:
       # Login page answers 200 before authentication.
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/accounts/login/"]

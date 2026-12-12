@@ -22,8 +22,13 @@ docker compose -f compose.yaml -f compose.offline.yaml up -d
 
 The UI is published on loopback only: `http://localhost:${PAPERLESS_PORT:-8000}`
 (set `PAPERLESS_URL` to match if the port changes). Documents dropped in
-`./consume/` are consumed from the bind mount; their originals land in the
-`media` volume. OCR baseline: Tesseract, `ita+eng`,
+the per-deployment consume directory are consumed from the bind mount;
+their originals land in the `media` volume. The consume path defaults to
+`./consume/<compose-project>` (STAB-FU #233) so two projects in this
+directory never share it; institutional deployments set an explicit,
+distinct `PAPERLESS_CONSUME_DIR` and run
+`python3 stacks/paperless/check_consume_paths.py <path-a> <path-b>`
+before `up` (duplicate or legacy bare-`consume/` paths are refused). OCR baseline: Tesseract, `ita+eng`,
 `PAPERLESS_OCR_MODE=auto` (valid Paperless 3.5.1 values are
 `auto`, `force`, `redo`, `off`; `auto` runs OCRmyPDF with
 `--skip-text` - `skip` is not a valid value and triggers runtime
@@ -120,7 +125,8 @@ byte-identical and marked read, no duplicate on re-trigger
 
 Not in this ticket: the full backup/restore runbook is ticket #92. This
 stack's state to back up later is the `data`, `media`, `export` and
-`db-data` volumes plus `consume/`; exporter/importer behaviour is
+`db-data` volumes plus the per-deployment consume directory (`consume/<project>/`
+or `PAPERLESS_CONSUME_DIR`); exporter/importer behaviour is
 documented in the WF-02 baseline and verified in #92, not here.
 
 **Importer boundary warning (#93 test 6, measured):**

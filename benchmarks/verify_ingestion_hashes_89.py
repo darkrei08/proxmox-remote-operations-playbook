@@ -80,9 +80,10 @@ def main():
 
     compose = (ROOT / "stacks/paperless/compose.yaml").read_text(
         encoding="utf-8")
-    results.append(("config: consumption dir bind-mounted "
-                    "./consume:/usr/src/paperless/consume",
-                    "./consume:/usr/src/paperless/consume" in compose))
+    results.append(("config: per-deployment consume bind (STAB-FU #233)",
+                    "PAPERLESS_CONSUME_DIR" in compose
+                    and "COMPOSE_PROJECT_NAME" in compose
+                    and ":/usr/src/paperless/consume" in compose))
 
     for name, ok in results:
         print(f"{'PASS' if ok else 'FAIL'}  {name}")
