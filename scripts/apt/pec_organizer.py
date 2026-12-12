@@ -237,6 +237,59 @@ def _attachments(eml_path):
     return out
 
 
+
+def _wait_timeout_s():
+    try:
+        return float(os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S", "120"))
+    except ValueError:
+        return 120.0
+
+
+def _find_document(base, token, *, original_filename=None, title=None, timeout_s=120.0):
+    """Poll GET /api/documents/ until a consumed doc matches, or None.
+
+    Match keys (consumer is async, filename/title in the API may be
+    the stored original name or the generated title): prefer exact
+    original_file_name, then exact title, then newest document.
+    Poll interval 3s, bounded by timeout_s (0 = single check).
+    """
+    import time as _time
+    deadline = _time.monotonic() + max(0.0, timeout_s)
+    last = None
+    while True:
+        listing = _api(base, token, "GET", "/api/documents/?page=1&page_size=25")
+        results = listing.get("results", []) if isinstance(listing, dict) else []
+        last = results or last
+        for doc in results:
+            if original_filename and doc.get("original_file_name") == original_filename:
+                return doc
+        for doc in results:
+            if title and doc.get("title") == title:
+                return doc
+        if results and original_filename is None and title is None:
+            return results[0]
+        if _time.monotonic() >= deadline:
+            return None
+        _time.sleep(3)
+
+
+def apply_metadata(base, token, doc_id, payload, *, tag_ids, corr_id, dt_id):
+    """PATCH title/tags/correspondent/document_type by resolved IDs."""
+    body = {"title": payload["title"], "tags": tag_ids}
+    if corr_id is not None:
+        body["correspondent"] = corr_id
+    if dt_id is not None:
+        body["document_type"] = dt_id
+    return _api(base, token, "PATCH", f"/api/documents/{doc_id}/", body)
+
+
+XML_UNSUPPORTED_REASON = (
+    "Paperless rejects XML documents at upload (measured HTTP 400: "
+    "'File type text/xml not supported'); XML stays a parsed record "
+    "via daticert/XML tooling, never a Paperless document."
+)
+
+
 def post_attachments(base, token, eml_path, payload):
     """Upload documents via Paperless post_document, metadata by IDs.
 
@@ -272,6 +325,12 @@ def post_attachments(base, token, eml_path, payload):
     src = payload.get("source_file")
     if src and Path(src).exists() and classify_document(src)[0] != "email":
         kind, mime = classify_document(src)
+        if kind == "xml":
+            return {"tasks": [{"filename": Path(src).name, "kind": kind,
+                               "state": "unsupported_by_paperless",
+                               "reason": XML_UNSUPPORTED_REASON}],
+                    "tag_ids": tag_ids, "correspondent_id": corr_id,
+                    "document_type_id": dt_id, "metadata_patch": []}
         created.append({"task": _upload(Path(src).name, Path(src).read_bytes(), mime),
                         "filename": Path(src).name, "kind": kind})
     else:
@@ -281,9 +340,25 @@ def post_attachments(base, token, eml_path, payload):
         for filename, blob, ctype in _attachments(eml_path):
             created.append({"task": _upload(filename, blob, ctype),
                             "filename": filename, "kind": "attachment"})
+    patched = []
+    timeout_s = _wait_timeout_s()
+    for item in created:
+        doc = _find_document(base, token, original_filename=item.get("filename"),
+                             title=payload.get("title"), timeout_s=timeout_s)
+        if doc is None:
+            patched.append({"filename": item.get("filename"), "state": "not_consumed"})
+            continue
+        try:
+            apply_metadata(base, token, doc["id"], payload,
+                           tag_ids=tag_ids, corr_id=corr_id, dt_id=dt_id)
+            patched.append({"filename": item.get("filename"), "state": "patched",
+                            "document_id": doc["id"]})
+        except Exception as exc:  # recorded, upload verdict stays visible
+            patched.append({"filename": item.get("filename"), "state": "patch_failed",
+                            "document_id": doc["id"], "error": f"{type(exc).__name__}: {exc}"[:200]})
     return {"tasks": created, "tag_ids": tag_ids,
             "correspondent_id": corr_id, "document_type_id": dt_id,
-            "metadata_patch": "apply via PATCH /api/documents/<id>/ after consume (smoke harness)"}
+            "metadata_patch": patched}
 
 
 def main(argv=None):
