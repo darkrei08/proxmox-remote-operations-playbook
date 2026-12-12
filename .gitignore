@@ -23,3 +23,5 @@ __pycache__/
 
 # Local Archify working artifacts; deliverables live under docs/assets/.
 .archify/
+
+.fast/
