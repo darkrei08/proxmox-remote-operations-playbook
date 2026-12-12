@@ -82,6 +82,8 @@ ssh-keygen -lf ~/.ssh/windows-desktop-ed25519.pub
 
 Never copy any private key into Git, BrowserOS, a data-search container, a Windows share, or Taildrop. The inbound public key was delivered to the online Tailscale Windows peer with `tailscale file cp /tmp/windows-desktop-ed25519.pub <windows-peer>:` (exit `0`) and is installed in `C:\ProgramData\ssh\administrators_authorized_keys`. The key line is validated before use; only the public half is processed by the setup script.
 
+Re-verified on the office PC (`DESKTOP-VI6RC2T`, Tailscale `100.95.231.124`) on 2026-12-12: `administrators_authorized_keys` holds three one-line keys — `root@herdr` (`SHA256:jNTdqA9SV+AyYVrBEBtTAgKDi4P55bvx/Ijd4Yru4l8`, pre-existing, private half not on herdr), `root@herdr-to-windows` (`SHA256:5ZqCnHPB+hl6rM7UDfVFaXEhkTQ+6LDboRcF0jtUNw0`, herdr `~/.ssh/id_ed25519_to_windows`), and `darkrei08@gmail.com` (`SHA256:02ediBG3o2i8gImcH6kRC8hPpSRwHiuBg6N0kohnw/k`, herdr `~/.ssh/herdr-home`). The `windows-desktop-tailscale` fingerprint above matches none of these lines and `~/.ssh/windows-desktop-ed25519` is absent on herdr; use the two herdr keys. ACL verified 2026-12-12: only `NT AUTHORITY\SYSTEM:(F)` and `BUILTIN\Administrators:(F)`.
+
 The Windows-owned outbound key was generated locally on Windows with:
 
 ```powershell
@@ -123,6 +125,8 @@ Set-Content -Path $keyPath -Value $publicKey -Encoding ascii
 icacls.exe $keyPath /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
 ```
 
+Caution (verified 2026-12-12): `Set-Content` replaces the whole file — when keys already exist, append or repair instead of overwriting, then run `Get-Content $keyPath` and confirm exactly one line per key (a key split across two lines is not a valid key line). Run this in an elevated PowerShell: a non-elevated session of an Administrators member still gets `Access denied`. No `sshd` restart is required for file-content or ACL-only changes; the file is read at each login.
+
 For a non-administrator account, use `%USERPROFILE%\.ssh\authorized_keys` and grant only that user and SYSTEM. Verify the account name on Windows before choosing the path. Tailscale peer reachability alone is not SSH readiness: verify `tailscale ping <windows-peer>` and then connect with:
 
 ```bash
@@ -131,6 +135,13 @@ ssh -i ~/.ssh/windows-desktop-ed25519 \
   -o IdentitiesOnly=yes \
   -o ConnectTimeout=10 \
   <windows-user>@<windows-tailnet-name> 'whoami; hostname'
+```
+
+Verified concrete form for the office PC (2026-12-12, exit `0` with either herdr key):
+
+```bash
+ssh -i ~/.ssh/herdr-home -o IdentitiesOnly=yes -o BatchMode=yes Admin@100.95.231.124 'whoami & hostname'
+# desktop-vi6rc2t\admin / DESKTOP-VI6RC2T
 ```
 
 The operator supplied `ipconfig /all` for this workstation. Later read-only verification confirmed that the Tailscale IPv4 `<tailscale-ipv4>` and Wi-Fi IPv4 `<lan-ipv4>` were unchanged. The self-elevating setup script is `scripts/remote-access/enable-windows-ssh-admin.ps1` in the `pi-herdr-orchestration` repository. After execution, `sshd` was `Running` with `Automatic` startup, TCP/22 listened on both `:::22` and `0.0.0.0:22`, the inbound `sshd` firewall rule was enabled, the inbound public key was present, and a fresh SSH login as `Ema-pc` succeeded. Windows SSH is `PASS` for that verified state; re-check the current addresses before each session because no fixed address is guaranteed.
