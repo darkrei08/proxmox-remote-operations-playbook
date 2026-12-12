@@ -94,3 +94,13 @@ surface.
 - Proxy container compromise/config drift remains the trust
   residual; `all_nine_refused` stays false pending #206/#93
   reconciliation - this prototype does not close #205 by itself.
+- Independent review (reviewLoop run d7e626b3) verified the static
+  topology sound, pass=false on the declared NOT RUN residuals
+  above. Additional review note: the proxy's frontend-bridge IP
+  is reachable from other host containers (host-routed), bypassing
+  the loopback publish at network level; Django auth and
+  ALLOWED_HOSTS still gate application access. Tracked for #206.
+- The review iteration's host-firewall/systemd expansion was
+  reverted before merge: outside this prototype's authorization
+  (no host firewall changes). Host verified clean afterwards
+  (no b1 files/unit/rules remain).
