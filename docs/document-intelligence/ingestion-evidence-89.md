@@ -32,7 +32,9 @@ the stored original, not to a file left behind in `consume/`.
 
 - Consumption dir: `stacks/paperless/compose.yaml` bind-mounts
   `./consume:/usr/src/paperless/consume` (read/write; required, the
-  consumer unlinks the input after success).
+  consumer unlinks the input after success). Superseded by STAB-FU
+  #233: per-deployment `consume/<project>` or explicit
+  `PAPERLESS_CONSUME_DIR` (see `benchmarks/consume-isolation-233-evidence.md`).
 - Mail rule (disposable GreenMail only, `compose.mailtest.yaml`):
   account `imap_security=1` (no encryption, loopback/private network
   only), rule `action=3` (mark as read, do not process read mails),

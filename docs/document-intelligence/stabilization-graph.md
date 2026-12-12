@@ -23,6 +23,7 @@ P1 (after P0):
   +-- STAB-09 #211 quiet-host benchmark runbook for #36         CLOSED (PR #217)
   +-- STAB-10 #212 APT workstation validation procedure         CLOSED (PR #219; execution separately authorized)
   +-- STAB-11 #213 APT downstream starter package               CLOSED (PR #220; synthetic only)
+  +-- STAB-FU #233 consume isolation (per-deployment bind)     PASS disposable (this PR)
   `-- STAB-12 #214 Media ASR measured promotion gate            CLOSED (media-distillation-toolkit PR #14)
 
 P2: optional OCR optimization, AI metadata engines, advanced local
