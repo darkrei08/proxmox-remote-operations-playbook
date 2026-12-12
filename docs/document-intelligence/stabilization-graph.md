@@ -18,12 +18,12 @@ P0 publication/review (PRs #198/#199/#200/#207/#208 merged to dev)
   `-- Storage risk: #25 thin pool + #34 SATA         OPEN tracks (read-only; see final audit #36)
 
 P1 (after P0):
-  +-- STAB-07 #209 Second Brain vertical integration
-  +-- STAB-08 #210 compatibility manifest + drift check (WF-15)
-  +-- STAB-09 #211 quiet-host benchmark runbook for #36
-  +-- STAB-10 #212 APT workstation validation procedure (execution separately authorized)
-  +-- STAB-11 #213 APT downstream starter package (synthetic only)
-  `-- STAB-12 #214 Media ASR measured promotion gate
+  +-- STAB-07 #209 Second Brain vertical integration           CLOSED (PR #221)
+  +-- STAB-08 #210 compatibility manifest + drift check (WF-15) CLOSED (PR #218)
+  +-- STAB-09 #211 quiet-host benchmark runbook for #36         CLOSED (PR #217)
+  +-- STAB-10 #212 APT workstation validation procedure         CLOSED (PR #219; execution separately authorized)
+  +-- STAB-11 #213 APT downstream starter package               CLOSED (PR #220; synthetic only)
+  `-- STAB-12 #214 Media ASR measured promotion gate            CLOSED (media-distillation-toolkit PR #14)
 
 P2: optional OCR optimization, AI metadata engines, advanced local
 inference — explicitly out of V0; no tickets created until P0/P1 evidence
@@ -44,12 +44,12 @@ Media Distillation or personal RAG features.
 | Boot + ingestion regression | STAB-01 tests + STAB-03 E2E harness live PASS | PASS (local disposable, PR #207/#208) |
 | Multi-instance safety | STAB-02 two-project proof | PASS (local disposable) |
 | Restore safety | STAB-04 guarded entry + refusal tests; live round-trip (#92) | PASS on documented path; native importer residual recorded |
-| Usable offline profile | STAB-05 disposable proof (local access + no processing egress) | **OPEN (#205)** |
-| Isolation #93 | STAB-06 per-test verdicts; `all_nine_refused=true` only if observed | **OPEN (#206/#93)**, currently `false` |
+| Usable offline profile | STAB-05 disposable proof (local access + no processing egress) | **OPEN (#205)**: split-network profile merged (PR #216); db/broker egress refused live, webserver egress still observed (PR #222) — host firewall gate |
+| Isolation #93 | STAB-06 per-test verdicts; `all_nine_refused=true` only if observed | **OPEN (#206/#93)**, currently `false` (verdict table PR #223); independent security review NOT RUN |
 | Storage risk | #25/#34 read-only assessment current | OPEN tracks; thin VG free stuck at 8.00 GiB |
-| Contract compatibility | STAB-08 manifest + drift check | NOT RUN (#210) |
-| Second Brain vertical | STAB-07 disposable E2E | NOT RUN (#209) |
-| Workstation/APT | STAB-10 procedure + separately authorized execution; STAB-11 starter | NOT RUN (#212/#213) |
+| Contract compatibility | STAB-08 manifest + drift check | PASS static (PR #218, #210 CLOSED); live drift re-check is per-release |
+| Second Brain vertical | STAB-07 disposable E2E | PASS disposable (PR #221, #209 CLOSED) |
+| Workstation/APT | STAB-10 procedure + separately authorized execution; STAB-11 starter | Procedure PASS (#212 CLOSED, PR #219); execution NOT RUN (separately authorized); starter PASS synthetic (#213 CLOSED, PR #220) |
 
 A V0 release candidate may be **declared** only when every P0 gate row is
 observed PASS or explicitly waived in writing by the operator. P1 rows
@@ -78,7 +78,8 @@ anything not read is `NOT VERIFIED` in the manifest, never invented.
 
 ## Verification (this document)
 
-- `gh issue view` #201-#214 states as listed; PR merges #198/#199/#200/
-  #207/#208 read back MERGED with CI `checks` SUCCESS.
-- `NOT RUN`: independent security review (STAB-06), STAB-05 disposable
-  offline proof, all P1 executions.
+- `gh issue view` #201-#214 states refreshed 2026-12-12: #201-#204 and
+  #209-#214 CLOSED; #205/#206 OPEN. PR merges #207/#208/#216-#223 read
+  back MERGED with CI `checks` SUCCESS.
+- `NOT RUN`: independent security review (STAB-06), host firewall for
+  STAB-05, APT workstation execution (STAB-10, separately authorized).
