@@ -775,3 +775,37 @@ option R1-R5 was executed by this sample. R1 (TRIM execution) and
 R2 (retired-guest identification and per-item deletion) remain
 operator gates. Days-to-full stays **NOT ESTIMABLE** on a series
 spanning about one day. This ticket (#25) stays open.
+
+## Sample point 6 (2026-12-12, busy host, this run)
+
+Read-only SSH, hypervisor side only, same aggregation rule as above
+(counts/sums/shares only; no volume name left the host). Host under
+active agent load at sample time (loadavg 21.70/24.25/19.81,
+MemAvailable 11196352 kB at 2026-12-12T09:02:39+01:00) — this is a
+storage sample, not a quiet-host benchmark sample.
+
+| Quantity | Sample 5 (2026-12-10 17:01) | Sample 6 (2026-12-12 09:02) |
+|---|---|---|
+| Thin-pool data usage | 75.06% | **78.87%** |
+| Thin-pool metadata usage | 2.66% | **2.83%** |
+| VG free | 8 GiB | 8.00 GiB (pool <952.87g) |
+| Pool capacity | 816 GiB | 816.21 GiB |
+| Host root used | 20% (18/94 GiB) | 21% (18/94 GiB, 72G avail) |
+| pvesm lvmthin used | 75.06% | 78.87% (675012920 KiB used / 180842183 avail) |
+| Thin volumes (segtype=thin) | 34 | 34 |
+| Sum virtual (est.) | 864 GiB | 889.0 GiB |
+| Sum allocated (est.) | 613 GiB | 641.6 GiB |
+| Largest single allocation (est.) | 229 GiB (37% of pool alloc) | 255.5 GiB (~40% of 641.6 GiB est; ~31% of pool capacity) |
+
+Growth: +3.81 percentage points of pool data in ~40 h (~2.3 pp/day
+linear read). At that observed rate the 85% pre-flight line from
+optimization-benchmark.md section 5 is reached in ~2.7 days and
+100% in ~9 days — a projection from two samples, not a forecast;
+guest writes dominate and can stop or accelerate. Metadata at
+2.83% stays far below the 60% line. NVMe device present
+(`/dev/nvme0n1`, 1.02 TB, firmware SN14320); SMART wear/CRC detail
+NOT RUN in this sample (no `nvme smart-log` read taken).
+
+Verdict: pool filling measurably faster than the Dec-08 to Dec-10
+plateau suggested; no threshold crossed yet (85% data line is the
+next gate). No storage change made or authorized by this sample.
