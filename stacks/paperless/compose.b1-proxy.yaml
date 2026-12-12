@@ -1,0 +1,52 @@
+# STAB-05 B1 topology (#205 prototype): the whole Paperless
+# application (webserver incl. consumer/workers, db, broker) sits
+# only on the internal backend network - no NAT egress, no upstream
+# resolver. A minimal nginx reverse proxy with a fixed upstream is
+# the only published ingress (loopback). Compose merges services by
+# key across files, so stacking order is:
+#   compose.yaml + compose.b1-proxy.yaml (+ optional apt-full)
+# Do not present as proven until the #205 negative matrix passes on
+# a disposable stack (benchmarks/b1-proxy-evidence.md).
+services:
+  webserver:
+    environment:
+      PAPERLESS_ENABLE_UPDATE_CHECK: "false"
+    # No direct publish: reachable only through the proxy, and no
+    # frontend bridge attachment (that would reopen NAT egress).
+    ports: !override []
+    networks: !override
+      - backend
+  db:
+    networks: !override
+      - backend
+  broker:
+    networks: !override
+      - backend
+  ingress-proxy:
+    image: nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+    depends_on:
+      - webserver
+    networks:
+      - backend
+      - frontend
+    ports:
+      - "127.0.0.1:${PAPERLESS_PORT:-8000}:8080"
+    volumes:
+      - ./nginx-b1.conf:/etc/nginx/nginx.conf:ro
+    cap_drop:
+      - ALL
+    # CHOWN/SETGID/SETUID only: measured emerg failures with a bare
+    # cap_drop ALL (entrypoint chown of temp dirs, worker setgid/setuid
+    # at start, 2026-12-12). Nothing else is added back.
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+networks:
+  backend:
+    internal: true
+  frontend:
+    driver: bridge
