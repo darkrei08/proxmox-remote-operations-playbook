@@ -60,9 +60,22 @@ state `patched` doc 1; then P7M (openssl-signed same XML) ->
 122.00, cedente and sha256 header for XML; `kind: signed-xml`
 derivative present for P7M.
 
+## PDF derivative (second slice, 2026-12-12)
+
+The derivative is now a deterministic minimal text PDF
+(`render_pdf_derivative`: fixed layout, no CreationDate/ID/metadata,
+cp1252-replaced text, escaped strings, 92-char wrap, 48 lines/page)
+uploaded as `application/pdf`; the plain text is kept in
+`derivative_text` for tests/debugging. Unit: byte-identical renders,
+`%PDF-1.4` header/EOF, escaping, no `/ID`. Live disposable rerun:
+XML -> doc 1 (`IT01234567890_00001.pdf`) and P7M -> doc 2
+(`IT01234567890_00001.xml.pdf`) both `patched`; API count=2 and
+content extracted from the PDF carries numero, totale 122.00,
+cedente, causale and the UNVERIFIED marker. Teardown clean.
+
 ## NOT RUN / next slices
 
-- PDF readable derivative (v1 derivative is `.txt`).
+- Richer PDF rendering (fonts/tables/line items; v1 is plain text lines).
 - Strict FatturaPA schema validation and signature trust (DSS
   track owns trust verdicts; extraction here is unverified).
 - XML/P7M arriving as PEC email attachments (generic `--file`

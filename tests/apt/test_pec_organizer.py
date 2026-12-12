@@ -293,8 +293,11 @@ class XmlFirstTest(unittest.TestCase):
             self.assertEqual(first["sha256"],
                              hashlib.sha256(FATTURAPA_XML.encode()).hexdigest())
             self.assertEqual(first["derivative_bytes"], second["derivative_bytes"])
-            self.assertEqual(first["derivative_filename"], "IT01234567890_00001.txt")
-            text = first["derivative_bytes"].decode()
+            self.assertEqual(first["derivative_filename"], "IT01234567890_00001.pdf")
+            self.assertEqual(first["derivative_mime"], "application/pdf")
+            self.assertTrue(first["derivative_bytes"].startswith(b"%PDF-1.4"))
+            self.assertTrue(first["derivative_bytes"].rstrip().endswith(b"%%EOF"))
+            text = first["derivative_text"]
             self.assertIn("numero: 00001", text)
             self.assertIn("totale_documento: 122.00", text)
 
@@ -317,12 +320,22 @@ class XmlFirstTest(unittest.TestCase):
             f.write_bytes(b"not a cms blob")
             info = org.xml_first_info(str(f))
             self.assertIn("error", info["fields"])
-            self.assertIn(b"error:", info["derivative_bytes"])
+            self.assertIn("error:", info["derivative_text"])
             self.assertIn("UNVERIFIED", info["signature"])
-            self.assertIn(b"signature: UNVERIFIED", info["derivative_bytes"])
+            self.assertIn("signature: UNVERIFIED", info["derivative_text"])
             payload = org.build_xml_payload(str(f), info=info)
             self.assertTrue(payload["xml_first"]["signature_unverified"])
             self.assertNotIn("\n", info["fields"]["error"])
+
+    def test_render_pdf_derivative_deterministic_and_escaped(self):
+        text = "numero: 00001 (draft)\\path\n" + "x " * 80 + "\n"
+        first = org.render_pdf_derivative(text)
+        second = org.render_pdf_derivative(text)
+        self.assertEqual(first, second)
+        self.assertTrue(first.startswith(b"%PDF-1.4"))
+        self.assertIn(b"numero: 00001 \\(draft\\)", first)
+        self.assertNotIn(b"CreationDate", first)
+        self.assertNotIn(b"/ID", first)
 
     def test_invalid_xml_records_error(self):
         import tempfile
