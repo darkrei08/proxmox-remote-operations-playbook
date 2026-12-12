@@ -4,10 +4,15 @@
 Renders the project's consume source, validates it (canonical
 duplicates incl. symlink aliases, ancestor/descendant overlap,
 legacy shared `consume/` root) together with any `--also` paths of
-deployments already running, then runs `docker compose up...`.
-Validation and startup happen under an flock so simultaneous
-institutional startups serialize their checks. Fail-closed: any
-render/validation problem exits 2 and compose never runs.
+deployments already running, then runs `docker compose up...` with
+the same command/env used for the render, so the validated path is
+the launched path. The flock is held from validation through the
+whole `compose up` run so simultaneous institutional startups
+serialize their checks. Fail-closed: any render/validation problem
+exits 2 before compose is started. Limits: the lock only serializes
+startups from this same checkout (lock file in STACK) and `--also`
+must enumerate every already-running deployment — omitting one
+passes unchecked; relative `--also` paths resolve against STACK.
 
 Trust boundary: this gates the supported path only. An unrestricted
 shell/root operator can bypass it with raw `docker compose` - the
@@ -31,7 +36,9 @@ import check_consume_paths as preflight  # noqa: E402
 
 STACK = Path(__file__).resolve().parent
 LOCK_NAME = ".consume-preflight.lock"
-LOCK_TIMEOUT_S = 30
+# Must exceed render timeout (180s) + compose up timeout (900s): the
+# lock is held for the whole startup, a second starter queues here.
+LOCK_TIMEOUT_S = 1200
 
 
 def acquire_lock(path):
@@ -74,6 +81,10 @@ def main(argv=None):
         up_args = up_args[1:]
     if not up_args:
         up_args = ["up", "-d"]
+    if up_args[0] != "up":
+        print(f"ERROR: expected 'up' arguments, got {up_args[0]!r}",
+              file=sys.stderr)
+        return 2
     lock = None
     try:
         lock = acquire_lock(STACK / LOCK_NAME)
@@ -82,19 +93,22 @@ def main(argv=None):
             env_file=args.env_file, consume_dir=args.consume_dir)
         candidates = [source, *args.also]
         errors = preflight.validate(
-            candidates, legacy_root=str(STACK / "consume"))
+            candidates, legacy_root=str(STACK / "consume"),
+            base=str(STACK))
         if errors:
             for error in errors:
                 print(f"ERROR: {error}", file=sys.stderr)
             return 2
         print(f"consume OK: {preflight.canonicalize(source)}")
-        cmd = ["docker", "compose", "-p", project,
-               "--env-file", str(args.env_file or STACK / ".env.example")]
-        for name in args.compose_file or ["compose.yaml"]:
-            cmd += ["-f", str(STACK / name)]
+        cmd = preflight.compose_command(
+            STACK, project, files=args.compose_file,
+            env_file=args.env_file)
         cmd += up_args
-        return subprocess.run(cmd, cwd=str(STACK), timeout=900).returncode
-    except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
+        return subprocess.run(
+            cmd, cwd=str(STACK), timeout=900,
+            env=preflight.compose_env(args.consume_dir)).returncode
+    except (RuntimeError, subprocess.SubprocessError, OSError, ValueError,
+            KeyError, TypeError, AttributeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     finally:

@@ -207,5 +207,116 @@ class UpEntryPointTest(unittest.TestCase):
         self.assertIn("duplicate", result.stderr)
 
 
+FAKE_DOCKER = '''#!/usr/bin/env python3
+import json, os, sys
+log = os.environ.get("FAKE_DOCKER_LOG")
+if log:
+    with open(log, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"argv": sys.argv[1:],
+            "consume_dir": os.environ.get("PAPERLESS_CONSUME_DIR")}) + "\\n")
+if "config" in sys.argv:
+    if os.environ.get("FAKE_DOCKER_EMPTY"):
+        print("{}")
+    else:
+        project = sys.argv[sys.argv.index("-p") + 1]
+        source = os.environ.get("PAPERLESS_CONSUME_DIR") or os.path.join(
+            os.getcwd(), "consume", project)
+        print(json.dumps({"services": {"webserver": {"volumes": [
+            {"target": "/usr/src/paperless/consume", "source": source}]}}}))
+'''
+
+
+class FakeDockerUpTest(unittest.TestCase):
+    """up.py must launch compose with the exact env it validated."""
+    UP = STACK / "up.py"
+
+    def run_fake(self, td, *args, extra_env=None):
+        fake = Path(td) / "docker"
+        fake.write_text(FAKE_DOCKER, encoding="utf-8")
+        fake.chmod(0o755)
+        log = Path(td) / "docker.log"
+        env = dict(os.environ)
+        env.pop("PAPERLESS_CONSUME_DIR", None)
+        env.pop("FAKE_DOCKER_EMPTY", None)
+        env["PATH"] = f"{td}:{env['PATH']}"
+        env["FAKE_DOCKER_LOG"] = str(log)
+        env.update(extra_env or {})
+        result = subprocess.run(
+            [sys.executable, str(self.UP), *args], capture_output=True,
+            text=True, timeout=60, env=env, cwd=str(Path(td)))
+        entries = [json.loads(line) for line in
+                   log.read_text(encoding="utf-8").splitlines()] \
+            if log.exists() else []
+        return result, entries
+
+    def tearDown(self):
+        (STACK / ".consume-preflight.lock").unlink(missing_ok=True)
+
+    def test_explicit_consume_dir_reaches_compose_up(self):
+        with tempfile.TemporaryDirectory() as td:
+            result, entries = self.run_fake(
+                td, "-p", "alpha", "--consume-dir", "/srv/validated/consume",
+                "--", "up", "-d")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(entries), 2, entries)
+            self.assertEqual(entries[1]["consume_dir"],
+                             "/srv/validated/consume")
+            self.assertIn("up", entries[1]["argv"])
+
+    def test_ambient_consume_dir_is_not_used(self):
+        with tempfile.TemporaryDirectory() as td:
+            result, entries = self.run_fake(
+                td, "-p", "alpha", extra_env={
+                    "PAPERLESS_CONSUME_DIR": "/srv/ambient/evil"})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(entries), 2, entries)
+            self.assertIsNone(entries[0]["consume_dir"])
+            self.assertIsNone(entries[1]["consume_dir"])
+
+    def test_malformed_render_rc2_without_traceback(self):
+        with tempfile.TemporaryDirectory() as td:
+            result, entries = self.run_fake(
+                td, "-p", "alpha", extra_env={"FAKE_DOCKER_EMPTY": "1"})
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertEqual(len(entries), 1, entries)
+
+    def test_non_up_trailing_arg_refused(self):
+        with tempfile.TemporaryDirectory() as td:
+            result, entries = self.run_fake(
+                td, "-p", "alpha", "--", "down")
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(entries, [], entries)
+
+    def test_relative_also_resolves_against_stack(self):
+        with tempfile.TemporaryDirectory() as td:
+            result, entries = self.run_fake(
+                td, "-p", "alpha", "--also", "consume/alpha")
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("duplicate", result.stderr)
+            self.assertEqual(len(entries), 1, entries)
+
+
+class LockTest(unittest.TestCase):
+    def test_lock_timeout_fails_closed(self):
+        import fcntl
+        spec = importlib.util.spec_from_file_location(
+            "paperless_up", STACK / "up.py")
+        up_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(up_mod)
+        up_mod.LOCK_TIMEOUT_S = 1
+        with tempfile.TemporaryDirectory() as td:
+            lock_path = Path(td) / "lock"
+            holder = open(lock_path, "a+", encoding="utf-8")
+            fcntl.flock(holder, fcntl.LOCK_EX)
+            try:
+                with self.assertRaises(RuntimeError):
+                    up_mod.acquire_lock(lock_path)
+            finally:
+                holder.close()
+            handle = up_mod.acquire_lock(lock_path)
+            handle.close()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -64,6 +64,32 @@ def validate(paths, *, legacy_root=None, base=None):
     return errors
 
 
+def compose_env(consume_dir=None):
+    """Env for every compose invocation of one deployment.
+
+    Ambient PAPERLESS_CONSUME_DIR/COMPOSE_PROJECT_NAME are stripped so
+    the shell cannot silently override the validated path; the
+    explicit consume_dir (if any) is set instead. Render and the real
+    `compose up` MUST share this env, otherwise the validated path is
+    not the launched path.
+    """
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("PAPERLESS_CONSUME_DIR", "COMPOSE_PROJECT_NAME")}
+    if consume_dir is not None:
+        env["PAPERLESS_CONSUME_DIR"] = str(consume_dir)
+    return env
+
+
+def compose_command(compose_dir, project, files=None, env_file=None):
+    """Compose command prefix shared by render and `compose up`."""
+    compose_dir = Path(compose_dir)
+    cmd = ["docker", "compose", "-p", project,
+           "--env-file", str(env_file or compose_dir / ".env.example")]
+    for name in files or ["compose.yaml"]:
+        cmd += ["-f", str(compose_dir / name)]
+    return cmd
+
+
 def render_consume_source(compose_dir, project, files=None,
                           env_file=None, consume_dir=None):
     """Render one project's consume host source via compose config.
@@ -73,25 +99,26 @@ def render_consume_source(compose_dir, project, files=None,
     secrets are never printed (render output is parsed in-process).
     """
     compose_dir = Path(compose_dir)
-    env = {k: v for k, v in os.environ.items()
-           if k not in ("PAPERLESS_CONSUME_DIR", "COMPOSE_PROJECT_NAME")}
-    if consume_dir is not None:
-        env["PAPERLESS_CONSUME_DIR"] = str(consume_dir)
-    cmd = ["docker", "compose", "-p", project,
-           "--env-file", str(env_file or compose_dir / ".env.example")]
-    for name in files or ["compose.yaml"]:
-        cmd += ["-f", str(compose_dir / name)]
+    cmd = compose_command(compose_dir, project, files=files,
+                          env_file=env_file)
     cmd += ["config", "--format", "json"]
     result = subprocess.run(cmd, capture_output=True, text=True,
-                            timeout=180, env=env, cwd=str(compose_dir))
+                            timeout=180, env=compose_env(consume_dir),
+                            cwd=str(compose_dir))
     if result.returncode != 0:
         raise RuntimeError(
             f"compose render failed for project {project!r} "
             f"(rc={result.returncode}): {result.stderr.strip()[:300]}")
-    config = json.loads(result.stdout)
-    for volume in config["services"]["webserver"]["volumes"]:
-        if volume.get("target") == "/usr/src/paperless/consume":
-            return volume["source"]
+    try:
+        config = json.loads(result.stdout)
+        volumes = config["services"]["webserver"]["volumes"]
+        for volume in volumes:
+            if volume.get("target") == "/usr/src/paperless/consume":
+                return volume["source"]
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise RuntimeError(
+            f"malformed compose render for project {project!r}: {exc}") \
+            from exc
     raise RuntimeError(f"no consume volume rendered for project {project!r}")
 
 
@@ -127,23 +154,23 @@ def main(argv=None):
         if not sep or not name or not value:
             parser.error(f"--consume-dir-for expects NAME=PATH, got {item!r}")
         consume_for[name] = value
+    legacy = args.legacy_root
+    if legacy is None and args.render_project:
+        legacy = str(Path(args.compose_dir) / "consume")
     try:
         for project in args.render_project:
             candidates.append(render_consume_source(
                 args.compose_dir, project, files=args.compose_file,
                 env_file=args.env_file,
                 consume_dir=consume_for.get(project)))
+        for raw in candidates:
+            if str(raw).strip():
+                print(f"canonical: {canonicalize(raw, args.base)}")
+        errors = validate(candidates, legacy_root=legacy, base=args.base)
     except (RuntimeError, subprocess.SubprocessError, OSError, ValueError,
-            KeyError, json.JSONDecodeError) as exc:
+            KeyError, TypeError, AttributeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
-    for raw in candidates:
-        if str(raw).strip():
-            print(f"canonical: {canonicalize(raw, args.base)}")
-    legacy = args.legacy_root
-    if legacy is None and args.render_project:
-        legacy = str(Path(args.compose_dir) / "consume")
-    errors = validate(candidates, legacy_root=legacy, base=args.base)
     if errors:
         for error in errors:
             print(f"ERROR: {error}", file=sys.stderr)

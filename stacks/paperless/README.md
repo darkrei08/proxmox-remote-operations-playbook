@@ -31,7 +31,18 @@ entry point `python3 stacks/paperless/up.py -p <project>` (add
 `--consume-dir PATH` and `--also PATH` per already-running deployment).
 It renders the consume source and refuses duplicates (incl. symlink
 aliases), nested ancestor/descendant paths, and the legacy bare
-`consume/` root before compose runs, serialized by a file lock. The
+`consume/` root before compose runs. Render and startup share one
+compose command/env construction (ambient `PAPERLESS_CONSUME_DIR` is
+stripped, `--consume-dir` is passed through), so the validated path
+is the launched path; trailing arguments must start with `up`.
+Startup is serialized by a per-checkout file lock held through the
+whole `compose up` run (wait bound 1200 s, above the 180 s render +
+900 s up timeouts). Limits: `--also` must enumerate every
+already-running deployment (omitting one passes unchecked), two
+checkouts of this stack do not contend on the same lock, relative
+`--also` paths resolve against the stack directory, and
+canonicalization does not detect case-only aliases on
+case-insensitive filesystems or bind-mount aliases. The
 standalone `check_consume_paths.py --render-project ...` form remains
 for manual multi-project preflight. Trust boundary: an unrestricted
 shell/root operator can bypass these entry points with raw
