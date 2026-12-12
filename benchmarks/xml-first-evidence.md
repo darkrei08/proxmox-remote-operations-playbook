@@ -12,27 +12,44 @@ the organizer is XML-first around the derivative:
   the payload (`xml_first.original_sha256`) and in the derivative
   header. No byte of the original is modified or uploaded as-is.
 - Deterministic extraction (`extract_xml_fields`): namespace-
-  agnostic local-name lookup; FatturaPA fields numero, data,
-  totale_documento, descrizione, cedente, cessionario, root tag.
+  agnostic local-name lookup anchored to the FatturaPA schema
+  paths under `FatturaElettronicaBody` (empty decoy siblings are
+  skipped); FatturaPA fields numero, data, totale_documento,
+  causale, cedente, cessionario, root tag. Non-FatturaElettronica
+  roots yield no invoice fields and no `Fattura ...` title.
+  Field values are whitespace-collapsed and length-bounded so no
+  value can forge derivative header lines. Parsing reuses the
+  daticert hardened pattern (1 MiB cap, DOCTYPE/ENTITY scan,
+  `resolve_entities=False`, 500-element cap) before parse and on
+  openssl output.
 - `.p7m`: payload unwrapped with `openssl smime -verify -noverify`
-  (content extraction only, DER then SMIME). No signature trust is
-  claimed anywhere (strict DSS validation remains the separate
-  dss-service track). Extraction failure is recorded as an `error`
-  field in the derivative and payload, never silent.
+  (content extraction only, DER then SMIME). The derivative and
+  payload carry an explicit `signature: UNVERIFIED` marker; strict
+  DSS validation remains the separate dss-service track. Extraction
+  failure is recorded as an `error` field in the derivative and
+  payload (and `extraction_error` in the uploaded record), never
+  silent. The `xml_first` info is computed once and shared between
+  payload and upload (no recompute/TOCTOU divergence).
 - Derivative: fixed-order plain text (`.txt`, native Paperless
   ingestion), uploaded instead of the XML; metadata PATCH by IDs
   as for every other kind. Title becomes
   `Fattura <numero> del <data>` when both fields exist.
 - Poll fix bundled: xml-derivative uploads poll `filename_only`
   (first live run matched the previous document by identical title;
-  derivative filenames are the reliable key).
+  derivative filenames are the reliable key) and exclude document
+  IDs present before upload, so re-ingestion or same-stem inputs
+  cannot PATCH a pre-existing document.
 
 ## Evidence
 
-Unit (`tests/apt/test_pec_organizer.py`, 13 tests OK): field
-extraction on synthetic FatturaPA XML, deterministic derivative
-bytes + sha256 preservation, payload title/tags, garbage P7M and
-invalid XML error records, real openssl-signed P7M extraction.
+Unit (`tests/apt/test_pec_organizer.py`, 19 tests OK): anchored
+field extraction on synthetic FatturaPA XML (decoy/empty-sibling
+resistance, generic-root gating), whitespace/length sanitization,
+oversize/DOCTYPE error records, baseline-excluded poll, shared
+`extraction_error` surfacing, UNVERIFIED signature marker,
+deterministic derivative bytes + sha256 preservation, payload
+title/tags, garbage P7M and invalid XML error records, real
+openssl-signed P7M extraction.
 
 Live disposable (base stack, synthetic fixtures, teardown
 `down -v` verified): organizer `--file ... --synthetic --post`
