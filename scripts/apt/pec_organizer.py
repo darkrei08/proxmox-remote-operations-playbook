@@ -36,11 +36,15 @@ receipt present (payload still printed); 2 usage/IO.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import urllib.request
+import xml.etree.ElementTree as ET
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
@@ -57,6 +61,7 @@ SPEC.loader.exec_module(daticert)
 KIND_BY_EXT = {
     ".eml": ("email", "message/rfc822"),
     ".xml": ("xml", "application/xml"),
+    ".p7m": ("signed-xml", "application/pkcs7-mime"),
     ".pdf": ("pdf", "application/pdf"),
     ".txt": ("text", "text/plain"),
     ".md": ("markdown", "text/markdown"),
@@ -90,7 +95,8 @@ def build_generic_payload(path, *, synthetic=False):
         "kind": kind,
         "mime": mime,
         "document_type": {"email": "PEC", "pdf": "PDF", "word": "Word",
-                          "excel": "Excel", "image": "Image", "xml": "XML"}.get(kind, "Document"),
+                          "excel": "Excel", "image": "Image", "xml": "XML",
+                          "signed-xml": "XML"}.get(kind, "Document"),
         "tags": sorted(set(tags)),
         "source_file": str(path),
     }
@@ -245,32 +251,48 @@ def _wait_timeout_s():
         return 120.0
 
 
-def _find_document(base, token, *, original_filename=None, title=None, timeout_s=120.0):
+def _find_document(base, token, *, original_filename=None, title=None, timeout_s=120.0,
+                   filename_only=False, exclude_ids=frozenset()):
     """Poll GET /api/documents/ until a consumed doc matches, or None.
 
     Match keys (consumer is async, filename/title in the API may be
     the stored original name or the generated title): prefer exact
     original_file_name, then exact title, then newest document.
-    Poll interval 3s, bounded by timeout_s (0 = single check).
+    Docs whose id is in exclude_ids (present before upload) never
+    match, so a re-ingested or same-stem derivative cannot PATCH a
+    pre-existing document. Poll interval 3s, bounded by timeout_s
+    (0 = single check).
     """
     import time as _time
     deadline = _time.monotonic() + max(0.0, timeout_s)
     last = None
     while True:
         listing = _api(base, token, "GET", "/api/documents/?page=1&page_size=25")
-        results = listing.get("results", []) if isinstance(listing, dict) else []
+        results = [d for d in (listing.get("results", []) if isinstance(listing, dict) else [])
+                   if d.get("id") not in exclude_ids]
         last = results or last
         for doc in results:
             if original_filename and doc.get("original_file_name") == original_filename:
                 return doc
-        for doc in results:
-            if title and doc.get("title") == title:
-                return doc
+        if not filename_only:
+            for doc in results:
+                if title and doc.get("title") == title:
+                    return doc
         if results and original_filename is None and title is None:
             return results[0]
         if _time.monotonic() >= deadline:
             return None
         _time.sleep(3)
+
+
+def _document_ids(base, token):
+    """IDs of documents present now (pre-upload baseline); empty on failure."""
+    try:
+        listing = _api(base, token, "GET", "/api/documents/?page=1&page_size=25")
+    except Exception:
+        return frozenset()
+    results = listing.get("results", []) if isinstance(listing, dict) else []
+    return frozenset(d.get("id") for d in results if d.get("id") is not None)
 
 
 def apply_metadata(base, token, doc_id, payload, *, tag_ids, corr_id, dt_id):
@@ -283,14 +305,193 @@ def apply_metadata(base, token, doc_id, payload, *, tag_ids, corr_id, dt_id):
     return _api(base, token, "PATCH", f"/api/documents/{doc_id}/", body)
 
 
-XML_UNSUPPORTED_REASON = (
-    "Paperless rejects XML documents at upload (measured HTTP 400: "
-    "'File type text/xml not supported'); XML stays a parsed record "
-    "via daticert/XML tooling, never a Paperless document."
-)
+# --- XML-first ingestion (2026-12-12): Paperless rejects raw XML at
+# upload (measured HTTP 400 'File type text/xml not supported'), so
+# the organizer preserves the original bytes (sha256 recorded here
+# and in the derivative header), extracts fields deterministically,
+# and uploads a generated plain-text derivative that the native
+# consumer ingests. Extraction never trusts signatures: P7M payload
+# is unwrapped with openssl -noverify (content extraction only).
 
 
-def post_attachments(base, token, eml_path, payload):
+# Bounds mirror daticert_parser (the sibling hardened XML path):
+# same byte/element caps, DOCTYPE/ENTITY scan, resolve_entities=False.
+XML_MAX_BYTES = daticert.DEFAULT_MAX_BYTES
+XML_MAX_ELEMENTS = daticert.DEFAULT_MAX_ELEMENTS
+_XML_FIELD_LIMITS = {"numero": 64, "data": 64, "totale_documento": 64,
+                     "cedente": 200, "cessionario": 200, "causale": 500}
+
+
+def _local(tag):
+    return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
+
+
+def _clean(value, limit=200):
+    """Collapse whitespace (no forged derivative lines) and truncate."""
+    return " ".join(str(value).split())[:limit] or None
+
+
+def _path_text(root, *path_locals):
+    """Text at an anchored direct-children path (local names).
+
+    Collects every matching child per level and returns the first
+    non-empty final text, so decoys elsewhere in the document and
+    empty sibling elements cannot shadow the real field.
+    """
+    current = [root]
+    for name in path_locals:
+        nxt = [cand for node in current for cand in list(node)
+               if _local(cand.tag) == name]
+        if not nxt:
+            return None
+        current = nxt
+    for node in current:
+        text = _clean(node.text or "", 500)
+        if text:
+            return text
+    return None
+
+
+def _parse_xml(data):
+    """Hardened parse (daticert pattern): size, DOCTYPE scan, entity cap."""
+    if len(data) > XML_MAX_BYTES:
+        raise ValueError(f"xml_too_large: {len(data)} > {XML_MAX_BYTES} bytes")
+    upper = data.upper()
+    if any(pattern in upper for pattern in daticert._DOCTYPE_ENTITY_PATTERNS):
+        raise ValueError("xml_doctype_or_entity_forbidden")
+    try:
+        parser = ET.XMLParser(resolve_entities=False)  # type: ignore[call-arg]
+    except TypeError:
+        parser = ET.XMLParser()
+    root = ET.fromstring(data, parser=parser)
+    if sum(1 for _ in root.iter()) > XML_MAX_ELEMENTS:
+        raise ValueError(f"xml_too_many_elements: > {XML_MAX_ELEMENTS}")
+    return root
+
+
+def extract_xml_fields(data):
+    """Anchored FatturaPA extraction (namespace-agnostic local names).
+
+    Only FatturaElettronica roots yield fields, taken from their
+    schema paths under FatturaElettronicaBody; other roots return
+    just the root tag, so generic XML is never mistitled.
+    """
+    root = _parse_xml(data)
+    fields = {"root": _local(root.tag)}
+    if fields["root"] != "FatturaElettronica":
+        return fields
+    body = ("FatturaElettronicaBody",)
+    doc = body + ("DatiGenerali", "DatiGeneraliDocumento")
+    wanted = {
+        "numero": doc + ("Numero",),
+        "data": doc + ("Data",),
+        "totale_documento": doc + ("TotaleDocumento",),
+        "causale": doc + ("Causale",),
+        "cedente": body + ("CedentePrestatore", "DatiAnagrafici", "Denominazione"),
+        "cessionario": body + ("CessionarioCommittente", "DatiAnagrafici", "Denominazione"),
+    }
+    for key, path_locals in wanted.items():
+        value = _path_text(root, *path_locals)
+        if value:
+            fields[key] = _clean(value, _XML_FIELD_LIMITS.get(key, 200))
+    return fields
+
+
+SIGNATURE_UNVERIFIED = "UNVERIFIED (content extraction only, openssl -noverify; no trust claim)"
+
+
+def extract_p7m_payload(data):
+    """Unwrap a CMS/P7M payload via openssl (no trust verification)."""
+    if len(data) > XML_MAX_BYTES:
+        raise ValueError(f"p7m_too_large: {len(data)} > {XML_MAX_BYTES} bytes")
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / "in.p7m"
+        dst = Path(td) / "out.xml"
+        src.write_bytes(data)
+        last_err = ""
+        for inform in ("DER", "SMIME"):
+            proc = subprocess.run(
+                ["openssl", "smime", "-verify", "-noverify", "-inform", inform,
+                 "-in", str(src), "-out", str(dst)],
+                capture_output=True, text=True, timeout=60)
+            if proc.returncode == 0 and dst.exists():
+                payload = dst.read_bytes()
+                if len(payload) > XML_MAX_BYTES:
+                    raise ValueError(f"p7m_payload_too_large: {len(payload)} > {XML_MAX_BYTES} bytes")
+                return payload
+            last_err = _clean(proc.stderr or proc.stdout, 200) or ""
+        raise ValueError(f"openssl p7m extraction failed: {last_err}")
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def xml_first_info(path):
+    """Preservation + extraction record and deterministic derivative."""
+    src = Path(path)
+    kind, _mime = classify_document(path)
+    size = src.stat().st_size
+    info = {
+        "kind": kind,
+        "derivative_filename": src.stem + ".txt",
+        "size": size,
+    }
+    if kind == "signed-xml":
+        info["signature"] = SIGNATURE_UNVERIFIED
+    if size > XML_MAX_BYTES:
+        info["sha256"] = _sha256_file(src)
+        fields = {"error": f"xml_too_large: {size} > {XML_MAX_BYTES} bytes"}
+    else:
+        data = src.read_bytes()
+        info["sha256"] = hashlib.sha256(data).hexdigest()
+        try:
+            xml_data = extract_p7m_payload(data) if kind == "signed-xml" else data
+            fields = extract_xml_fields(xml_data)
+        except Exception as exc:  # recorded in derivative, never silent
+            fields = {"error": _clean(f"{type(exc).__name__}: {exc}", 300)}
+    info["fields"] = fields
+    lines = [
+        "XML-FIRST DERIVATIVE (original preserved separately)",
+        f"source: {_clean(src.name, 200)}",
+        f"sha256: {info['sha256']}",
+        f"kind: {kind}",
+    ]
+    if kind == "signed-xml":
+        lines.append(f"signature: {SIGNATURE_UNVERIFIED}")
+    for key in ("root", "numero", "data", "cedente", "cessionario",
+                "totale_documento", "causale", "error"):
+        if key in fields:
+            lines.append(f"{key}: {fields[key]}")
+    info["derivative_bytes"] = ("\n".join(lines) + "\n").encode("utf-8")
+    return info
+
+
+def build_xml_payload(path, *, synthetic=False, info=None):
+    """Payload from a pre-computed xml_first_info (shared with --post)."""
+    payload = build_generic_payload(path, synthetic=synthetic)
+    info = info if info is not None else xml_first_info(path)
+    fields = info["fields"]
+    if fields.get("root") == "FatturaElettronica" and fields.get("numero") and fields.get("data"):
+        payload["title"] = f"Fattura {fields['numero']} del {fields['data']}"
+    payload["tags"] = sorted(set(payload["tags"] + ["xml-first"]))
+    payload["xml_first"] = {
+        "original_sha256": info["sha256"],
+        "original_size": info["size"],
+        "derivative_filename": info["derivative_filename"],
+        "fields": fields,
+    }
+    if info["kind"] == "signed-xml":
+        payload["xml_first"]["signature"] = SIGNATURE_UNVERIFIED
+        payload["xml_first"]["signature_unverified"] = True
+    return payload
+
+
+def post_attachments(base, token, eml_path, payload, *, xml_info=None):
     """Upload documents via Paperless post_document, metadata by IDs.
 
     PEC path: the raw .eml is uploaded FIRST (operator direction:
@@ -321,18 +522,27 @@ def post_attachments(base, token, eml_path, payload):
         with urllib.request.urlopen(req, timeout=120) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
+    # Baseline before any upload: xml-derivative poll excludes these
+    # IDs so re-ingestion/same-stem cannot PATCH a pre-existing doc.
+    baseline_ids = _document_ids(base, token)
     created = []
     src = payload.get("source_file")
     if src and Path(src).exists() and classify_document(src)[0] != "email":
         kind, mime = classify_document(src)
-        if kind == "xml":
-            return {"tasks": [{"filename": Path(src).name, "kind": kind,
-                               "state": "unsupported_by_paperless",
-                               "reason": XML_UNSUPPORTED_REASON}],
-                    "tag_ids": tag_ids, "correspondent_id": corr_id,
-                    "document_type_id": dt_id, "metadata_patch": []}
-        created.append({"task": _upload(Path(src).name, Path(src).read_bytes(), mime),
-                        "filename": Path(src).name, "kind": kind})
+        if kind in ("xml", "signed-xml"):
+            info = xml_info if xml_info is not None else xml_first_info(src)
+            item = {"task": _upload(info["derivative_filename"],
+                                    info["derivative_bytes"], "text/plain"),
+                    "filename": info["derivative_filename"],
+                    "source_filename": Path(src).name,
+                    "kind": "xml-derivative",
+                    "original_sha256": info["sha256"]}
+            if info["fields"].get("error"):
+                item["extraction_error"] = info["fields"]["error"]
+            created.append(item)
+        else:
+            created.append({"task": _upload(Path(src).name, Path(src).read_bytes(), mime),
+                            "filename": Path(src).name, "kind": kind})
     else:
         raw = Path(eml_path).read_bytes()
         created.append({"task": _upload(Path(eml_path).name, raw, "message/rfc822"),
@@ -343,19 +553,24 @@ def post_attachments(base, token, eml_path, payload):
     patched = []
     timeout_s = _wait_timeout_s()
     for item in created:
+        is_xml_derivative = item.get("kind") == "xml-derivative"
         doc = _find_document(base, token, original_filename=item.get("filename"),
-                             title=payload.get("title"), timeout_s=timeout_s)
+                             title=payload.get("title"), timeout_s=timeout_s,
+                             filename_only=is_xml_derivative,
+                             exclude_ids=baseline_ids if is_xml_derivative else frozenset())
+        record = {"filename": item.get("filename")}
+        if item.get("extraction_error"):
+            record["extraction_error"] = item["extraction_error"]
         if doc is None:
-            patched.append({"filename": item.get("filename"), "state": "not_consumed"})
+            patched.append({**record, "state": "not_consumed"})
             continue
         try:
             apply_metadata(base, token, doc["id"], payload,
                            tag_ids=tag_ids, corr_id=corr_id, dt_id=dt_id)
-            patched.append({"filename": item.get("filename"), "state": "patched",
-                            "document_id": doc["id"]})
+            patched.append({**record, "state": "patched", "document_id": doc["id"]})
         except Exception as exc:  # recorded, upload verdict stays visible
-            patched.append({"filename": item.get("filename"), "state": "patch_failed",
-                            "document_id": doc["id"], "error": f"{type(exc).__name__}: {exc}"[:200]})
+            patched.append({**record, "state": "patch_failed", "document_id": doc["id"],
+                            "error": _clean(f"{type(exc).__name__}: {exc}", 200)})
     return {"tasks": created, "tag_ids": tag_ids,
             "correspondent_id": corr_id, "document_type_id": dt_id,
             "metadata_patch": patched}
@@ -373,8 +588,13 @@ def main(argv=None):
     ap.add_argument("--llm-url", default=None,
                     help="local LLM base URL, e.g. http://127.0.0.1:11434 (key from LOCAL_LLM_API_KEY)")
     args = ap.parse_args(argv)
+    xml_info = None
     if args.file:
-        payload = build_generic_payload(args.file, synthetic=args.synthetic)
+        if classify_document(args.file)[0] in ("xml", "signed-xml"):
+            xml_info = xml_first_info(args.file)
+            payload = build_xml_payload(args.file, synthetic=args.synthetic, info=xml_info)
+        else:
+            payload = build_generic_payload(args.file, synthetic=args.synthetic)
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         if not args.post:
             return 0
@@ -383,7 +603,7 @@ def main(argv=None):
         if not base or not token:
             print(json.dumps({"error": "PAPERLESS_BASE_URL/PAPERLESS_API_TOKEN unset"}))
             return 2
-        print(json.dumps({"uploaded": post_attachments(base, token, args.file, payload)}))
+        print(json.dumps({"uploaded": post_attachments(base, token, args.file, payload, xml_info=xml_info)}))
         return 0
     if not args.original:
         ap.error("original PEC .eml required unless --file is given")

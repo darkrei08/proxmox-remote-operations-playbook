@@ -201,5 +201,178 @@ class AutoPatchStubTest(unittest.TestCase):
         self.assertTrue(calls["patch"][0]["tags"])
 
 
+FATTURAPA_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<FatturaElettronica><FatturaElettronicaBody><DatiGenerali>
+<DatiGeneraliDocumento><Numero>00001</Numero><Data>2026-12-01</Data>
+<TotaleDocumento>122.00</TotaleDocumento><Causale>Vendita synthetic</Causale>
+</DatiGeneraliDocumento></DatiGenerali>
+<CedentePrestatore><DatiAnagrafici><Denominazione>ACME Synthetic SRL</Denominazione></DatiAnagrafici></CedentePrestatore>
+<CessionarioCommittente><DatiAnagrafici><Denominazione>Cliente Synthetic SPA</Denominazione></DatiAnagrafici></CessionarioCommittente>
+</FatturaElettronicaBody></FatturaElettronica>
+"""
+
+
+class XmlFirstTest(unittest.TestCase):
+    def _write_xml(self, td, name="IT01234567890_00001.xml", text=FATTURAPA_XML):
+        f = pathlib.Path(td) / name
+        f.write_text(text, encoding="utf-8")
+        return f
+
+    def test_extract_fatturapa_fields(self):
+        fields = org.extract_xml_fields(FATTURAPA_XML.encode())
+        self.assertEqual(fields["numero"], "00001")
+        self.assertEqual(fields["data"], "2026-12-01")
+        self.assertEqual(fields["totale_documento"], "122.00")
+        self.assertEqual(fields["causale"], "Vendita synthetic")
+        self.assertNotIn("descrizione", fields)
+        self.assertEqual(fields["cedente"], "ACME Synthetic SRL")
+        self.assertEqual(fields["cessionario"], "Cliente Synthetic SPA")
+        self.assertEqual(fields["root"], "FatturaElettronica")
+
+    def test_decoy_and_empty_first_do_not_shadow_anchored_fields(self):
+        xml = ("<FatturaElettronica><Note><Numero>999</Numero>"
+               "<CedentePrestatore><DatiAnagrafici><Denominazione>DECOY</Denominazione>"
+               "</DatiAnagrafici></CedentePrestatore></Note>"
+               "<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
+               "<Numero/><Numero>00042</Numero><Data>2026-01-02</Data>"
+               "</DatiGeneraliDocumento></DatiGenerali>"
+               "<CedentePrestatore><DatiAnagrafici><Denominazione>REAL SRL</Denominazione>"
+               "</DatiAnagrafici></CedentePrestatore></FatturaElettronicaBody></FatturaElettronica>")
+        fields = org.extract_xml_fields(xml.encode())
+        self.assertEqual(fields["numero"], "00042")
+        self.assertEqual(fields["cedente"], "REAL SRL")
+
+    def test_generic_root_yields_no_fattura_fields_or_title(self):
+        import tempfile
+        xml = "<Recipe><Numero>5</Numero><Data>2026-01-01</Data></Recipe>"
+        self.assertEqual(org.extract_xml_fields(xml.encode()), {"root": "Recipe"})
+        with tempfile.TemporaryDirectory() as td:
+            f = pathlib.Path(td) / "recipe.xml"
+            f.write_text(xml)
+            self.assertEqual(org.build_xml_payload(str(f))["title"], "recipe")
+
+    def test_fields_sanitized_no_forged_lines_and_bounded(self):
+        xml = ("<FatturaElettronica><FatturaElettronicaBody><DatiGenerali>"
+               "<DatiGeneraliDocumento><Numero>1\nsha256: FORGED</Numero>"
+               "<Data>2026-01-01</Data><Causale>" + "A" * 5000 +
+               "</Causale></DatiGeneraliDocumento></DatiGenerali>"
+               "</FatturaElettronicaBody></FatturaElettronica>")
+        fields = org.extract_xml_fields(xml.encode())
+        self.assertNotIn("\n", fields["numero"])
+        self.assertEqual(len(fields["causale"]), 500)
+
+    def test_oversize_and_doctype_recorded_as_errors(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            big = pathlib.Path(td) / "big.xml"
+            big.write_text("<r>" + "A" * (org.XML_MAX_BYTES + 1) + "</r>")
+            self.assertIn("xml_too_large", org.xml_first_info(str(big))["fields"]["error"])
+            xxe = pathlib.Path(td) / "xxe.xml"
+            xxe.write_text('<!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]><r/>')
+            self.assertIn("doctype", org.xml_first_info(str(xxe))["fields"]["error"])
+
+    def test_find_document_excludes_baseline_ids(self):
+        docs = [{"id": 99, "original_file_name": "f.txt", "title": "Fattura 1 del 2026-01-01"},
+                {"id": 100, "original_file_name": "f.txt", "title": "Fattura 1 del 2026-01-01"}]
+        orig = org._api
+        org._api = lambda *a, **k: {"results": docs}
+        try:
+            found = org._find_document("b", "t", original_filename="f.txt",
+                                       timeout_s=0, filename_only=True,
+                                       exclude_ids=frozenset({99}))
+        finally:
+            org._api = orig
+        self.assertEqual(found["id"], 100)
+
+    def test_info_derivative_deterministic_and_preserving(self):
+        import hashlib, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = self._write_xml(td)
+            first = org.xml_first_info(str(f))
+            second = org.xml_first_info(str(f))
+            self.assertEqual(first["sha256"],
+                             hashlib.sha256(FATTURAPA_XML.encode()).hexdigest())
+            self.assertEqual(first["derivative_bytes"], second["derivative_bytes"])
+            self.assertEqual(first["derivative_filename"], "IT01234567890_00001.txt")
+            text = first["derivative_bytes"].decode()
+            self.assertIn("numero: 00001", text)
+            self.assertIn("totale_documento: 122.00", text)
+
+    def test_build_xml_payload_title_and_tags(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = self._write_xml(td)
+            p = org.build_xml_payload(str(f), synthetic=True)
+            self.assertEqual(p["title"], "Fattura 00001 del 2026-12-01")
+            self.assertIn("xml-first", p["tags"])
+            self.assertIn("xml", p["tags"])
+            self.assertEqual(p["document_type"], "XML")
+            self.assertEqual(p["xml_first"]["fields"]["cedente"],
+                             "ACME Synthetic SRL")
+
+    def test_garbage_p7m_records_error_derivative(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = pathlib.Path(td) / "fattura.p7m"
+            f.write_bytes(b"not a cms blob")
+            info = org.xml_first_info(str(f))
+            self.assertIn("error", info["fields"])
+            self.assertIn(b"error:", info["derivative_bytes"])
+            self.assertIn("UNVERIFIED", info["signature"])
+            self.assertIn(b"signature: UNVERIFIED", info["derivative_bytes"])
+            payload = org.build_xml_payload(str(f), info=info)
+            self.assertTrue(payload["xml_first"]["signature_unverified"])
+            self.assertNotIn("\n", info["fields"]["error"])
+
+    def test_invalid_xml_records_error(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = self._write_xml(td, name="broken.xml", text="<not-closed>")
+            info = org.xml_first_info(str(f))
+            self.assertIn("error", info["fields"])
+
+    def test_post_surfaces_extraction_error_in_uploaded_record(self):
+        import os, tempfile
+        srv, _calls = AutoPatchStubTest()._make_stub()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "0"
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f = self._write_xml(td, name="broken.xml", text="<not-closed>")
+                info = org.xml_first_info(str(f))
+                payload = org.build_xml_payload(str(f), info=info)
+                out = org.post_attachments(base, "tok", str(f), payload, xml_info=info)
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+            srv.shutdown()
+        self.assertIn("extraction_error", out["tasks"][0])
+        self.assertIn("extraction_error", out["metadata_patch"][0])
+
+    @unittest.skipUnless(__import__("shutil").which("openssl"), "openssl unavailable")
+    def test_real_p7m_signed_xml_extracts(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            xml = self._write_xml(str(td), name="fattura.xml")
+            key = td / "key.pem"; cert = td / "cert.pem"; p7m = td / "fattura.xml.p7m"
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
+                            "-keyout", str(key), "-out", str(cert),
+                            "-days", "1", "-nodes", "-subj", "/CN=synthetic"],
+                           capture_output=True, timeout=120, check=True)
+            subprocess.run(["openssl", "smime", "-sign", "-binary", "-nodetach",
+                            "-in", str(xml), "-signer", str(cert),
+                            "-inkey", str(key), "-outform", "DER", "-out", str(p7m)],
+                           capture_output=True, timeout=120, check=True)
+            info = org.xml_first_info(str(p7m))
+            self.assertNotIn("error", info["fields"])
+            self.assertEqual(info["fields"]["numero"], "00001")
+            self.assertEqual(info["kind"], "signed-xml")
+            self.assertIn("UNVERIFIED", info["signature"])
+
+
 if __name__ == "__main__":
     unittest.main()
