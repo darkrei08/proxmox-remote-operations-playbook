@@ -1,0 +1,28 @@
+# Full APT pipeline stack (operator direction 2026-12-12): every
+# document readable end-to-end in one disposable deployment.
+#
+# Layering (compose files applied in this order):
+#   compose.yaml                  webserver/db/broker, OCR Tesseract ita+eng
+#   compose.offline-usable.yaml   backend internal (data path) + frontend loopback
+#   compose.email.yaml            Tika + Gotenberg (mail -> PDF/text), backend-only
+#   compose.apt-pipeline.yaml     local LLM stub, backend-only
+#   compose.apt-full.yaml         this file: attaches tika/gotenberg to backend
+#
+# Usage:
+#   docker compose -f compose.yaml -f compose.offline-usable.yaml \
+#     -f compose.email.yaml -f compose.apt-pipeline.yaml \
+#     -f compose.apt-full.yaml up -d
+#
+# Honest limits (measured): external OCR/metadata plugins
+# (flobernd PaddleOCR, paperless-ai, paperless-gpt, toweosp mail
+# parser) stay BENCHMARK-gated per WF-03/WF-16 and are NOT installed
+# here; OCR baseline is the in-image Tesseract/OCRmyPDF path. Raw
+# .eml consumption requires tika+gotenberg from compose.email.yaml.
+# XML upload is rejected by Paperless itself (text/xml not supported).
+services:
+  tika:
+    networks:
+      - backend
+  gotenberg:
+    networks:
+      - backend
