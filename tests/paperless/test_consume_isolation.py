@@ -130,5 +130,82 @@ class ConsumeRenderTest(unittest.TestCase):
                 f"{files}: unexpected consume source {source}")
 
 
+class OverlapUnitTest(unittest.TestCase):
+    def test_nested_both_directions_rejected(self):
+        for paths in (["/srv/consume/alpha", "/srv/consume/alpha/beta"],
+                      ["/srv/consume/alpha/beta", "/srv/consume/alpha"]):
+            errors = mod.validate(paths)
+            self.assertTrue(any("nested" in e for e in errors), errors)
+
+    def test_distinct_siblings_pass(self):
+        self.assertEqual(mod.validate(
+            ["/srv/consume/alpha", "/srv/consume/beta",
+             "/srv/consume/alpha2"]), [])
+
+    def test_symlink_parent_alias_nested_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            real = Path(td) / "real"
+            (real / "child").mkdir(parents=True)
+            alias = Path(td) / "alias"
+            alias.symlink_to(real, target_is_directory=True)
+            errors = mod.validate([str(alias / "child"), str(real)])
+            self.assertTrue(any("nested" in e for e in errors), errors)
+
+    def test_cli_nested_rc2(self):
+        result = subprocess.run(
+            [sys.executable, str(PREFLIGHT), "/srv/a", "/srv/a/b"],
+            capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("nested", result.stderr)
+
+
+@unittest.skipUnless(shutil.which("docker"), "docker compose unavailable")
+class RenderModeTest(unittest.TestCase):
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, str(PREFLIGHT), *args],
+                              capture_output=True, text=True, timeout=180)
+
+    def test_render_two_projects_disjoint_rc0(self):
+        result = self.run_cli("--render-project", "alpha",
+                              "--render-project", "beta")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_render_nested_explicit_rc2(self):
+        with tempfile.TemporaryDirectory() as td:
+            result = self.run_cli(
+                "--render-project", "alpha",
+                "--consume-dir-for", f"alpha={td}/a",
+                "--render-project", "beta",
+                "--consume-dir-for", f"beta={td}/a/b")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("nested", result.stderr)
+
+
+class UpEntryPointTest(unittest.TestCase):
+    UP = STACK / "up.py"
+
+    def run_up(self, *args):
+        return subprocess.run([sys.executable, str(self.UP), *args],
+                              capture_output=True, text=True, timeout=180)
+
+    def tearDown(self):
+        (STACK / ".consume-preflight.lock").unlink(missing_ok=True)
+
+    def test_missing_project_fails_closed(self):
+        self.assertEqual(self.run_up().returncode, 2)
+
+    def test_invalid_project_fails_closed(self):
+        result = self.run_up("-p", "../escape")
+        self.assertEqual(result.returncode, 2)
+
+    @unittest.skipUnless(shutil.which("docker"), "docker compose unavailable")
+    def test_duplicate_also_refused_before_compose(self):
+        derived = mod.canonicalize(STACK / "consume" / "alpha")
+        result = self.run_up("-p", "alpha", "--also", str(derived),
+                             "--", "up", "-d")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("duplicate", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

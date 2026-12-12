@@ -8,3 +8,4 @@
 # Consumption directory contents are local documents, never committed.
 consume/*
 !consume/.gitkeep
+.consume-preflight.lock

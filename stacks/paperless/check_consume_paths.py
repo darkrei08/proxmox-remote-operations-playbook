@@ -16,6 +16,9 @@ Exit: 0 all paths valid and distinct; 2 any error (reasons on stderr).
 from __future__ import annotations
 
 import argparse
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -49,29 +52,103 @@ def validate(paths, *, legacy_root=None, base=None):
                 f"(from {seen[canonical]!r} and {str(raw)!r})")
         else:
             seen[canonical] = str(raw)
+    canonicals = list(seen)
+    for i, first in enumerate(canonicals):
+        for second in canonicals[i + 1:]:
+            if first.is_relative_to(second):
+                errors.append(
+                    f"nested consume paths overlap: {first} inside {second}")
+            elif second.is_relative_to(first):
+                errors.append(
+                    f"nested consume paths overlap: {second} inside {first}")
     return errors
+
+
+def render_consume_source(compose_dir, project, files=None,
+                          env_file=None, consume_dir=None):
+    """Render one project's consume host source via compose config.
+
+    Fail-closed: raises RuntimeError on any render/parse problem.
+    Only placeholder env files are used by the test suite; values of
+    secrets are never printed (render output is parsed in-process).
+    """
+    compose_dir = Path(compose_dir)
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("PAPERLESS_CONSUME_DIR", "COMPOSE_PROJECT_NAME")}
+    if consume_dir is not None:
+        env["PAPERLESS_CONSUME_DIR"] = str(consume_dir)
+    cmd = ["docker", "compose", "-p", project,
+           "--env-file", str(env_file or compose_dir / ".env.example")]
+    for name in files or ["compose.yaml"]:
+        cmd += ["-f", str(compose_dir / name)]
+    cmd += ["config", "--format", "json"]
+    result = subprocess.run(cmd, capture_output=True, text=True,
+                            timeout=180, env=env, cwd=str(compose_dir))
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"compose render failed for project {project!r} "
+            f"(rc={result.returncode}): {result.stderr.strip()[:300]}")
+    config = json.loads(result.stdout)
+    for volume in config["services"]["webserver"]["volumes"]:
+        if volume.get("target") == "/usr/src/paperless/consume":
+            return volume["source"]
+    raise RuntimeError(f"no consume volume rendered for project {project!r}")
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Refuse duplicate/ambiguous Paperless consume paths.")
-    parser.add_argument("paths", nargs="+", metavar="PATH",
+    parser.add_argument("paths", nargs="*", metavar="PATH",
                         help="candidate consume directory per deployment")
     parser.add_argument("--legacy-root", default=None,
                         help="legacy shared consume dir to refuse exactly")
     parser.add_argument("--base", default=None,
                         help="base for relative paths (default: cwd)")
+    parser.add_argument("--render-project", action="append", default=[],
+                        metavar="NAME",
+                        help="render this compose project's consume source")
+    parser.add_argument("--compose-dir",
+                        default=str(Path(__file__).resolve().parent),
+                        help="stack directory for renders")
+    parser.add_argument("--compose-file", action="append", default=None,
+                        metavar="FILE", help="compose file (repeatable)")
+    parser.add_argument("--env-file", default=None,
+                        help="env file for renders (default .env.example)")
+    parser.add_argument("--consume-dir-for", action="append", default=[],
+                        metavar="NAME=PATH",
+                        help="explicit PAPERLESS_CONSUME_DIR per rendered project")
     args = parser.parse_args(argv)
-    for raw in args.paths:
+    if not args.paths and not args.render_project:
+        parser.error("give at least one PATH or --render-project")
+    candidates = list(args.paths)
+    consume_for = {}
+    for item in args.consume_dir_for:
+        name, sep, value = item.partition("=")
+        if not sep or not name or not value:
+            parser.error(f"--consume-dir-for expects NAME=PATH, got {item!r}")
+        consume_for[name] = value
+    try:
+        for project in args.render_project:
+            candidates.append(render_consume_source(
+                args.compose_dir, project, files=args.compose_file,
+                env_file=args.env_file,
+                consume_dir=consume_for.get(project)))
+    except (RuntimeError, subprocess.SubprocessError, OSError, ValueError,
+            KeyError, json.JSONDecodeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    for raw in candidates:
         if str(raw).strip():
             print(f"canonical: {canonicalize(raw, args.base)}")
-    errors = validate(args.paths, legacy_root=args.legacy_root,
-                      base=args.base)
+    legacy = args.legacy_root
+    if legacy is None and args.render_project:
+        legacy = str(Path(args.compose_dir) / "consume")
+    errors = validate(candidates, legacy_root=legacy, base=args.base)
     if errors:
         for error in errors:
             print(f"ERROR: {error}", file=sys.stderr)
         return 2
-    print(f"consume paths OK: {len(args.paths)} distinct")
+    print(f"consume paths OK: {len(candidates)} distinct")
     return 0
 
 
