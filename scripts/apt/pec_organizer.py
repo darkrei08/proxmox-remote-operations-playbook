@@ -309,7 +309,7 @@ def apply_metadata(base, token, doc_id, payload, *, tag_ids, corr_id, dt_id):
 # upload (measured HTTP 400 'File type text/xml not supported'), so
 # the organizer preserves the original bytes (sha256 recorded here
 # and in the derivative header), extracts fields deterministically,
-# and uploads a generated plain-text derivative that the native
+# and uploads a generated PDF derivative that the native
 # consumer ingests. Extraction never trusts signatures: P7M payload
 # is unwrapped with openssl -noverify (content extraction only).
 
