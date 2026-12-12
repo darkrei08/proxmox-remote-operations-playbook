@@ -55,11 +55,15 @@ jobs:
       - name: YAML validation
         run: |
           python3 - <<'PY'
-          import subprocess, yaml
+          import re, subprocess, yaml
           files = subprocess.check_output(['git', 'ls-files', '*.yml', '*.yaml'], text=True).split()
           for f in files:
               with open(f, encoding='utf-8') as fh:
-                  list(yaml.safe_load_all(fh))
+                  # Compose merge tags (!override/!reset) are spec-valid
+                  # but unknown to PyYAML; strip the tag token (keeping
+                  # newlines) so structure validation still parses.
+                  text = re.sub(r'!(?:override|reset)(?=\s)', '', fh.read())
+                  list(yaml.safe_load_all(text))
           print(f'PASS: {len(files)} YAML files')
           PY
 
