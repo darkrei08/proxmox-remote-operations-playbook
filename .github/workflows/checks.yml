@@ -62,7 +62,7 @@ jobs:
                   # Compose merge tags (!override/!reset) are spec-valid
                   # but unknown to PyYAML; strip the tag token (keeping
                   # newlines) so structure validation still parses.
-                  text = re.sub(r'!(?:override|reset)(?=[ \t])', '', fh.read())
+                  text = re.sub(r'!(?:override|reset)(?=\s)', '', fh.read())
                   list(yaml.safe_load_all(text))
           print(f'PASS: {len(files)} YAML files')
           PY
