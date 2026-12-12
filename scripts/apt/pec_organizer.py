@@ -431,6 +431,60 @@ def _sha256_file(path):
     return digest.hexdigest()
 
 
+def _pdf_escape(text):
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def render_pdf_derivative(text):
+    """Deterministic minimal text PDF (no timestamps/IDs/metadata)."""
+    wrapped = []
+    for raw in text.splitlines():
+        line = raw
+        while len(line) > 92:
+            cut = line.rfind(" ", 0, 93)
+            if cut <= 0:
+                wrapped.append(line[:92])
+                line = line[92:]
+                continue
+            wrapped.append(line[:cut])
+            line = line[cut + 1:]
+        wrapped.append(line)
+    pages = [wrapped[i:i + 48] for i in range(0, max(1, len(wrapped)), 48)]
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        (f"<< /Type /Pages /Kids ["
+         + " ".join(f"{4 + 2 * i} 0 R" for i in range(len(pages)))
+         + f"] /Count {len(pages)} >>").encode(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
+        b"/Encoding /WinAnsiEncoding >>",
+    ]
+    for i, page_lines in enumerate(pages):
+        stream_lines = [b"BT /F1 11 Tf 14 TL 50 790 Td"]
+        for line in page_lines:
+            safe = _pdf_escape(line).encode("cp1252", errors="replace")
+            stream_lines.append(b"(" + safe + b") Tj T*")
+        stream_lines.append(b"ET")
+        stream = b"\n".join(stream_lines)
+        objects.append(
+            (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+             f"/Contents {5 + 2 * i} 0 R "
+             f"/Resources << /Font << /F1 3 0 R >> >> >>").encode())
+        objects.append(b"<< /Length " + str(len(stream)).encode()
+                       + b" >>\nstream\n" + stream + b"\nendstream")
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for idx, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{idx} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += (f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+            f"startxref\n{xref}\n%%EOF\n").encode()
+    return bytes(out)
+
+
 def xml_first_info(path):
     """Preservation + extraction record and deterministic derivative."""
     src = Path(path)
@@ -438,7 +492,7 @@ def xml_first_info(path):
     size = src.stat().st_size
     info = {
         "kind": kind,
-        "derivative_filename": src.stem + ".txt",
+        "derivative_filename": src.stem + ".pdf",
         "size": size,
     }
     if kind == "signed-xml":
@@ -467,7 +521,9 @@ def xml_first_info(path):
                 "totale_documento", "causale", "error"):
         if key in fields:
             lines.append(f"{key}: {fields[key]}")
-    info["derivative_bytes"] = ("\n".join(lines) + "\n").encode("utf-8")
+    info["derivative_text"] = "\n".join(lines) + "\n"
+    info["derivative_bytes"] = render_pdf_derivative(info["derivative_text"])
+    info["derivative_mime"] = "application/pdf"
     return info
 
 
@@ -532,7 +588,8 @@ def post_attachments(base, token, eml_path, payload, *, xml_info=None):
         if kind in ("xml", "signed-xml"):
             info = xml_info if xml_info is not None else xml_first_info(src)
             item = {"task": _upload(info["derivative_filename"],
-                                    info["derivative_bytes"], "text/plain"),
+                                    info["derivative_bytes"],
+                                    info.get("derivative_mime", "application/pdf")),
                     "filename": info["derivative_filename"],
                     "source_filename": Path(src).name,
                     "kind": "xml-derivative",
