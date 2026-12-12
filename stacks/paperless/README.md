@@ -26,9 +26,28 @@ the per-deployment consume directory are consumed from the bind mount;
 their originals land in the `media` volume. The consume path defaults to
 `./consume/<compose-project>` (STAB-FU #233) so two projects in this
 directory never share it; institutional deployments set an explicit,
-distinct `PAPERLESS_CONSUME_DIR` and run
-`python3 stacks/paperless/check_consume_paths.py <path-a> <path-b>`
-before `up` (duplicate or legacy bare-`consume/` paths are refused). OCR baseline: Tesseract, `ita+eng`,
+distinct `PAPERLESS_CONSUME_DIR` and start through the supported
+entry point `python3 stacks/paperless/up.py -p <project>` (add
+`--consume-dir PATH` and `--also PATH` per already-running deployment).
+It renders the consume source and refuses duplicates (incl. symlink
+aliases), nested ancestor/descendant paths, and the legacy bare
+`consume/` root before compose runs. Render and startup share one
+compose command/env construction (ambient `PAPERLESS_CONSUME_DIR` is
+stripped, `--consume-dir` is passed through), so the validated path
+is the launched path; trailing arguments must start with `up`.
+Startup is serialized by a per-checkout file lock held through the
+whole `compose up` run (wait bound 1200 s, above the 180 s render +
+900 s up timeouts). Limits: `--also` must enumerate every
+already-running deployment (omitting one passes unchecked), two
+checkouts of this stack do not contend on the same lock, relative
+`--also` paths resolve against the stack directory, and
+canonicalization does not detect case-only aliases on
+case-insensitive filesystems or bind-mount aliases. The
+standalone `check_consume_paths.py --render-project ...` form remains
+for manual multi-project preflight. Trust boundary: an unrestricted
+shell/root operator can bypass these entry points with raw
+`docker compose`; the guarantee covers deployments launched through
+the supported path. OCR baseline: Tesseract, `ita+eng`,
 `PAPERLESS_OCR_MODE=auto` (valid Paperless 3.5.1 values are
 `auto`, `force`, `redo`, `off`; `auto` runs OCRmyPDF with
 `--skip-text` - `skip` is not a valid value and triggers runtime
