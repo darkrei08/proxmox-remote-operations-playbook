@@ -78,7 +78,9 @@ cedente, causale and the UNVERIFIED marker. Teardown clean.
 - Richer PDF rendering (fonts/tables/line items; v1 is plain text lines).
 - Strict FatturaPA schema validation and signature trust (DSS
   track owns trust verdicts; extraction here is unverified).
-- XML/P7M arriving as PEC email attachments (generic `--file`
-  path only in this slice; PEC attachment fallback unchanged).
+- XML/P7M arriving as PEC email attachments: implemented for
+  XML in PR #241 with live disposable-stack evidence in
+  `pec-attachment-live-evidence.md` (P7M attachment live still
+  stub-only).
 - BrowserOS visual verification (API evidence only).
 - Idempotent re-ingestion keys beyond Paperless checksum dedupe.
