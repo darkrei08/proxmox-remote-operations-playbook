@@ -431,3 +431,35 @@ map (#6) and ticket #82, not designed here.
 | Executing any ProxMenux or Community Scripts code | Forbidden; prior audits grepped, units checked for presence/state only |
 | OPNsense migration design or deployment | Explicitly independent (map #6); dependency notes only |
 | `git push`, merge, or tag | Forbidden by this ticket; the branch stays in `DEVELOPMENT` pending explicit merge authorization |
+
+## Sample 2 — transport layout fresh read-only sample (2026-12-12, #34)
+
+Busy-host sample (loadavg 20.82/22.80/19.90, MemAvailable
+11159824 kB at 2026-12-12T09:05+01:00). Classes only: no address,
+MAC, serial or guest name recorded. No NIC, bridge, MTU, multipath
+or NFS option was changed; no throughput test run.
+
+| Surface | Fresh observation |
+|---|---|
+| Active physical NIC class | 1 port up, 2500 Mb/s full-duplex, auto-negotiation on, link detected yes (ethtool class) |
+| Second physical NIC class | present, down, link detected no, speed unknown |
+| Bridge layout | physical up port is forwarding member of the main bridge (cost 4 class); second bridge (VLAN class) carries the tagged member; both MTU 1500 class |
+| Guest/virtual interfaces | multiple veth/tap forwarding members on the main bridge (count class only, names are role/number classes in prior audits, not re-listed here) |
+| NIC error delta (5 s window) | 0 rx/tx errors, 0 dropped on both the physical port and the bridge in the sampled window; throughput in that window was agent-class, not a latency proof |
+| SATA devices | 4 SATA disks, 12.7T class each; 1 NVMe 953.9G class; link-rate files present on 4 hosts (rate values not re-read this sample) |
+| SATA CRC (SMART attr 199) | 3 disks 0; 1 disk 7570 (unchanged class from prior samples), worst-value 195 class vs 200 on the others; overall-health PASSED on all read disks; pending/uncorrectable sectors 0 on all read disks |
+| Multipath | daemon active, 0 multipath devices, 0 mapped lines (`multipath -ll` empty) — active-but-unused class |
+| NFS mounts (host) | 5 mounts, uniform option class: NFSv4.2, TCP, rsize/wsize 1048576, hard, timeo=600, retrans=2, sec=sys, local_lock=none |
+
+Verdict vs prior layout findings: unchanged. One 2.5G port still
+carries management + storage (NFS) + agent traffic; the second port
+is still down; SATA CRC count on the one disk is still 7570 with
+health PASSED and zero pending sectors (cable/backplane vs disk
+cause still NOT VERIFIED — no physical inspection in this sample);
+multipathd runs with no devices. No segregation change is proposed
+in this sample: splitting storage traffic needs the gated network
+unit (map #6 / #34 approval gate), not a read-only sample.
+
+NOT RUN in this sample: any throughput/latency test, fio, iperf,
+SMB read, per-mount NFS latency percentiles, SATA link-rate re-read
+per disk, cable reseat or physical-unit check, any config change.
