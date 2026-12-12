@@ -120,7 +120,7 @@ class AutoPatchStubTest(unittest.TestCase):
 
     def _make_stub(self):
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-        calls = {"patch": [], "post_doc": 0, "created": {}}
+        calls = {"patch": [], "post_doc": 0, "created": {}, "uploads": []}
         state = {"docs": []}
 
         class H(BaseHTTPRequestHandler):
@@ -153,9 +153,15 @@ class AutoPatchStubTest(unittest.TestCase):
                 raw = self._read()
                 if self.path.startswith("/api/documents/post_document/"):
                     calls["post_doc"] += 1
-                    # consumer instant in stub: doc appears with original filename parsed from multipart
-                    fn = "doc.md"
-                    state["docs"] = [{"id": 7, "title": "doc", "original_file_name": fn}]
+                    calls["uploads"].append(raw)
+                    # consumer instant in stub: each upload appends a doc
+                    # whose original_file_name is parsed from multipart
+                    import re
+                    m = re.search(rb'filename="([^"]+)"', raw)
+                    fn = m.group(1).decode() if m else "doc.md"
+                    state["docs"].append({"id": 7 + len(state["docs"]),
+                                            "title": "doc",
+                                            "original_file_name": fn})
                     self._send("task-uuid-1")
                 elif self.path.startswith(("/api/tags/", "/api/correspondents/", "/api/document_types/")):
                     ep = self.path.split("/")[2]
@@ -364,6 +370,115 @@ class XmlFirstTest(unittest.TestCase):
             srv.shutdown()
         self.assertIn("extraction_error", out["tasks"][0])
         self.assertIn("extraction_error", out["metadata_patch"][0])
+
+    def _write_pec_with_xml_attachment(self, td, xml_bytes,
+                                       xml_name="IT01234567890_00001.xml",
+                                       real_pdf=False):
+        from email.message import EmailMessage
+        msg = EmailMessage()
+        msg["Subject"] = "PEC fattura synthetic"
+        msg["From"] = "sender@example.invalid"
+        msg["To"] = "pec@example.invalid"
+        msg.set_content("Messaggio PEC sintetico.\n")
+        msg.add_attachment(xml_bytes, maintype="application", subtype="xml",
+                           filename=xml_name)
+        if real_pdf:
+            msg.add_attachment(b"%PDF-1.4 real preview\n", maintype="application",
+                               subtype="pdf", filename="fattura.pdf")
+        msg.add_attachment(b"nota allegata\n", maintype="text", subtype="plain",
+                           filename="nota.txt")
+        f = pathlib.Path(td) / "pec.eml"
+        f.write_bytes(msg.as_bytes())
+        return f
+
+    def _post_pec_stub(self, eml):
+        import os
+        srv, calls = AutoPatchStubTest()._make_stub()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "2"
+        try:
+            payload = org.build_generic_payload(str(eml), synthetic=True)
+            return org.post_attachments(base, "tok", str(eml), payload), calls
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+            srv.shutdown()
+
+    def test_xml_first_info_from_bytes_matches_file(self):
+        import hashlib, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = self._write_xml(td)
+            from_file = org.xml_first_info(str(f))
+            from_bytes = org.xml_first_info(data=FATTURAPA_XML.encode(),
+                                            name="IT01234567890_00001.xml")
+            self.assertEqual(from_bytes["sha256"], from_file["sha256"])
+            self.assertEqual(from_bytes["derivative_bytes"],
+                             from_file["derivative_bytes"])
+            self.assertEqual(from_bytes["fields"]["numero"], "00001")
+            big_data = b"A" * (org.XML_MAX_BYTES + 1)
+            big = org.xml_first_info(data=big_data, name="big.xml")
+            self.assertIn("xml_too_large", big["fields"]["error"])
+            self.assertEqual(big["sha256"],
+                             hashlib.sha256(big_data).hexdigest())
+
+    def test_pec_xml_attachment_uploads_pdf_derivative(self):
+        import hashlib, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            eml = self._write_pec_with_xml_attachment(td, FATTURAPA_XML.encode())
+            out, calls = self._post_pec_stub(eml)
+            kinds = [t["kind"] for t in out["tasks"]]
+            self.assertEqual(kinds, ["email-raw", "xml-derivative", "attachment"])
+            deriv = out["tasks"][1]
+            self.assertEqual(deriv["filename"], "IT01234567890_00001.pdf")
+            self.assertEqual(deriv["source_filename"], "IT01234567890_00001.xml")
+            self.assertEqual(deriv["original_sha256"],
+                             hashlib.sha256(FATTURAPA_XML.encode()).hexdigest())
+            self.assertNotIn("extraction_error", deriv)
+            raws = calls["uploads"]
+            self.assertEqual(len(raws), 3)
+            self.assertTrue(any(b"%PDF-1.4" in r and b"numero: 00001" in r
+                                for r in raws))
+            self.assertFalse(any(b"<FatturaElettronica>" in r for r in raws))
+            self.assertTrue(any(b"nota allegata" in r for r in raws))
+
+    def test_pec_real_pdf_and_xml_same_stem_patch_distinct_docs(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            eml = self._write_pec_with_xml_attachment(
+                td, FATTURAPA_XML.encode(), xml_name="fattura.xml", real_pdf=True)
+            out, _calls = self._post_pec_stub(eml)
+            deriv, real = out["metadata_patch"][1], out["metadata_patch"][2]
+            self.assertEqual((deriv["filename"], real["filename"]),
+                             ("fattura.pdf", "fattura.pdf"))
+            self.assertEqual(deriv["state"], "patched")
+            self.assertEqual(real["state"], "patched")
+            self.assertNotEqual(deriv["document_id"], real["document_id"])
+
+    def test_pec_broken_xml_attachment_records_error(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            eml = self._write_pec_with_xml_attachment(td, b"<not-closed>",
+                                                      xml_name="broken.xml")
+            out, _calls = self._post_pec_stub(eml)
+            deriv = out["tasks"][1]
+            self.assertEqual(deriv["kind"], "xml-derivative")
+            self.assertIn("extraction_error", deriv)
+            self.assertIn("extraction_error", out["metadata_patch"][1])
+
+    def test_pec_p7m_attachment_derivative_unverified(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            eml = self._write_pec_with_xml_attachment(td, b"not a cms blob",
+                                                      xml_name="fattura.xml.p7m")
+            out, calls = self._post_pec_stub(eml)
+            deriv = out["tasks"][1]
+            self.assertEqual(deriv["kind"], "xml-derivative")
+            self.assertEqual(deriv["filename"], "fattura.xml.pdf")
+            self.assertIn("extraction_error", deriv)
+            self.assertTrue(any(b"UNVERIFIED" in r for r in calls["uploads"]))
 
     @unittest.skipUnless(__import__("shutil").which("openssl"), "openssl unavailable")
     def test_real_p7m_signed_xml_extracts(self):

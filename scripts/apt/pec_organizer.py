@@ -485,23 +485,29 @@ def render_pdf_derivative(text):
     return bytes(out)
 
 
-def xml_first_info(path):
-    """Preservation + extraction record and deterministic derivative."""
-    src = Path(path)
-    kind, _mime = classify_document(path)
-    size = src.stat().st_size
+def xml_first_info(path=None, *, data=None, name=None):
+    """Preservation + extraction record and deterministic derivative.
+
+    File mode (path) or in-memory mode (data+name, e.g. a PEC
+    attachment blob): identical record and derivative either way.
+    """
+    src_name = name if data is not None else Path(path).name
+    kind, _mime = classify_document(src_name)
+    size = len(data) if data is not None else Path(path).stat().st_size
     info = {
         "kind": kind,
-        "derivative_filename": src.stem + ".pdf",
+        "derivative_filename": Path(src_name).stem + ".pdf",
         "size": size,
     }
     if kind == "signed-xml":
         info["signature"] = SIGNATURE_UNVERIFIED
     if size > XML_MAX_BYTES:
-        info["sha256"] = _sha256_file(src)
+        info["sha256"] = (hashlib.sha256(data).hexdigest() if data is not None
+                          else _sha256_file(path))
         fields = {"error": f"xml_too_large: {size} > {XML_MAX_BYTES} bytes"}
     else:
-        data = src.read_bytes()
+        if data is None:
+            data = Path(path).read_bytes()
         info["sha256"] = hashlib.sha256(data).hexdigest()
         try:
             xml_data = extract_p7m_payload(data) if kind == "signed-xml" else data
@@ -511,7 +517,7 @@ def xml_first_info(path):
     info["fields"] = fields
     lines = [
         "XML-FIRST DERIVATIVE (original preserved separately)",
-        f"source: {_clean(src.name, 200)}",
+        f"source: {_clean(src_name, 200)}",
         f"sha256: {info['sha256']}",
         f"kind: {kind}",
     ]
@@ -605,22 +611,44 @@ def post_attachments(base, token, eml_path, payload, *, xml_info=None):
         created.append({"task": _upload(Path(eml_path).name, raw, "message/rfc822"),
                         "filename": Path(eml_path).name, "kind": "email-raw"})
         for filename, blob, ctype in _attachments(eml_path):
-            created.append({"task": _upload(filename, blob, ctype),
-                            "filename": filename, "kind": "attachment"})
+            if classify_document(filename)[0] in ("xml", "signed-xml"):
+                # XML-first also inside PEC: Paperless cannot consume
+                # raw XML/P7M, so upload the deterministic derivative.
+                info = xml_first_info(data=blob, name=filename)
+                item = {"task": _upload(info["derivative_filename"],
+                                        info["derivative_bytes"],
+                                        info.get("derivative_mime", "application/pdf")),
+                        "filename": info["derivative_filename"],
+                        "source_filename": filename,
+                        "kind": "xml-derivative",
+                        "attachment": True,
+                        "original_sha256": info["sha256"]}
+                if info["fields"].get("error"):
+                    item["extraction_error"] = info["fields"]["error"]
+                created.append(item)
+            else:
+                created.append({"task": _upload(filename, blob, ctype),
+                                "filename": filename, "kind": "attachment"})
     patched = []
     timeout_s = _wait_timeout_s()
+    seen_ids = set()
     for item in created:
         is_xml_derivative = item.get("kind") == "xml-derivative"
+        # Exclude docs already matched in this batch: a same-stem real
+        # PDF and an XML derivative both arrive as e.g. fattura.pdf, so
+        # filename matching alone would re-patch the first doc found.
+        exclude = seen_ids | (baseline_ids if is_xml_derivative else frozenset())
         doc = _find_document(base, token, original_filename=item.get("filename"),
                              title=payload.get("title"), timeout_s=timeout_s,
                              filename_only=is_xml_derivative,
-                             exclude_ids=baseline_ids if is_xml_derivative else frozenset())
+                             exclude_ids=exclude)
         record = {"filename": item.get("filename")}
         if item.get("extraction_error"):
             record["extraction_error"] = item["extraction_error"]
         if doc is None:
             patched.append({**record, "state": "not_consumed"})
             continue
+        seen_ids.add(doc["id"])
         try:
             apply_metadata(base, token, doc["id"], payload,
                            tag_ids=tag_ids, corr_id=corr_id, dt_id=dt_id)
