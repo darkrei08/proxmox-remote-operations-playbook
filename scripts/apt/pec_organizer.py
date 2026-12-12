@@ -51,6 +51,51 @@ daticert = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(daticert)
 
 
+# --- generic document classification (operator direction 2026-12-12):
+# the organizer must accept EML (raw), XML, PDF, TXT/Markdown/README,
+# DOCX, XLSX/CSV and images, categorizing each -- not only PEC receipts.
+KIND_BY_EXT = {
+    ".eml": ("email", "message/rfc822"),
+    ".xml": ("xml", "application/xml"),
+    ".pdf": ("pdf", "application/pdf"),
+    ".txt": ("text", "text/plain"),
+    ".md": ("markdown", "text/markdown"),
+    ".docx": ("word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    ".xlsx": ("excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    ".csv": ("excel", "text/csv"),
+    ".png": ("image", "image/png"),
+    ".jpg": ("image", "image/jpeg"),
+    ".jpeg": ("image", "image/jpeg"),
+    ".tif": ("image", "image/tiff"),
+    ".tiff": ("image", "image/tiff"),
+}
+
+
+def classify_document(path):
+    """Return (kind, mime) by extension; README (any dir) is markdown."""
+    name = Path(path).name.lower()
+    if name == "readme" or name.startswith("readme."):
+        return "markdown", "text/markdown"
+    return KIND_BY_EXT.get(Path(path).suffix.lower(), ("other", "application/octet-stream"))
+
+
+def build_generic_payload(path, *, synthetic=False):
+    kind, mime = classify_document(path)
+    stem = Path(path).stem
+    tags = [kind]
+    if synthetic:
+        tags.append("apt-synthetic")
+    return {
+        "title": stem,
+        "kind": kind,
+        "mime": mime,
+        "document_type": {"email": "PEC", "pdf": "PDF", "word": "Word",
+                          "excel": "Excel", "image": "Image", "xml": "XML"}.get(kind, "Document"),
+        "tags": sorted(set(tags)),
+        "source_file": str(path),
+    }
+
+
 def _original_headers(eml_path):
     data = Path(eml_path).read_bytes()
     msg = BytesParser(policy=policy.default).parsebytes(data)
@@ -138,9 +183,113 @@ def build_payload(original_eml, receipt_emls, *, synthetic=False,
     return payload
 
 
+
+def _api(base, token, method, path, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(base + path, data=data, method=method,
+                                 headers={"Authorization": f"Token {token}",
+                                          "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.loads(resp.read().decode("utf-8") or "null")
+
+
+def _get_or_create(base, token, endpoint, name):
+    """Paperless tags/correspondents/document_types are ID-keyed."""
+    listing = _api(base, token, "GET", endpoint + "?page=1")
+    for item in listing.get("results", []):
+        if item.get("name") == name:
+            return item["id"]
+    created = _api(base, token, "POST", endpoint, {"name": name})
+    return created["id"]
+
+
+def _attachments(eml_path):
+    """Yield (filename, bytes, content_type) for each MIME attachment.
+
+    The raw .eml is NOT uploaded: Paperless mail parsing needs an
+    external converter (Gotenberg) that this stack does not run, so
+    attachments are the consumable documents (measured 2026-12-12).
+    """
+    msg = BytesParser(policy=policy.default).parsebytes(Path(eml_path).read_bytes())
+    out = []
+    for part in msg.iter_attachments():
+        filename = part.get_filename() or "attachment"
+        payload = part.get_payload(decode=True) or b""
+        out.append((filename, payload, part.get_content_type()))
+    if not out:
+        # No attachments: fall back to the plain-text body as .txt so
+        # the original is still consumable/searchable in the UI.
+        body = ""
+        if msg.is_multipart():
+            for part in msg.walk():
+                if part.get_content_type() == "text/plain" and not part.get_filename():
+                    try:
+                        body = part.get_content()
+                    except Exception:
+                        body = ""
+                    break
+        else:
+            try:
+                body = msg.get_content() or ""
+            except Exception:
+                body = ""
+        out.append(("original.txt", body.encode(), "text/plain"))
+    return out
+
+
+def post_attachments(base, token, eml_path, payload):
+    """Upload documents via Paperless post_document, metadata by IDs.
+
+    PEC path: the raw .eml is uploaded FIRST (operator direction:
+    every document type is a first-class input). Paperless mail
+    parsing needs an external converter (Gotenberg) this stack does
+    not run, so if the raw-.eml task produces no document the
+    attachments are uploaded as fallback (measured 2026-12-12).
+    Generic path (build_generic_payload sources): the file itself.
+    Returns task ids + resolved metadata IDs; the caller polls.
+    """
+    import uuid as _uuid
+    tag_ids = [_get_or_create(base, token, "/api/tags/", t) for t in payload["tags"]]
+    corr_name = payload.get("correspondent") or ""
+    corr_id = _get_or_create(base, token, "/api/correspondents/", corr_name) if corr_name else None
+    dt_id = _get_or_create(base, token, "/api/document_types/", payload["document_type"])
+
+    def _upload(filename, blob, ctype):
+        boundary = "----pecorganizer" + _uuid.uuid4().hex
+        parts = [(f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; "
+                  f"filename=\"{filename}\"\r\nContent-Type: {ctype}\r\n\r\n").encode() + blob + b"\r\n",
+                 f"--{boundary}--\r\n".encode()]
+        req = urllib.request.Request(
+            base + "/api/documents/post_document/",
+            data=b"".join(parts),
+            headers={"Authorization": f"Token {token}",
+                     "Content-Type": f"multipart/form-data; boundary={boundary}"},
+            method="POST")
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    created = []
+    src = payload.get("source_file")
+    if src and Path(src).exists() and classify_document(src)[0] != "email":
+        kind, mime = classify_document(src)
+        created.append({"task": _upload(Path(src).name, Path(src).read_bytes(), mime),
+                        "filename": Path(src).name, "kind": kind})
+    else:
+        raw = Path(eml_path).read_bytes()
+        created.append({"task": _upload(Path(eml_path).name, raw, "message/rfc822"),
+                        "filename": Path(eml_path).name, "kind": "email-raw"})
+        for filename, blob, ctype in _attachments(eml_path):
+            created.append({"task": _upload(filename, blob, ctype),
+                            "filename": filename, "kind": "attachment"})
+    return {"tasks": created, "tag_ids": tag_ids,
+            "correspondent_id": corr_id, "document_type_id": dt_id,
+            "metadata_patch": "apply via PATCH /api/documents/<id>/ after consume (smoke harness)"}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="PEC -> Paperless organizer (dry-run default)")
-    ap.add_argument("original")
+    ap.add_argument("original", nargs="?", default=None)
+    ap.add_argument("--file", default=None, help="generic document: eml/xml/pdf/txt/md/docx/xlsx/png/jpg")
     ap.add_argument("receipts", nargs="*")
     ap.add_argument("--synthetic", action="store_true",
                     help="add apt-synthetic tag (synthetic fixture runs)")
@@ -149,6 +298,20 @@ def main(argv=None):
     ap.add_argument("--llm-url", default=None,
                     help="local LLM base URL, e.g. http://127.0.0.1:11434 (key from LOCAL_LLM_API_KEY)")
     args = ap.parse_args(argv)
+    if args.file:
+        payload = build_generic_payload(args.file, synthetic=args.synthetic)
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        if not args.post:
+            return 0
+        base = os.environ.get("PAPERLESS_BASE_URL", "").rstrip("/")
+        token = os.environ.get("PAPERLESS_API_TOKEN", "")
+        if not base or not token:
+            print(json.dumps({"error": "PAPERLESS_BASE_URL/PAPERLESS_API_TOKEN unset"}))
+            return 2
+        print(json.dumps({"uploaded": post_attachments(base, token, args.file, payload)}))
+        return 0
+    if not args.original:
+        ap.error("original PEC .eml required unless --file is given")
     try:
         payload = build_payload(args.original, args.receipts,
                                 synthetic=args.synthetic,
@@ -164,32 +327,8 @@ def main(argv=None):
         if not base or not token:
             print(json.dumps({"error": "PAPERLESS_BASE_URL/PAPERLESS_API_TOKEN unset"}))
             return 2
-        # Upload original .eml as document with metadata form fields.
-        import uuid
-        boundary = "----pecorganizer" + uuid.uuid4().hex
-        eml_bytes = Path(args.original).read_bytes()
-        parts = []
-        def field(name, value):
-            parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".encode())
-        field("title", payload["title"])
-        field("correspondent", payload["correspondent"])
-        field("document_type", payload["document_type"])
-        for t in payload["tags"]:
-            field("tags", t)
-        parts.append(
-            (f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; "
-             f"filename=\"{Path(args.original).name}\"\r\n"
-             "Content-Type: message/rfc822\r\n\r\n").encode() + eml_bytes + b"\r\n")
-        parts.append(f"--{boundary}--\r\n".encode())
-        req = urllib.request.Request(
-            base + "/api/documents/post_document/",
-            data=b"".join(parts),
-            headers={"Authorization": f"Token {token}",
-                     "Content-Type": f"multipart/form-data; boundary={boundary}"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            print(json.dumps({"upload_status": resp.status}))
+        uploaded = post_attachments(base, token, args.original, payload)
+        print(json.dumps({"uploaded": uploaded}))
     if payload["receipts"] and not payload["all_matched"]:
         return 3
     return 0

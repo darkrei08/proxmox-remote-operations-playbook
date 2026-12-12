@@ -90,5 +90,23 @@ class LlmStubTest(unittest.TestCase):
         self.assertTrue(p["llm_summary"])
 
 
+
+class ClassifyDocumentTest(unittest.TestCase):
+    def test_kinds(self):
+        cases = {
+            "a.eml": "email", "b.xml": "xml", "c.pdf": "pdf", "d.txt": "text",
+            "README.md": "markdown", "e.docx": "word", "f.xlsx": "excel",
+            "g.csv": "excel", "h.png": "image", "i.jpg": "image",
+        }
+        for name, kind in cases.items():
+            self.assertEqual(org.classify_document(name)[0], kind, name)
+
+    def test_generic_payload_tags(self):
+        p = org.build_generic_payload("pratica.pdf", synthetic=True)
+        self.assertEqual(p["kind"], "pdf")
+        self.assertIn("apt-synthetic", p["tags"])
+        self.assertEqual(p["document_type"], "PDF")
+
+
 if __name__ == "__main__":
     unittest.main()
