@@ -821,5 +821,191 @@ class AuthoritativeCorrelationTest(unittest.TestCase):
         self.assertEqual(calls["patch"], [])
 
 
+class PreservationTest(unittest.TestCase):
+    """DI-02 (#246): durable original preservation (WF-04/WF-07).
+
+    Originals are persisted atomically (content-addressed paths,
+    never filename-derived) and committed to the IngestLedger
+    BEFORE any Paperless upload. QUARANTINE / DUPLICATE_NOOP /
+    preservation failures skip the upload. One physical store
+    directory per deployment holds originals + ledger + associations.
+    """
+
+    def _post(self, srv, f, payload, store):
+        import os
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "10"
+        try:
+            return org.post_attachments(base, "tok", str(f), payload,
+                                        store_dir=str(store))
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+
+    def _source(self, data, external_id="ext-1", filename="fattura.pdf",
+                mime="application/pdf", kind="document"):
+        return {"data": data, "filename": filename, "mime_type": mime,
+                "source_kind": kind, "system": "pec-organizer",
+                "external_id": external_id}
+
+    def test_original_survives_caller_deletion_and_verifies(self):
+        import hashlib, tempfile
+        stub = AuthoritativeCorrelationTest()
+        srv, calls = stub._make_stub(task_script=[
+            {"task_id": "t1", "doc_id": 8,
+             "result_data": {"document_id": 8}, "related": [8]}])
+        data = b"%PDF-1.4 synthetic original\n"
+        sha = hashlib.sha256(data).hexdigest()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.pdf"
+                f.write_bytes(data)
+                store = td / "store"
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                out = self._post(srv, f, payload, store)
+                f.unlink()
+                self.assertEqual(org._load_preserved(str(store), sha), data)
+        finally:
+            srv.shutdown()
+        rec = out["metadata_patch"][0]
+        self.assertEqual(rec["state"], "patched")
+        self.assertEqual(rec["document_id"], 8)
+        self.assertEqual(rec["store_ref"], f"originals/{sha[:2]}/{sha}")
+        self.assertTrue(rec["natural_key"].endswith(sha))
+        self.assertEqual(calls["post_doc"], 1)
+
+    def test_duplicate_ingestion_noop_skips_upload(self):
+        import tempfile
+        stub = AuthoritativeCorrelationTest()
+        srv, calls = stub._make_stub(task_script=[
+            {"task_id": "t1", "doc_id": 8,
+             "result_data": {"document_id": 8}, "related": [8]}])
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.pdf"
+                f.write_bytes(b"%PDF-1.4 synthetic original\n")
+                store = td / "store"
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                first = self._post(srv, f, payload, store)
+                second = self._post(srv, f, payload, store)
+        finally:
+            srv.shutdown()
+        self.assertEqual(first["metadata_patch"][0]["state"], "patched")
+        rec = second["metadata_patch"][0]
+        self.assertEqual(rec["state"], "duplicate_preserved")
+        self.assertEqual(rec["document_id"], 8)
+        self.assertEqual(calls["post_doc"], 1)
+        self.assertEqual(len(calls["patch"]), 1)
+
+    def test_same_key_different_bytes_quarantined(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            store = str(pathlib.Path(td) / "store")
+            first = org._preserve_sources(
+                store, [self._source(b"version-one")], "personal")
+            second = org._preserve_sources(
+                store, [self._source(b"version-two")], "personal")
+        self.assertEqual(first[0]["outcome"], "ACCEPT_NEW")
+        self.assertEqual(second[0]["outcome"], "QUARANTINE")
+        self.assertIn("ambiguous_changed_version", second[0]["reason_codes"])
+
+    def test_corrupt_existing_store_file_detected(self):
+        import hashlib, tempfile
+        data = b"expected bytes"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            store = pathlib.Path(td) / "store"
+            victim = store / "originals" / sha[:2] / sha
+            victim.parent.mkdir(parents=True)
+            victim.write_bytes(b"corrupt")
+            recs = org._preserve_sources(
+                str(store), [self._source(data)], "personal")
+            self.assertEqual(recs[0]["outcome"], "preservation_failed")
+            with self.assertRaises(ValueError):
+                org._load_preserved(str(store), sha)
+            self.assertEqual(victim.read_bytes(), b"corrupt")
+
+    def test_path_traversal_filename_never_escapes_store(self):
+        import hashlib, tempfile
+        data = b"traversal probe"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            store = pathlib.Path(td) / "store"
+            recs = org._preserve_sources(
+                str(store),
+                [self._source(data, filename="../../evil.pdf")],
+                "personal")
+            self.assertEqual(recs[0]["outcome"], "ACCEPT_NEW")
+            self.assertEqual(org._load_preserved(str(store), sha), data)
+            self.assertFalse((pathlib.Path(td) / "evil.pdf").exists())
+            self.assertFalse((pathlib.Path(td).parent / "evil.pdf").exists())
+
+    def test_cross_deployment_load_refused(self):
+        import hashlib, tempfile
+        data = b"deployment A bytes"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            store_a = str(pathlib.Path(td) / "a")
+            store_b = str(pathlib.Path(td) / "b")
+            org._preserve_sources(store_a, [self._source(data)], "personal")
+            self.assertEqual(org._load_preserved(store_a, sha), data)
+            with self.assertRaises(LookupError):
+                org._load_preserved(store_b, sha)
+
+    def test_pec_envelope_and_attachments_preserved(self):
+        import hashlib, tempfile
+        stub = AuthoritativeCorrelationTest()
+        srv, calls = stub._make_stub(task_script=[
+            {"task_id": "t-mail", "doc_id": None, "status": "failure",
+             "result_data": {"message": "no converter"}, "related": []},
+            {"task_id": "t-deriv", "doc_id": 9,
+             "result_data": {"document_id": 9}, "related": [9]},
+            {"task_id": "t-nota", "doc_id": 10,
+             "result_data": {"document_id": 10}, "related": [10]},
+        ])
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                eml = XmlFirstTest()._write_pec_with_xml_attachment(
+                    td, FATTURAPA_XML.encode(), xml_name="fattura.xml")
+                store = pathlib.Path(td) / "store"
+                payload = org.build_generic_payload(str(eml), synthetic=True)
+                out = self._post(srv, eml, payload, store)
+                raw_eml = pathlib.Path(eml).read_bytes()
+                eml_sha = hashlib.sha256(raw_eml).hexdigest()
+                self.assertEqual(org._load_preserved(str(store), eml_sha),
+                                 raw_eml)
+                deriv_task = out["tasks"][1]
+                self.assertEqual(deriv_task["kind"], "xml-derivative")
+                prec = deriv_task["preserve"]
+                self.assertIn("#att-1", prec["external_id"])
+                self.assertEqual(
+                    org._load_preserved(str(store), prec["sha256"]),
+                    FATTURAPA_XML.encode())
+        finally:
+            srv.shutdown()
+        self.assertEqual(out["metadata_patch"][1]["state"], "patched")
+        self.assertEqual(out["tasks"][0]["preserve"]["outcome"], "ACCEPT_NEW")
+
+    def test_store_copy_restores_provenance(self):
+        import hashlib, shutil, tempfile
+        data = b"restore probe bytes"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            store = td / "store"
+            org._preserve_sources(str(store), [self._source(data)], "personal")
+            restored = td / "restored"
+            shutil.copytree(store, restored)
+            self.assertEqual(org._load_preserved(str(restored), sha), data)
+            lib = org._manifest_lib()
+            with lib.IngestLedger(restored / "ingest-ledger.sqlite3") as ledger:
+                self.assertEqual(ledger.count(), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

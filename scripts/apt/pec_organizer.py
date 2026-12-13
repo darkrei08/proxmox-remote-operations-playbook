@@ -633,7 +633,205 @@ def build_xml_payload(path, *, synthetic=False, info=None):
     return payload
 
 
-def post_attachments(base, token, eml_path, payload, *, xml_info=None):
+_MANIFEST_LIB = None
+
+
+def _manifest_lib():
+    """Load the WF-04/WF-07 library (scripts/paperless/manifest.py)."""
+    global _MANIFEST_LIB
+    if _MANIFEST_LIB is None:
+        path = Path(__file__).resolve().parent.parent / "paperless" / "manifest.py"
+        spec = importlib.util.spec_from_file_location("wf04_manifest", path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod  # dataclasses resolve via sys.modules
+        spec.loader.exec_module(mod)
+        _MANIFEST_LIB = mod
+    return _MANIFEST_LIB
+
+
+def _store_original(store_dir, data):
+    """Atomically persist exact bytes at originals/<sha[:2]>/<sha256>.
+
+    The path derives from content only, never from an untrusted
+    filename. Existing correct bytes are a no-op; existing corrupt
+    bytes raise ValueError and are never overwritten.
+    """
+    sha = hashlib.sha256(data).hexdigest()
+    rel = Path("originals") / sha[:2] / sha
+    dest = Path(store_dir) / rel
+    if dest.exists():
+        existing = dest.read_bytes()
+        if len(existing) != len(data) or hashlib.sha256(existing).hexdigest() != sha:
+            raise ValueError("preserved_original_hash_mismatch")
+        return rel.as_posix(), sha
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, dest)
+        dfd = os.open(dest.parent, os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    check = dest.read_bytes()
+    if len(check) != len(data) or hashlib.sha256(check).hexdigest() != sha:
+        raise ValueError("preserved_original_hash_mismatch")
+    return rel.as_posix(), sha
+
+
+def _load_preserved(store_dir, sha256):
+    """Load preserved bytes by content hash from ONE deployment store.
+
+    Raises LookupError when absent and ValueError on digest
+    mismatch. Cross-deployment reads fail by construction: the
+    caller must point at the owning deployment's physical store.
+    """
+    if (not isinstance(sha256, str) or len(sha256) != 64
+            or any(c not in "0123456789abcdef" for c in sha256)):
+        raise ValueError("sha256 must be 64 lowercase hex characters")
+    dest = Path(store_dir) / "originals" / sha256[:2] / sha256
+    if not dest.is_file():
+        raise LookupError("preserved original not found in this store")
+    data = dest.read_bytes()
+    if hashlib.sha256(data).hexdigest() != sha256:
+        raise ValueError("preserved_original_hash_mismatch")
+    return data
+
+
+def _build_manifest(tenant_class, source):
+    lib = _manifest_lib()
+    data = source["data"]
+    sha = hashlib.sha256(data).hexdigest()
+    return {
+        "contract_version": "1.0.0",
+        "tenant_boundary_class": tenant_class,
+        "source_kind": source["source_kind"],
+        "source": {
+            "system": source["system"],
+            "external_id": source["external_id"],
+            "original_filename": source["filename"],
+            "mime_type": source["mime_type"],
+            "size_bytes": len(data),
+        },
+        "content_hash": {"algorithm": "sha256", "value": sha,
+                         "basis": "original_file"},
+        "storage_roles": {"source_drop": "source-drop",
+                          "archive_destination": "archive",
+                          "export_destination": "export"},
+        "idempotency": {
+            "natural_key": lib.derive_natural_key(
+                tenant_class, source["system"], source["external_id"]),
+            "duplicate_policy": "no_op",
+            "version_kind": "initial",
+        },
+        "provenance_ref": f"urn:di:sha256:{sha}",
+        "failure_state": {"state": "accepted"},
+    }
+
+
+def _preserve_sources(store_dir, sources, tenant_class):
+    """Persist originals + commit WF-04 manifests BEFORE upload (DI-02).
+
+    Per source, in order: atomic byte persistence, digest verify,
+    IngestLedger register. Returns one record per source; failures
+    are explicit records, never exceptions, so later sources still
+    process. A malformed source (e.g. invalid XML) is preserved
+    byte-identically; its processing verdict stays in the upload
+    record's extraction_error, never a silent success.
+    """
+    lib = _manifest_lib()
+    store = Path(store_dir)
+    store.mkdir(parents=True, exist_ok=True)
+    records = []
+    with lib.IngestLedger(store / "ingest-ledger.sqlite3") as ledger:
+        for source in sources:
+            data = source["data"]
+            sha = hashlib.sha256(data).hexdigest()
+            base = {"external_id": source["external_id"],
+                    "source_kind": source["source_kind"], "sha256": sha}
+            try:
+                ref, _ = _store_original(store, data)
+            except Exception as exc:
+                records.append({**base, "outcome": "preservation_failed",
+                                "reason_codes": [],
+                                "error": _clean(f"{type(exc).__name__}: {exc}", 200)})
+                continue
+            decision = ledger.register(_build_manifest(tenant_class, source))
+            records.append({**base, "store_ref": ref,
+                            "natural_key": decision.natural_key,
+                            "outcome": decision.outcome.value,
+                            "reason_codes": list(decision.reason_codes),
+                            "manifest_digest": decision.manifest_digest})
+    return records
+
+
+def _association_path(store_dir, manifest_digest):
+    return Path(store_dir) / "associations" / f"{manifest_digest}.json"
+
+
+def _read_association(store_dir, manifest_digest):
+    if not manifest_digest:
+        return None
+    try:
+        return json.loads(
+            _association_path(store_dir, manifest_digest).read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def _write_association(store_dir, prec, task_id, document_id):
+    """Atomically record the task->document association for a manifest."""
+    dest = _association_path(store_dir, prec["manifest_digest"])
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"natural_key": prec["natural_key"],
+               "manifest_digest": prec["manifest_digest"],
+               "sha256": prec["sha256"], "task_id": task_id,
+               "document_id": document_id}
+    fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=".tmp-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(payload, sort_keys=True))
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, dest)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _source_kind_for(classify_kind):
+    return {"xml": "xml", "signed-xml": "signed_container",
+            "email": "email"}.get(classify_kind, "document")
+
+
+def _eml_external_id(raw):
+    mid = ""
+    try:
+        from email import policy as _policy
+        from email.parser import BytesParser as _BytesParser
+        mid = str(_BytesParser(policy=_policy.default).parsebytes(raw)["Message-ID"] or "").strip()
+    except Exception:
+        mid = ""
+    if mid:
+        return f"message-id:{mid}"
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def post_attachments(base, token, eml_path, payload, *, xml_info=None,
+                     store_dir=None, tenant_class="personal"):
     """Upload documents via Paperless post_document, metadata by IDs.
 
     PEC path: the raw .eml is uploaded FIRST (operator direction:
@@ -675,48 +873,94 @@ def post_attachments(base, token, eml_path, payload, *, xml_info=None):
                 "correspondent_id": corr_id, "document_type_id": dt_id,
                 "metadata_patch": [],
                 "baseline_error": _clean(f"{type(exc).__name__}: {exc}", 200)}
+    # DI-02: preserve exact originals + commit WF-04 manifests BEFORE
+    # any derivative generation or upload. store_dir is one physical
+    # deployment directory (env PAPERLESS_ORGANIZER_STORE_DIR);
+    # None disables preservation (pre-DI-02 behavior).
+    preserve_records = []
     created = []
     src = payload.get("source_file")
+    if store_dir:
+        sources = []
+        if src and Path(src).exists() and classify_document(src)[0] != "email":
+            data0 = Path(src).read_bytes()
+            skind0, smime0 = classify_document(src)
+            sources.append({
+                "data": data0, "filename": Path(src).name,
+                "mime_type": smime0, "source_kind": _source_kind_for(skind0),
+                "system": "pec-organizer",
+                "external_id": "sha256:" + hashlib.sha256(data0).hexdigest()})
+        else:
+            raw0 = Path(eml_path).read_bytes()
+            parent_id = _eml_external_id(raw0)
+            sources.append({
+                "data": raw0, "filename": Path(eml_path).name,
+                "mime_type": "message/rfc822", "source_kind": "email",
+                "system": "pec-organizer", "external_id": parent_id})
+            for idx, (fn0, blob0, ctype0) in enumerate(_attachments(eml_path), 1):
+                sources.append({
+                    "data": blob0, "filename": fn0, "mime_type": ctype0,
+                    "source_kind": _source_kind_for(classify_document(fn0)[0]),
+                    "system": "pec-organizer",
+                    "external_id": f"{parent_id}#att-{idx}"})
+        preserve_records = _preserve_sources(store_dir, sources, tenant_class)
+    preserve_iter = iter(preserve_records)
+
+    def _skip_upload(prec):
+        return bool(prec) and prec["outcome"] in (
+            "QUARANTINE", "DUPLICATE_NOOP", "preservation_failed")
+
     if src and Path(src).exists() and classify_document(src)[0] != "email":
         kind, mime = classify_document(src)
         if kind in ("xml", "signed-xml"):
             info = xml_info if xml_info is not None else xml_first_info(src)
-            item = {"task": _upload(info["derivative_filename"],
-                                    info["derivative_bytes"],
-                                    info.get("derivative_mime", "application/pdf")),
+            prec = next(preserve_iter, None)
+            item = {"task": (None if _skip_upload(prec) else _upload(
+                                info["derivative_filename"],
+                                info["derivative_bytes"],
+                                info.get("derivative_mime", "application/pdf"))),
                     "filename": info["derivative_filename"],
                     "source_filename": Path(src).name,
-                    "kind": "xml-derivative",
+                    "kind": "xml-derivative", "preserve": prec,
                     "original_sha256": info["sha256"]}
             if info["fields"].get("error"):
                 item["extraction_error"] = info["fields"]["error"]
             created.append(item)
         else:
-            created.append({"task": _upload(Path(src).name, Path(src).read_bytes(), mime),
-                            "filename": Path(src).name, "kind": kind})
+            prec = next(preserve_iter, None)
+            created.append({"task": (None if _skip_upload(prec) else _upload(
+                                Path(src).name, Path(src).read_bytes(), mime)),
+                            "filename": Path(src).name, "kind": kind,
+                            "preserve": prec})
     else:
         raw = Path(eml_path).read_bytes()
-        created.append({"task": _upload(Path(eml_path).name, raw, "message/rfc822"),
-                        "filename": Path(eml_path).name, "kind": "email-raw"})
+        prec = next(preserve_iter, None)
+        created.append({"task": (None if _skip_upload(prec) else _upload(
+                            Path(eml_path).name, raw, "message/rfc822")),
+                        "filename": Path(eml_path).name, "kind": "email-raw",
+                        "preserve": prec})
         for filename, blob, ctype in _attachments(eml_path):
+            prec = next(preserve_iter, None)
             if classify_document(filename)[0] in ("xml", "signed-xml"):
                 # XML-first also inside PEC: Paperless cannot consume
                 # raw XML/P7M, so upload the deterministic derivative.
                 info = xml_first_info(data=blob, name=filename)
-                item = {"task": _upload(info["derivative_filename"],
-                                        info["derivative_bytes"],
-                                        info.get("derivative_mime", "application/pdf")),
+                item = {"task": (None if _skip_upload(prec) else _upload(
+                                    info["derivative_filename"],
+                                    info["derivative_bytes"],
+                                    info.get("derivative_mime", "application/pdf"))),
                         "filename": info["derivative_filename"],
                         "source_filename": filename,
-                        "kind": "xml-derivative",
+                        "kind": "xml-derivative", "preserve": prec,
                         "attachment": True,
                         "original_sha256": info["sha256"]}
                 if info["fields"].get("error"):
                     item["extraction_error"] = info["fields"]["error"]
                 created.append(item)
             else:
-                created.append({"task": _upload(filename, blob, ctype),
-                                "filename": filename, "kind": "attachment"})
+                created.append({"task": (None if _skip_upload(prec) else _upload(filename, blob, ctype)),
+                                "filename": filename, "kind": "attachment",
+                                "preserve": prec})
     patched = []
     timeout_s = _wait_timeout_s()
     seen_ids = set()
@@ -724,6 +968,25 @@ def post_attachments(base, token, eml_path, payload, *, xml_info=None):
         record = {"filename": item.get("filename")}
         if item.get("extraction_error"):
             record["extraction_error"] = item["extraction_error"]
+        prec = item.get("preserve")
+        if prec and prec.get("store_ref"):
+            record["store_ref"] = prec["store_ref"]
+        if prec and prec.get("natural_key"):
+            record["natural_key"] = prec["natural_key"]
+        if prec and prec["outcome"] == "QUARANTINE":
+            patched.append({**record, "state": "quarantined",
+                            "reason_codes": prec.get("reason_codes", [])})
+            continue
+        if prec and prec["outcome"] == "preservation_failed":
+            patched.append({**record, "state": "preservation_failed",
+                            "error": prec.get("error", "")})
+            continue
+        if prec and prec["outcome"] == "DUPLICATE_NOOP":
+            assoc = (_read_association(store_dir, prec.get("manifest_digest"))
+                     if store_dir else None)
+            patched.append({**record, "state": "duplicate_preserved",
+                            "document_id": (assoc or {}).get("document_id")})
+            continue
         task_id = item.get("task") if isinstance(item.get("task"), str) else None
         if task_id:
             record["task_id"] = task_id
@@ -769,7 +1032,16 @@ def post_attachments(base, token, eml_path, payload, *, xml_info=None):
         try:
             apply_metadata(base, token, doc_id, payload,
                            tag_ids=tag_ids, corr_id=corr_id, dt_id=dt_id)
-            patched.append({**record, "state": "patched", "document_id": doc_id})
+            assoc_error = ""
+            if store_dir and prec and prec.get("manifest_digest"):
+                try:
+                    _write_association(store_dir, prec, task_id, doc_id)
+                except Exception as exc:
+                    assoc_error = _clean(f"{type(exc).__name__}: {exc}", 200)
+            rec = {**record, "state": "patched", "document_id": doc_id}
+            if assoc_error:
+                rec["association_error"] = assoc_error
+            patched.append(rec)
         except Exception as exc:  # recorded, upload verdict stays visible
             patched.append({**record, "state": "patch_failed", "document_id": doc_id,
                             "error": _clean(f"{type(exc).__name__}: {exc}", 200)})
@@ -805,7 +1077,7 @@ def main(argv=None):
         if not base or not token:
             print(json.dumps({"error": "PAPERLESS_BASE_URL/PAPERLESS_API_TOKEN unset"}))
             return 2
-        print(json.dumps({"uploaded": post_attachments(base, token, args.file, payload, xml_info=xml_info)}))
+        print(json.dumps({"uploaded": post_attachments(base, token, args.file, payload, xml_info=xml_info, store_dir=(os.environ.get("PAPERLESS_ORGANIZER_STORE_DIR") or None), tenant_class=os.environ.get("DI_TENANT_BOUNDARY_CLASS", "personal"))}))
         return 0
     if not args.original:
         ap.error("original PEC .eml required unless --file is given")
@@ -824,7 +1096,7 @@ def main(argv=None):
         if not base or not token:
             print(json.dumps({"error": "PAPERLESS_BASE_URL/PAPERLESS_API_TOKEN unset"}))
             return 2
-        uploaded = post_attachments(base, token, args.original, payload)
+        uploaded = post_attachments(base, token, args.original, payload, store_dir=(os.environ.get("PAPERLESS_ORGANIZER_STORE_DIR") or None), tenant_class=os.environ.get("DI_TENANT_BOUNDARY_CLASS", "personal"))
         print(json.dumps({"uploaded": uploaded}))
     if payload["receipts"] and not payload["all_matched"]:
         return 3
