@@ -502,5 +502,266 @@ class XmlFirstTest(unittest.TestCase):
             self.assertIn("UNVERIFIED", info["signature"])
 
 
+class AuthoritativeCorrelationTest(unittest.TestCase):
+    """DI-01 (#245): task-API correlation instead of filename polling.
+
+    Stub v2: paginated /api/documents/, scripted /api/tasks/ records
+    (pending -> success/failure/duplicate), PATCH ids recorded.
+    Written against the pre-DI-01 organizer these tests reproduce
+    the wrong-document PATCH defects (same filename/title, >25
+    baseline truncation, silent baseline failure, same-stem swap).
+    """
+
+    def _make_stub(self, seed_docs=(), task_script=(), fail_docs_list=False,
+                   listing_desc=False):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from urllib.parse import parse_qs, urlparse
+        calls = {"patch": [], "post_doc": 0, "created": {}}
+        state = {"docs": list(seed_docs), "script": list(task_script),
+                 "tasks": {}, "gets": {}}
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, payload, status=200):
+                body = json.dumps(payload).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _read(self):
+                n = int(self.headers.get("Content-Length", "0") or 0)
+                return self.rfile.read(n) if n else b""
+
+            def do_GET(self):
+                parsed = urlparse(self.path)
+                qs = parse_qs(parsed.query)
+                if parsed.path == "/api/documents/":
+                    if fail_docs_list:
+                        self._send({"detail": "boom"}, status=500)
+                        return
+                    page = int(qs.get("page", ["1"])[0])
+                    size = int(qs.get("page_size", ["25"])[0])
+                    docs = sorted(state["docs"], key=lambda d: d["id"],
+                                  reverse=listing_desc)
+                    chunk = docs[(page - 1) * size: page * size]
+                    self._send({"count": len(docs), "results": chunk})
+                elif parsed.path.startswith("/api/documents/"):
+                    doc_id = int(parsed.path.split("/")[3])
+                    doc = next((d for d in state["docs"]
+                                if d["id"] == doc_id), None)
+                    if doc is None:
+                        self._send({"detail": "not found"}, status=404)
+                    else:
+                        self._send(doc)
+                elif parsed.path == "/api/tasks/":
+                    tid = qs.get("task_id", [""])[0]
+                    rec = state["tasks"].get(tid)
+                    if rec is None:
+                        self._send({"count": 0, "results": []})
+                        return
+                    n = state["gets"].get(tid, 0)
+                    state["gets"][tid] = n + 1
+                    if n < rec.get("pending_polls", 0):
+                        out = {**rec, "status": "pending",
+                               "result_data": None, "related_document_ids": []}
+                    else:
+                        out = rec
+                    self._send({"count": 1, "results": [out]})
+                elif parsed.path.startswith(("/api/tags/", "/api/correspondents/", "/api/document_types/")):
+                    ep = parsed.path.split("/")[2]
+                    items = list(calls["created"].get(ep, {}).values())
+                    self._send({"count": len(items), "results": items})
+                else:
+                    self._send({"count": 0, "results": []})
+
+            def do_POST(self):
+                raw = self._read()
+                if self.path.startswith("/api/documents/post_document/"):
+                    calls["post_doc"] += 1
+                    import re
+                    m = re.search(rb'filename="([^"]+)"', raw)
+                    fn = m.group(1).decode() if m else "doc.pdf"
+                    spec = state["script"].pop(0)
+                    if spec.get("doc_id") is not None:
+                        state["docs"].append(
+                            {"id": spec["doc_id"], "title": "doc",
+                             "original_file_name": fn})
+                    rec = {"task_id": spec["task_id"],
+                           "status": spec.get("status", "success"),
+                           "result_data": spec.get("result_data"),
+                           "related_document_ids": spec.get("related", []),
+                           "pending_polls": spec.get("pending_polls", 0)}
+                    state["tasks"][spec["task_id"]] = rec
+                    self._send(spec["task_id"])
+                elif self.path.startswith(("/api/tags/", "/api/correspondents/", "/api/document_types/")):
+                    ep = self.path.split("/")[2]
+                    body = json.loads(raw.decode() or "{}")
+                    store = calls["created"].setdefault(ep, {})
+                    nid = len(store) + 1
+                    store[body.get("name")] = {"id": nid, "name": body.get("name")}
+                    self._send({"id": nid, "name": body.get("name")}, status=201)
+                else:
+                    self._send({}, status=404)
+
+            def do_PATCH(self):
+                raw = self._read()
+                doc_id = int(self.path.split("/")[3])
+                calls["patch"].append(
+                    {"id": doc_id, "body": json.loads(raw.decode() or "{}")})
+                self._send({"id": doc_id})
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return srv, calls
+
+    def _run_generic(self, stub_kwargs, filename="fattura.pdf", timeout="10"):
+        import os, tempfile
+        srv, calls = self._make_stub(**stub_kwargs)
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = timeout
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f = pathlib.Path(td) / filename
+                f.write_bytes(b"%PDF-1.4 synthetic\n")
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                out = org.post_attachments(base, "tok", str(f), payload)
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+            srv.shutdown()
+        return out, calls
+
+    def test_task_correlation_ignores_preexisting_same_filename(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "fattura",
+                           "original_file_name": "fattura.pdf"}],
+            "task_script": [{"task_id": "t1", "doc_id": 8,
+                              "result_data": {"document_id": 8},
+                              "related": [8]}],
+        })
+        rec = out["metadata_patch"][0]
+        self.assertEqual(rec["state"], "patched")
+        self.assertEqual(rec["document_id"], 8)
+        self.assertEqual(rec.get("task_id"), "t1")
+        self.assertEqual([p["id"] for p in calls["patch"]], [8])
+
+    def test_task_correlation_ignores_preexisting_same_title(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "fattura",
+                           "original_file_name": "other.pdf"}],
+            "task_script": [{"task_id": "t1", "doc_id": 8,
+                              "result_data": {"document_id": 8},
+                              "related": [8]}],
+        })
+        self.assertEqual(out["metadata_patch"][0]["document_id"], 8)
+        self.assertEqual([p["id"] for p in calls["patch"]], [8])
+
+    def test_baseline_paginates_beyond_25(self):
+        import os
+        seed = [{"id": i, "title": "d", "original_file_name": "x.pdf"}
+                for i in range(1, 31)]
+        srv, _calls = self._make_stub(seed_docs=seed)
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        try:
+            ids = org._document_ids(base, "tok")
+        finally:
+            srv.shutdown()
+        self.assertEqual(len(ids), 30)
+        self.assertIn(30, ids)
+
+    def test_baseline_failure_aborts_post_without_upload(self):
+        out, calls = self._run_generic({
+            "fail_docs_list": True,
+            "task_script": [{"task_id": "t1", "doc_id": 8,
+                              "result_data": {"document_id": 8},
+                              "related": [8]}],
+        })
+        self.assertIn("baseline_error", out)
+        self.assertEqual(calls["post_doc"], 0)
+        self.assertEqual(calls["patch"], [])
+
+    def test_duplicate_task_never_patches(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "doc",
+                           "original_file_name": "fattura.pdf"}],
+            "task_script": [{"task_id": "t1", "doc_id": None,
+                              "result_data": {"duplicate_of": 7},
+                              "related": [7]}],
+        })
+        rec = out["metadata_patch"][0]
+        self.assertEqual(rec["state"], "duplicate")
+        self.assertEqual(rec["document_id"], 7)
+        self.assertEqual(calls["patch"], [])
+
+    def test_task_failure_never_patches(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "doc",
+                           "original_file_name": "fattura.pdf"}],
+            "task_script": [{"task_id": "t1", "doc_id": None,
+                              "status": "failure",
+                              "result_data": {"message": "boom"},
+                              "related": []}],
+        })
+        self.assertEqual(out["metadata_patch"][0]["state"], "task_failed")
+        self.assertEqual(calls["patch"], [])
+
+    def test_delayed_task_success_patches_own_doc(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "doc",
+                           "original_file_name": "fattura.pdf"}],
+            "task_script": [{"task_id": "t1", "doc_id": 8, "pending_polls": 1,
+                              "result_data": {"document_id": 8},
+                              "related": [8]}],
+        }, timeout="60")
+        self.assertEqual(out["metadata_patch"][0]["document_id"], 8)
+        self.assertEqual([p["id"] for p in calls["patch"]], [8])
+
+    def test_reverse_completion_same_stem_pec(self):
+        import os, tempfile
+        eml = pathlib.Path(tempfile.mkdtemp()) / "pec.eml"
+        XmlFirstTest()._write_pec_with_xml_attachment(
+            str(eml.parent), FATTURAPA_XML.encode(),
+            xml_name="fattura.xml", real_pdf=True)
+        # created order: email-raw, xml-derivative, attachment, attachment
+        # script in upload order; listing by id puts the real-PDF doc (8)
+        # before the derivative doc (9): filename polling swaps them.
+        srv, calls = self._make_stub(task_script=[
+            {"task_id": "t-mail", "doc_id": None, "status": "failure",
+             "result_data": {"message": "no converter"}, "related": []},
+            {"task_id": "t-deriv", "doc_id": 9,
+             "result_data": {"document_id": 9}, "related": [9]},
+            {"task_id": "t-real", "doc_id": 8,
+             "result_data": {"document_id": 8}, "related": [8]},
+            {"task_id": "t-nota", "doc_id": 10,
+             "result_data": {"document_id": 10}, "related": [10]},
+        ])
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "10"
+        try:
+            payload = org.build_generic_payload(str(eml), synthetic=True)
+            out = org.post_attachments(base, "tok", str(eml), payload)
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+            srv.shutdown()
+        by_kind = {}
+        for task, rec in zip(out["tasks"], out["metadata_patch"]):
+            by_kind[(task["kind"], task["filename"])] = rec
+        self.assertEqual(by_kind[("xml-derivative", "fattura.pdf")]["document_id"], 9)
+        self.assertEqual(by_kind[("attachment", "fattura.pdf")]["document_id"], 8)
+        self.assertEqual(by_kind[("attachment", "nota.txt")]["document_id"], 10)
+        self.assertEqual(sorted(p["id"] for p in calls["patch"]), [8, 9, 10])
+
+
 if __name__ == "__main__":
     unittest.main()

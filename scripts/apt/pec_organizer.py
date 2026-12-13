@@ -267,7 +267,7 @@ def _find_document(base, token, *, original_filename=None, title=None, timeout_s
     deadline = _time.monotonic() + max(0.0, timeout_s)
     last = None
     while True:
-        listing = _api(base, token, "GET", "/api/documents/?page=1&page_size=25")
+        listing = _api(base, token, "GET", "/api/documents/?page=1&page_size=100")
         results = [d for d in (listing.get("results", []) if isinstance(listing, dict) else [])
                    if d.get("id") not in exclude_ids]
         last = results or last
@@ -286,13 +286,78 @@ def _find_document(base, token, *, original_filename=None, title=None, timeout_s
 
 
 def _document_ids(base, token):
-    """IDs of documents present now (pre-upload baseline); empty on failure."""
-    try:
-        listing = _api(base, token, "GET", "/api/documents/?page=1&page_size=25")
-    except Exception:
-        return frozenset()
-    results = listing.get("results", []) if isinstance(listing, dict) else []
-    return frozenset(d.get("id") for d in results if d.get("id") is not None)
+    """IDs of ALL documents present now (pre-upload baseline).
+
+    Paginates every page and raises on failure or malformed
+    responses: callers must abort rather than proceed with an
+    empty (no-exclusion) baseline (DI-01 #245).
+    """
+    ids = set()
+    page = 1
+    while True:
+        listing = _api(base, token, "GET",
+                       f"/api/documents/?page={page}&page_size=100")
+        if not isinstance(listing, dict) or not isinstance(listing.get("results"), list):
+            raise RuntimeError("documents list response malformed")
+        for doc in listing["results"]:
+            if isinstance(doc, dict) and doc.get("id") is not None:
+                ids.add(doc["id"])
+        total = listing.get("count")
+        if not listing["results"] or (isinstance(total, int) and len(ids) >= total):
+            return frozenset(ids)
+        page += 1
+
+
+def _task_outcome(base, token, task_id, timeout_s=120.0):
+    """Poll GET /api/tasks/?task_id=<id> until a terminal state.
+
+    Paperless 3.5.1: post_document returns the Celery task UUID;
+    the task record exposes status + result_data.document_id
+    (or result_data.duplicate_of for duplicate consumption).
+    Returns (state, document_id, detail) with state in
+    success | duplicate | failed | no_document | pending.
+    `pending` means no terminal record within timeout (the caller
+    may use the bounded filename fallback); terminal states are
+    authoritative and never fall back.
+    """
+    import time as _time
+    from urllib.parse import quote as _quote
+    deadline = _time.monotonic() + max(0.0, timeout_s)
+    while True:
+        try:
+            data = _api(base, token, "GET",
+                        "/api/tasks/?task_id=" + _quote(str(task_id), safe=""))
+        except Exception:
+            data = None
+        results = data.get("results") if isinstance(data, dict) else data
+        rec = None
+        if isinstance(results, list):
+            for item in results:
+                if isinstance(item, dict) and str(item.get("task_id")) == str(task_id):
+                    rec = item
+                    break
+            if rec is None and len(results) == 1 and isinstance(results[0], dict):
+                rec = results[0]  # server filtered by task_id
+        if rec is not None:
+            status = str(rec.get("status") or "").lower()
+            rd = rec.get("result_data") if isinstance(rec.get("result_data"), dict) else {}
+            if status == "success":
+                # related_document_ids also carries duplicate_of ids
+                # upstream, so duplicate_of must win over the fallback.
+                if rd.get("document_id") is not None:
+                    return ("success", rd["document_id"], "")
+                if rd.get("duplicate_of") is not None:
+                    return ("duplicate", rd["duplicate_of"], "")
+                rel = rec.get("related_document_ids") or []
+                if rel:
+                    return ("success", rel[0], "")
+                return ("no_document", None, "task success without document_id")
+            if status in ("failure", "revoked"):
+                detail = str(rd.get("message") or rd.get("error") or status)
+                return ("failed", None, _clean(detail, 200))
+        if _time.monotonic() >= deadline:
+            return ("pending", None, "task record not terminal within timeout")
+        _time.sleep(min(3.0, max(0.0, deadline - _time.monotonic())))
 
 
 def apply_metadata(base, token, doc_id, payload, *, tag_ids, corr_id, dt_id):
@@ -584,9 +649,17 @@ def post_attachments(base, token, eml_path, payload, *, xml_info=None):
         with urllib.request.urlopen(req, timeout=120) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    # Baseline before any upload: xml-derivative poll excludes these
-    # IDs so re-ingestion/same-stem cannot PATCH a pre-existing doc.
-    baseline_ids = _document_ids(base, token)
+    # Baseline before any upload: every poll excludes these IDs so
+    # re-ingestion/same-stem cannot PATCH a pre-existing doc. If the
+    # baseline cannot be read, abort BEFORE uploading (DI-01): an
+    # empty baseline would silently disable the exclusion.
+    try:
+        baseline_ids = _document_ids(base, token)
+    except Exception as exc:
+        return {"tasks": [], "tag_ids": tag_ids,
+                "correspondent_id": corr_id, "document_type_id": dt_id,
+                "metadata_patch": [],
+                "baseline_error": _clean(f"{type(exc).__name__}: {exc}", 200)}
     created = []
     src = payload.get("source_file")
     if src and Path(src).exists() and classify_document(src)[0] != "email":
@@ -633,28 +706,64 @@ def post_attachments(base, token, eml_path, payload, *, xml_info=None):
     timeout_s = _wait_timeout_s()
     seen_ids = set()
     for item in created:
-        is_xml_derivative = item.get("kind") == "xml-derivative"
-        # Exclude docs already matched in this batch: a same-stem real
-        # PDF and an XML derivative both arrive as e.g. fattura.pdf, so
-        # filename matching alone would re-patch the first doc found.
-        exclude = seen_ids | (baseline_ids if is_xml_derivative else frozenset())
-        doc = _find_document(base, token, original_filename=item.get("filename"),
-                             title=payload.get("title"), timeout_s=timeout_s,
-                             filename_only=is_xml_derivative,
-                             exclude_ids=exclude)
         record = {"filename": item.get("filename")}
         if item.get("extraction_error"):
             record["extraction_error"] = item["extraction_error"]
-        if doc is None:
-            patched.append({**record, "state": "not_consumed"})
+        task_id = item.get("task") if isinstance(item.get("task"), str) else None
+        if task_id:
+            record["task_id"] = task_id
+        # DI-01: the upload's own task is authoritative. Filename
+        # polling is only a fallback when no terminal task record
+        # appeared within the bounded poll; terminal task states
+        # (failure/duplicate/no document) never fall back.
+        if task_id:
+            tstate, doc_id, detail = _task_outcome(base, token, task_id,
+                                                   timeout_s=timeout_s)
+        else:
+            tstate, doc_id, detail = "pending", None, "no task id returned"
+        if tstate == "duplicate":
+            seen_ids.add(doc_id)
+            patched.append({**record, "state": "duplicate", "document_id": doc_id})
             continue
-        seen_ids.add(doc["id"])
+        if tstate == "failed":
+            patched.append({**record, "state": "task_failed", "error": detail})
+            continue
+        if tstate == "no_document":
+            patched.append({**record, "state": "task_no_document", "error": detail})
+            continue
+        if tstate != "success":
+            try:
+                doc = _find_document(base, token,
+                                     original_filename=item.get("filename"),
+                                     timeout_s=0, filename_only=True,
+                                     exclude_ids=seen_ids | baseline_ids)
+            except Exception as exc:
+                patched.append({**record, "state": "poll_failed",
+                                "error": _clean(f"{type(exc).__name__}: {exc}", 200)})
+                continue
+            if doc is None:
+                patched.append({**record, "state": "not_consumed"})
+                continue
+            doc_id = doc["id"]
+        else:
+            try:
+                _api(base, token, "GET", f"/api/documents/{doc_id}/")
+            except Exception as exc:
+                patched.append({**record, "state": "task_doc_missing",
+                                "document_id": doc_id,
+                                "error": _clean(f"{type(exc).__name__}: {exc}", 200)})
+                continue
+        if doc_id in seen_ids:
+            patched.append({**record, "state": "duplicate_document",
+                            "document_id": doc_id})
+            continue
+        seen_ids.add(doc_id)
         try:
-            apply_metadata(base, token, doc["id"], payload,
+            apply_metadata(base, token, doc_id, payload,
                            tag_ids=tag_ids, corr_id=corr_id, dt_id=dt_id)
-            patched.append({**record, "state": "patched", "document_id": doc["id"]})
+            patched.append({**record, "state": "patched", "document_id": doc_id})
         except Exception as exc:  # recorded, upload verdict stays visible
-            patched.append({**record, "state": "patch_failed", "document_id": doc["id"],
+            patched.append({**record, "state": "patch_failed", "document_id": doc_id,
                             "error": _clean(f"{type(exc).__name__}: {exc}", 200)})
     return {"tasks": created, "tag_ids": tag_ids,
             "correspondent_id": corr_id, "document_type_id": dt_id,
