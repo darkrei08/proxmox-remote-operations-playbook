@@ -121,7 +121,7 @@ class AutoPatchStubTest(unittest.TestCase):
     def _make_stub(self):
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         calls = {"patch": [], "post_doc": 0, "created": {}, "uploads": []}
-        state = {"docs": []}
+        state = {"docs": [], "task_docs": {}}
 
         class H(BaseHTTPRequestHandler):
             def log_message(self, *a):
@@ -140,7 +140,18 @@ class AutoPatchStubTest(unittest.TestCase):
                 return self.rfile.read(n) if n else b""
 
             def do_GET(self):
-                if self.path.startswith("/api/documents/"):
+                if self.path.startswith("/api/tasks/"):
+                    from urllib.parse import parse_qs, urlparse
+                    tid = parse_qs(urlparse(self.path).query).get("task_id", [""])[0]
+                    doc_id = state["task_docs"].get(tid)
+                    if doc_id is None:
+                        self._send({"count": 0, "results": []})
+                    else:
+                        self._send({"count": 1, "results": [{
+                            "task_id": tid, "status": "success",
+                            "result_data": {"document_id": doc_id},
+                            "related_document_ids": [doc_id]}]})
+                elif self.path.startswith("/api/documents/"):
                     self._send({"count": len(state["docs"]), "results": state["docs"]})
                 elif self.path.startswith(("/api/tags/", "/api/correspondents/", "/api/document_types/")):
                     ep = self.path.split("/")[2]
@@ -159,10 +170,12 @@ class AutoPatchStubTest(unittest.TestCase):
                     import re
                     m = re.search(rb'filename="([^"]+)"', raw)
                     fn = m.group(1).decode() if m else "doc.md"
-                    state["docs"].append({"id": 7 + len(state["docs"]),
-                                            "title": "doc",
+                    doc_id = 7 + len(state["docs"])
+                    state["docs"].append({"id": doc_id, "title": "doc",
                                             "original_file_name": fn})
-                    self._send("task-uuid-1")
+                    tid = f"task-uuid-{calls['post_doc']}"
+                    state["task_docs"][tid] = doc_id
+                    self._send(tid)
                 elif self.path.startswith(("/api/tags/", "/api/correspondents/", "/api/document_types/")):
                     ep = self.path.split("/")[2]
                     body = json.loads(raw.decode() or "{}")
@@ -595,7 +608,8 @@ class AuthoritativeCorrelationTest(unittest.TestCase):
                            "result_data": spec.get("result_data"),
                            "related_document_ids": spec.get("related", []),
                            "pending_polls": spec.get("pending_polls", 0)}
-                    state["tasks"][spec["task_id"]] = rec
+                    if not spec.get("no_record"):
+                        state["tasks"][spec["task_id"]] = rec
                     self._send(spec["task_id"])
                 elif self.path.startswith(("/api/tags/", "/api/correspondents/", "/api/document_types/")):
                     ep = self.path.split("/")[2]
@@ -761,6 +775,50 @@ class AuthoritativeCorrelationTest(unittest.TestCase):
         self.assertEqual(by_kind[("attachment", "fattura.pdf")]["document_id"], 8)
         self.assertEqual(by_kind[("attachment", "nota.txt")]["document_id"], 10)
         self.assertEqual(sorted(p["id"] for p in calls["patch"]), [8, 9, 10])
+
+    def test_task_timeout_pending_reconciliation_no_patch(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "fattura",
+                           "original_file_name": "fattura.pdf"}],
+            "task_script": [{"task_id": "t1", "doc_id": 8, "pending_polls": 999,
+                              "result_data": {"document_id": 8},
+                              "related": [8]}],
+        }, timeout="2")
+        self.assertEqual(out["metadata_patch"][0]["state"],
+                         "pending_reconciliation")
+        self.assertEqual(calls["patch"], [])
+
+    def test_missing_task_record_pending_reconciliation_no_patch(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "fattura",
+                           "original_file_name": "fattura.pdf"}],
+            "task_script": [{"task_id": "t-gone", "doc_id": 8,
+                              "no_record": True,
+                              "result_data": {"document_id": 8},
+                              "related": [8]}],
+        }, timeout="2")
+        self.assertEqual(out["metadata_patch"][0]["state"],
+                         "pending_reconciliation")
+        self.assertEqual(calls["patch"], [])
+
+    def test_ambiguous_related_ids_no_patch(self):
+        out, calls = self._run_generic({
+            "seed_docs": [],
+            "task_script": [{"task_id": "t1", "doc_id": 8,
+                              "result_data": {}, "related": [8, 9]}],
+        })
+        self.assertEqual(out["metadata_patch"][0]["state"], "ambiguous")
+        self.assertEqual(calls["patch"], [])
+
+    def test_conflicting_document_and_related_no_patch(self):
+        out, calls = self._run_generic({
+            "seed_docs": [],
+            "task_script": [{"task_id": "t1", "doc_id": 8,
+                              "result_data": {"document_id": 8},
+                              "related": [9]}],
+        })
+        self.assertEqual(out["metadata_patch"][0]["state"], "ambiguous")
+        self.assertEqual(calls["patch"], [])
 
 
 if __name__ == "__main__":

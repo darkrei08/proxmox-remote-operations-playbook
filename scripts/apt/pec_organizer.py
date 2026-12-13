@@ -315,10 +315,10 @@ def _task_outcome(base, token, task_id, timeout_s=120.0):
     the task record exposes status + result_data.document_id
     (or result_data.duplicate_of for duplicate consumption).
     Returns (state, document_id, detail) with state in
-    success | duplicate | failed | no_document | pending.
-    `pending` means no terminal record within timeout (the caller
-    may use the bounded filename fallback); terminal states are
-    authoritative and never fall back.
+    success | duplicate | failed | no_document | ambiguous | pending.
+    `pending` means no terminal record within timeout; every
+    terminal state is authoritative and never falls back to
+    filename matching (strict correlation, #250).
     """
     import time as _time
     from urllib.parse import quote as _quote
@@ -342,15 +342,30 @@ def _task_outcome(base, token, task_id, timeout_s=120.0):
             status = str(rec.get("status") or "").lower()
             rd = rec.get("result_data") if isinstance(rec.get("result_data"), dict) else {}
             if status == "success":
-                # related_document_ids also carries duplicate_of ids
-                # upstream, so duplicate_of must win over the fallback.
-                if rd.get("document_id") is not None:
-                    return ("success", rd["document_id"], "")
-                if rd.get("duplicate_of") is not None:
-                    return ("duplicate", rd["duplicate_of"], "")
-                rel = rec.get("related_document_ids") or []
-                if rel:
-                    return ("success", rel[0], "")
+                # Strict identity (#250): related_document_ids also
+                # carries duplicate_of upstream. Multiplicity or any
+                # contradiction is ambiguous - never pick the first id.
+                doc_id = rd.get("document_id")
+                dup_id = rd.get("duplicate_of")
+                distinct = list(dict.fromkeys(
+                    rec.get("related_document_ids") or []))
+                if doc_id is not None and dup_id is not None:
+                    return ("ambiguous", None,
+                            "document_id and duplicate_of both set")
+                if doc_id is not None:
+                    if distinct and set(distinct) != {doc_id}:
+                        return ("ambiguous", None,
+                                "document_id contradicts related_document_ids")
+                    return ("success", doc_id, "")
+                if dup_id is not None:
+                    if distinct and set(distinct) != {dup_id}:
+                        return ("ambiguous", None,
+                                "duplicate_of contradicts related_document_ids")
+                    return ("duplicate", dup_id, "")
+                if len(distinct) == 1:
+                    return ("success", distinct[0], "")
+                if len(distinct) > 1:
+                    return ("ambiguous", None, "multiple related_document_ids")
                 return ("no_document", None, "task success without document_id")
             if status in ("failure", "revoked"):
                 detail = str(rd.get("message") or rd.get("error") or status)
@@ -712,10 +727,10 @@ def post_attachments(base, token, eml_path, payload, *, xml_info=None):
         task_id = item.get("task") if isinstance(item.get("task"), str) else None
         if task_id:
             record["task_id"] = task_id
-        # DI-01: the upload's own task is authoritative. Filename
-        # polling is only a fallback when no terminal task record
-        # appeared within the bounded poll; terminal task states
-        # (failure/duplicate/no document) never fall back.
+        # DI-01 + strict follow-up (#250): the upload's own task is
+        # authoritative. No terminal task identity within the bounded
+        # poll means pending reconciliation - filename matching alone
+        # never authorizes a PATCH or a durable association.
         if task_id:
             tstate, doc_id, detail = _task_outcome(base, token, task_id,
                                                    timeout_s=timeout_s)
@@ -731,20 +746,13 @@ def post_attachments(base, token, eml_path, payload, *, xml_info=None):
         if tstate == "no_document":
             patched.append({**record, "state": "task_no_document", "error": detail})
             continue
+        if tstate == "ambiguous":
+            patched.append({**record, "state": "ambiguous", "error": detail})
+            continue
         if tstate != "success":
-            try:
-                doc = _find_document(base, token,
-                                     original_filename=item.get("filename"),
-                                     timeout_s=0, filename_only=True,
-                                     exclude_ids=seen_ids | baseline_ids)
-            except Exception as exc:
-                patched.append({**record, "state": "poll_failed",
-                                "error": _clean(f"{type(exc).__name__}: {exc}", 200)})
-                continue
-            if doc is None:
-                patched.append({**record, "state": "not_consumed"})
-                continue
-            doc_id = doc["id"]
+            patched.append({**record, "state": "pending_reconciliation",
+                            "error": detail})
+            continue
         else:
             try:
                 _api(base, token, "GET", f"/api/documents/{doc_id}/")
