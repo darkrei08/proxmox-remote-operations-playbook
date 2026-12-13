@@ -46,11 +46,52 @@ note of PR #241 for the attachment path.
 remain, loopback port free, consume dir and token/credential
 temp files removed.
 
+## Closure probes (2026-12-13)
+
+Baseline tested: `62e9c09` (code from PR #241 `f3e3f85`).
+One disposable stack (base compose, project
+`paperless-pecclose`, loopback :18099), probes in sequence
+with acceptance criteria fixed before the run; independent
+oracle review of results: PASS/PASS.
+
+Fixtures (synthetic, sha256): FatturaPA XML
+`df6e874c3a5cf97c64fa6eb964dd166fb0abade9f35cbf7bd72672812f0603b1`;
+openssl-signed P7M (DER)
+`77c6a4aaee40d0f5869ab6f812cc3215dab9620ff252ee8c8cee0a7d82906af1`;
+pre-existing `fattura.pdf` (distinct content)
+`14e0ad00b2b5a1256f4bcbec2e9fe842f094d209fe1400d347e6a5e782be17b9`.
+
+Probe 1 - valid signed P7M attachment: PEC `--post` ->
+`xml-derivative` patched doc 1, `original_sha256` = P7M hash.
+Probe 2 - same-stem collision: pre-existing `fattura.pdf`
+uploaded first (doc 2, API snapshot of title/tags/
+document_type/correspondent/content hash), then collision PEC
+with real `fattura.pdf` + `fattura.xml` -> both patched as
+distinct docs 3 (real) and 4 (derivative).
+
+Independent API verification: 17 checks ALL PASS - doc 1
+content has numero, UNVERIFIED, P7M sha256 header; doc 3
+carries only the real-PDF marker; doc 4 carries only the
+derivative fields (numero + XML sha256); doc 2 title, tags,
+document_type, correspondent and content hash identical to
+the pre-collision snapshot.
+
+Residual risk (recorded, no fix slice before closure):
+the ordinary-PDF poll matches the first exact filename
+without baseline-id exclusion, so if the new PDF is not yet
+visible it could select the pre-existing one. This run
+passed on newest-first ordering and does not prove safety
+under every timing. Reopen only on an observed wrong PATCH
+or if the guarantee becomes an approved requirement
+(stop-rule).
+
+Teardown: `docker compose down -v` exit 0, zero containers,
+loopback port free, consume dir and token files removed.
+
 ## NOT RUN
 
-- P7M attachment live (stub-API only in PR #241; signed-file
-  live path was covered for `--file` in PR #239).
-- Same-stem real-PDF + XML-derivative collision live
-  (stub test in PR #241).
 - Raw `.eml` consumption (needs the apt-full Gotenberg profile).
-- BrowserOS visual verification (API evidence only).
+- BrowserOS visual verification (under the #205/B1 track;
+  out of APT closure scope - API evidence only here).
+- Rich PDF rendering, strict FatturaPA schema, DSS trust,
+  suffixless classification (out of APT closure scope).
