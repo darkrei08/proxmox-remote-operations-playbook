@@ -1007,5 +1007,197 @@ class PreservationTest(unittest.TestCase):
                 self.assertEqual(ledger.count(), 1)
 
 
+def _mini_fatturapa_xml(numero):
+    return (
+        "<FatturaElettronica xmlns=\"http://ivaservizi.agenziaentrate.gov.it"
+        "/docs/xsd/fatture/v1.2\">"
+        "<FatturaElettronicaHeader><CedentePrestatore><DatiAnagrafici>"
+        "<Denominazione>ACME</Denominazione></DatiAnagrafici>"
+        "</CedentePrestatore></FatturaElettronicaHeader>"
+        "<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
+        f"<Numero>{numero}</Numero><Data>2026-01-01</Data>"
+        "<TotaleDocumento>10.00</TotaleDocumento>"
+        "</DatiGeneraliDocumento></DatiGenerali></FatturaElettronicaBody>"
+        "</FatturaElettronica>").encode()
+
+
+class RecoverySnapshotTest(unittest.TestCase):
+    """Track B (#246 recovery): single-read snapshots, upload
+    checkpoint/resume, and store symlink guard."""
+
+    def _post(self, srv, f, payload, store):
+        import os
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "10"
+        try:
+            return org.post_attachments(base, "tok", str(f), payload,
+                                        store_dir=str(store))
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+
+    def test_generic_xml_single_snapshot_under_mutation(self):
+        """B3: bytes preserved, hashed and uploaded must be ONE read.
+
+        The file changes after the first read (v1 -> v2); a second
+        read would preserve v1 but derive/upload v2."""
+        import hashlib, tempfile
+        from unittest import mock
+        stub = AuthoritativeCorrelationTest()
+        srv, calls = stub._make_stub(task_script=[
+            {"task_id": "t1", "doc_id": 8,
+             "result_data": {"document_id": 8}, "related": [8]}])
+        v1 = _mini_fatturapa_xml("INV-1")
+        v2 = _mini_fatturapa_xml("INV-2")
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.xml"
+                f.write_bytes(v1)
+                store = td / "store"
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                real_read_bytes = pathlib.Path.read_bytes
+                state = {"reads": 0}
+
+                def mutating_read_bytes(self):
+                    if str(self) == str(f):
+                        state["reads"] += 1
+                        return v1 if state["reads"] == 1 else v2
+                    return real_read_bytes(self)
+
+                with mock.patch.object(pathlib.Path, "read_bytes",
+                                       mutating_read_bytes):
+                    out = self._post(srv, f, payload, store)
+                self.assertEqual(state["reads"], 1)
+        finally:
+            srv.shutdown()
+        sha_v1 = hashlib.sha256(v1).hexdigest()
+        self.assertEqual(out["tasks"][0]["original_sha256"], sha_v1)
+        self.assertEqual(out["tasks"][0]["preserve"]["sha256"], sha_v1)
+        self.assertEqual(out["metadata_patch"][0]["state"], "patched")
+
+    def test_eml_read_once_during_post(self):
+        """B3 (PEC path): the .eml file is read exactly once."""
+        import tempfile
+        from unittest import mock
+        stub = AuthoritativeCorrelationTest()
+        srv, calls = stub._make_stub(task_script=[
+            {"task_id": "t-mail", "doc_id": None, "status": "failure",
+             "result_data": {"message": "no converter"}, "related": []},
+            {"task_id": "t-deriv", "doc_id": 9,
+             "result_data": {"document_id": 9}, "related": [9]},
+            {"task_id": "t-nota", "doc_id": 10,
+             "result_data": {"document_id": 10}, "related": [10]},
+        ])
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                eml = XmlFirstTest()._write_pec_with_xml_attachment(
+                    td, FATTURAPA_XML.encode(), xml_name="fattura.xml")
+                store = pathlib.Path(td) / "store"
+                payload = org.build_generic_payload(str(eml), synthetic=True)
+                real_read_bytes = pathlib.Path.read_bytes
+                state = {"reads": 0}
+
+                def counting_read_bytes(self):
+                    if str(self) == str(eml):
+                        state["reads"] += 1
+                    return real_read_bytes(self)
+
+                with mock.patch.object(pathlib.Path, "read_bytes",
+                                       counting_read_bytes):
+                    out = self._post(srv, eml, payload, store)
+        finally:
+            srv.shutdown()
+        self.assertEqual(state["reads"], 1)
+        self.assertEqual(out["metadata_patch"][1]["state"], "patched")
+
+    def test_resume_after_crash_before_association_write(self):
+        """B1: upload succeeded, process died before the final
+        association write. A rerun must recover the document link
+        from the upload checkpoint instead of losing it."""
+        import tempfile
+        from unittest import mock
+        stub = AuthoritativeCorrelationTest()
+        srv, calls = stub._make_stub(task_script=[
+            {"task_id": "t1", "doc_id": 8,
+             "result_data": {"document_id": 8}, "related": [8]}])
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.pdf"
+                f.write_bytes(b"%PDF-1.4 resume probe\n")
+                store = td / "store"
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                real_write = org._write_association
+
+                def crashing_write(store_dir, prec, task_id, document_id):
+                    if document_id is not None:
+                        raise OSError("simulated crash")
+                    return real_write(store_dir, prec, task_id, document_id)
+
+                with mock.patch.object(org, "_write_association",
+                                       crashing_write):
+                    first = self._post(srv, f, payload, store)
+                self.assertEqual(first["metadata_patch"][0]["state"],
+                                 "patched")
+                self.assertTrue(first["metadata_patch"][0].get(
+                    "association_error"))
+                second = self._post(srv, f, payload, store)
+        finally:
+            srv.shutdown()
+        rec = second["metadata_patch"][0]
+        self.assertEqual(rec["document_id"], 8)
+        self.assertEqual(calls["post_doc"], 1)
+
+    def test_symlinked_preserved_original_refused(self):
+        """Store guard: a symlink planted at the content-addressed
+        path must never be followed, even with matching bytes."""
+        import hashlib, tempfile
+        data = b"symlink probe bytes"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            store = td / "store"
+            outside = td / "outside.bin"
+            outside.write_bytes(data)
+            dest = store / "originals" / sha[:2] / sha
+            dest.parent.mkdir(parents=True)
+            dest.symlink_to(outside)
+            with self.assertRaises(ValueError):
+                org._load_preserved(str(store), sha)
+            recs = org._preserve_sources(
+                str(store),
+                [{"data": data, "filename": "x.bin",
+                  "mime_type": "application/octet-stream",
+                  "source_kind": "document", "system": "pec-organizer",
+                  "external_id": "ext-sym"}], "personal")
+            self.assertEqual(recs[0]["outcome"], "preservation_failed")
+
+    def test_symlinked_originals_parent_refused(self):
+        """Store guard: a symlinked `originals/` parent must not
+        redirect writes outside the deployment store."""
+        import hashlib, tempfile
+        data = b"parent symlink probe"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            store = td / "store"
+            outside = td / "outside"
+            outside.mkdir()
+            store.mkdir()
+            (store / "originals").symlink_to(outside, target_is_directory=True)
+            recs = org._preserve_sources(
+                str(store),
+                [{"data": data, "filename": "x.bin",
+                  "mime_type": "application/octet-stream",
+                  "source_kind": "document", "system": "pec-organizer",
+                  "external_id": "ext-sym2"}], "personal")
+            self.assertEqual(recs[0]["outcome"], "preservation_failed")
+            self.assertFalse((outside / sha[:2] / sha).exists())
+
+
 if __name__ == "__main__":
     unittest.main()
