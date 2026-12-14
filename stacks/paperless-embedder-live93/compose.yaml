@@ -1,0 +1,67 @@
+# Disposable embedder+pgvector deployment template for WF-13 test 5 (#93).
+# Run TWICE with separate Compose project names and per-deployment env
+# files (generated secrets, never committed/printed): e.g. -p iso93a and
+# -p iso93b. Each run gets its own pgvector volume, Redis broker, network
+# and credentials. This is NOT the production Paperless stack
+# (stacks/paperless remains embedder-free); no service here is published
+# beyond 127.0.0.1, and the whole project is torn down with `down -v`.
+services:
+  pgvector:
+    image: pgvector/pgvector:pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+    hostname: pgvector
+    restart: "no"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in the per-deployment env file}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in the per-deployment env file}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the per-deployment env file}
+    ports:
+      - "127.0.0.1:${PG_PORT:?set PG_PORT in the per-deployment env file}:5432"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  embedder:
+    image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    hostname: embedder
+    restart: "no"
+    depends_on:
+      pgvector:
+        condition: service_healthy
+    environment:
+      EMBED_API_KEY: ${EMBED_API_KEY:?set EMBED_API_KEY in the per-deployment env file}
+      EMBED_MODEL: ${EMBED_MODEL:-hashing-live93-v1}
+      EMBED_DIM: ${EMBED_DIM:-32}
+      EMBED_PORT_INTERNAL: "8080"
+    ports:
+      - "127.0.0.1:${EMBED_PORT:?set EMBED_PORT in the per-deployment env file}:8080"
+    volumes:
+      - ./embedder.py:/app/embedder.py:ro
+    command: ["python3", "/app/embedder.py"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  broker:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    hostname: broker
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  pgdata:

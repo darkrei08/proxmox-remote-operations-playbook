@@ -621,5 +621,20 @@ FIXTURE=$dir/fixture PATH=$dir/bin:$dir/cronbin HWMON_ROOT=$dir/fixture/hwmon \
 rc=$?
 expect_rc 0 && expect_log 'crc=0(+0)' && [ "$phase1_rc" -eq 0 ] && [ "$(cat "$dir/state/SER1.crc")" = 0 ] && ok
 
+# 56 notify wrapper modes (#167): the deploy doc must prescribe
+# owner-executable root-only 0700 for both executed wrappers (the
+# collector path and the smartd -M exec target), never 0600. Doc-only.
+new_case notify-wrapper-mode-doc
+doc=$ROOT/docs/proxmox/notification-delivery.md
+if grep -q '/usr/local/bin/disk-health-notify.*mode `0700`' "$doc" \
+    && grep -q -- '-M exec.*wrapper (mode `0700`' "$doc" \
+    && grep -q '/usr/local/bin/smartd-notify-rootonly' "$doc" \
+    && grep -A1 'wrapper mode not exactly' "$doc" | grep -q '`0700`' \
+    && ! grep -q '0600' "$doc"; then
+    ok
+else
+    fail "notification-delivery.md does not prescribe 0700 for both notify wrappers"
+fi
+
 printf '\n%s passed, %s failed\n' "$pass" "$failed"
 [ "$failed" -eq 0 ]

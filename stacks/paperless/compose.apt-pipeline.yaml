@@ -1,0 +1,24 @@
+# APT pipeline override (Paperless stack): local LLM stub on the
+# backend network only. Usage:
+#   docker compose -f compose.yaml -f compose.offline-usable.yaml \
+#     -f compose.apt-pipeline.yaml up -d
+# The LLM service is an extractive stub (services/local-llm), NOT a
+# neural model; it proves the organizer wiring offline. Swap its
+# command/image for llama.cpp behind the same endpoint when weights
+# are separately authorized (WF-06). No port is published: the
+# organizer and future backend consumers reach it as llm:11434 on
+# backend only.
+services:
+  llm:
+    build:
+      context: ../../services/local-llm
+    environment:
+      LOCAL_LLM_API_KEY: ${LOCAL_LLM_API_KEY:?set LOCAL_LLM_API_KEY in .env}
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:11434/healthz')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

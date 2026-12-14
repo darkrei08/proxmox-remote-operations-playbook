@@ -9,6 +9,11 @@ Cleanup verified by both runs: containers, volumes, network, temp dir,
 and the disposable GreenMail instance all removed; ports free; worktree
 clean.
 
+Follow-up: PR #163 later verified the remaining IMAP mail-rule retention
+criterion; see [mail-rule-imap-evidence.md](mail-rule-imap-evidence.md).
+The NOT VERIFIED statements below remain the accurate boundary of this
+2026-12-10 run, not the current status of #89.
+
 ## Verified
 
 | Path | Result |

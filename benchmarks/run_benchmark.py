@@ -15,10 +15,25 @@ is also empty after normalization, else 1.0.
 
 Usage:
   python3 benchmarks/run_benchmark.py [--manifest PATH] [--corpus-root DIR]
-      [--limit N] [--class CLASS] [--ocr-lang ita+eng] [--out report.json]
+      [--limit N] [--class CLASS] [--split dev|heldout|all]
+      [--ocr-lang ita+eng] [--out report.json]
+Split discipline (#95 V0-8b): manifests carrying a per-document `split`
+field refuse to run by default; an explicit `--split dev|heldout|all` is
+required. `--split dev` is the development-iteration path and never
+touches held-out documents. Manifests without a `split` field (scanned
+smoke) are unaffected by default and reject an explicit `--split`.
+Confidence (#95 residual): each measured row also carries tesseract
+word-confidence from a second TSV run (level-5 words, conf >= 0):
+document mean/min plus per-page means. The Paperless API exposes no
+per-page confidence, so this is measured-direct-cli only, never
+stack-measured. PDF rasterization uses pdftoppm, falling back to
+ghostscript (`gs`) at 72 dpi when pdftoppm is absent.
+
 Exit codes: 0 = run completed (NOT RUN rows allowed), 2 = tesseract missing.
 """
 import argparse
+import csv
+import io
 import json
 import resource
 import shutil
@@ -28,7 +43,7 @@ import tempfile
 import time
 from pathlib import Path
 
-HARNESS_VERSION = "1.0.0"
+HARNESS_VERSION = "1.2.0"
 FIGURE_CLASS = "measured-direct-cli"
 OCR_TIMEOUT_S = 60
 
@@ -123,6 +138,64 @@ def run_ocr(tesseract: str, image: Path, lang: str, timeout: int = OCR_TIMEOUT_S
     return True, proc.stdout or "", None, seconds
 
 
+def parse_tsv_confidence(tsv_text: str):
+    """Summarize tesseract TSV word confidences (level 5, conf >= 0).
+
+    Returns {words, mean_confidence, min_confidence, pages:[{page,
+    words, mean_confidence}]} or None when no word rows are usable.
+    shortcut: page grouping only; word texts are not retained.
+    """
+    pages = {}
+    try:
+        rows = csv.DictReader(io.StringIO(tsv_text), delimiter="\t")
+        for row in rows:
+            try:
+                if row.get("level") != "5" or not (row.get("text") or "").strip():
+                    continue
+                conf = float(row["conf"])
+                page = int(row.get("page_num") or 1)
+            except (TypeError, ValueError, KeyError):
+                continue
+            if conf < 0:
+                continue
+            pages.setdefault(page, []).append(conf)
+    except csv.Error:
+        return None
+    all_conf = [c for vals in pages.values() for c in vals]
+    if not all_conf:
+        return None
+    return {
+        "words": len(all_conf),
+        "mean_confidence": round(sum(all_conf) / len(all_conf), 4),
+        "min_confidence": round(min(all_conf), 4),
+        "pages": [
+            {"page": p, "words": len(vals),
+             "mean_confidence": round(sum(vals) / len(vals), 4)}
+            for p, vals in sorted(pages.items())
+        ],
+    }
+
+
+def rasterize_pdf_gs(gs: str, pdf: Path, tmpdir: Path):
+    """Rasterize page 1 at 72 dpi with ghostscript (pdftoppm fallback).
+
+    shortcut: page 1 only, same limit as the pdftoppm path; the corpus
+    fixtures are single-page.
+    """
+    out = tmpdir / "page-%d.png"
+    try:
+        proc = subprocess.run(
+            [gs, "-dNOPAUSE", "-dBATCH", "-q", "-sDEVICE=pnggray", "-r72",
+             f"-sOutputFile={out}", str(pdf)],
+            capture_output=True, text=True, timeout=OCR_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, f"rasterize_error: {exc}"
+    if proc.returncode != 0:
+        return None, "rasterize_error"
+    pages = sorted(tmpdir.glob("page-*.png"))
+    return (pages[0], None) if pages else (None, "rasterize_error: no page produced")
+
+
 def rasterize_pdf(pdftoppm: str, pdf: Path, tmpdir: Path):
     """Rasterize page 1 at 72 dpi (PDF page size equals raster pixels)."""
     prefix = tmpdir / "page"
@@ -137,12 +210,54 @@ def rasterize_pdf(pdftoppm: str, pdf: Path, tmpdir: Path):
     return (pages[0], None) if pages else (None, "rasterize_error: no page produced")
 
 
+def select_split(entries, split):
+    """Filter entries by `split`; raise ValueError on ambiguous requests.
+
+    Default (split=None) is refused when entries carry a split field, so
+    a bare run on a split manifest can never silently touch held-out.
+    """
+    has_split = any("split" in e for e in entries)
+    if split is None:
+        if has_split:
+            raise ValueError(
+                "manifest carries per-document split; pass explicit "
+                "--split dev|heldout|all (dev never touches held-out)")
+        return list(entries)
+    if split == "all":
+        return list(entries)
+    if not has_split:
+        raise ValueError(
+            f"--split {split} requested but manifest has no split field")
+    return [e for e in entries if e.get("split") == split]
+
+
+def percentile(values, pct: float):
+    """Nearest-rank percentile of a non-empty sequence; None when empty."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    rank = max(1, -(-int(pct * len(ordered)) // 100))  # ceil(pct/100 * n)
+    return ordered[min(rank, len(ordered)) - 1]
+
+
+def latency_summary(rows) -> dict:
+    """Per-document latency percentiles over measured rows (seconds)."""
+    durations = [r["duration_s"] for r in rows
+                 if r.get("status") == "measured" and r.get("duration_s") is not None]
+    return {"n": len(durations),
+            "p50_s": percentile(durations, 50),
+            "p95_s": percentile(durations, 95),
+            "max_s": max(durations) if durations else None}
+
+
 def base_row(entry: dict) -> dict:
     return {"id": entry.get("id"), "path": entry.get("path"),
             "class": entry.get("class"), "variant": entry.get("variant"),
+            "split": entry.get("split"),
             "language": entry.get("language"), "format": entry.get("format"),
             "status": None, "error_class": None, "error": None,
             "duration_s": None, "cer": None, "wer": None,
+            "confidence": None,
             "child_peak_rss_kb": None}
 
 
@@ -159,6 +274,17 @@ def measure(entry, image, tesseract, lang):
     row["cer"] = cer(expected, text)
     row["wer"] = wer(expected, text)
     row["ocr_text"] = text
+    # shortcut: second tesseract run for TSV confidence; keeps the text
+    # path (and therefore CER/WER) byte-identical to previous runs.
+    try:
+        proc = subprocess.run(
+            [tesseract, str(image), "stdout", "-l", lang, "tsv"],
+            capture_output=True, text=True, errors="replace",
+            timeout=OCR_TIMEOUT_S)
+        if proc.returncode == 0:
+            row["confidence"] = parse_tsv_confidence(proc.stdout or "")
+    except (OSError, subprocess.TimeoutExpired):
+        row["confidence"] = None
     return row
 
 
@@ -167,7 +293,8 @@ def aggregate(rows) -> dict:
     for row in rows:
         key = f"{row.get('variant')}|{row.get('language')}"
         g = groups.setdefault(key, {"n": 0, "measured_n": 0, "cer_sum": 0.0,
-                                    "wer_sum": 0.0, "time_sum": 0.0, "peak_rss_kb": 0})
+                                    "wer_sum": 0.0, "time_sum": 0.0, "peak_rss_kb": 0,
+                                    "conf_sum": 0.0, "conf_n": 0})
         g["n"] += 1
         if row["status"] == "measured":
             g["measured_n"] += 1
@@ -175,6 +302,10 @@ def aggregate(rows) -> dict:
             g["wer_sum"] += row["wer"] or 0.0
             g["time_sum"] += row["duration_s"] or 0.0
             g["peak_rss_kb"] = max(g["peak_rss_kb"], row["child_peak_rss_kb"] or 0)
+            conf = (row.get("confidence") or {}).get("mean_confidence")
+            if conf is not None:
+                g["conf_sum"] += conf
+                g["conf_n"] += 1
     out = {}
     for key, g in groups.items():
         m = g["measured_n"]
@@ -184,6 +315,9 @@ def aggregate(rows) -> dict:
             "mean_wer": round(g["wer_sum"] / m, 6) if m else None,
             "mean_time_s": round(g["time_sum"] / m, 4) if m else None,
             "peak_rss_kb": g["peak_rss_kb"] if m else None,
+            "mean_confidence": (round(g["conf_sum"] / g["conf_n"], 4)
+                                if g["conf_n"] else None),
+            "confidence_n": g["conf_n"],
         }
     return out
 
@@ -194,6 +328,8 @@ def main() -> int:
     ap.add_argument("--corpus-root", default=None)
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--class", dest="filter_class", default=None)
+    ap.add_argument("--split", choices=["dev", "heldout", "all"], default=None,
+                    help="required for split-bearing manifests; dev never touches held-out")
     ap.add_argument("--ocr-lang", default="ita+eng")
     ap.add_argument("--out", default="report.json")
     args = ap.parse_args()
@@ -201,6 +337,10 @@ def main() -> int:
     manifest_path = Path(args.manifest)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     entries = manifest["documents"]
+    try:
+        entries = select_split(entries, args.split)
+    except ValueError as exc:
+        ap.error(str(exc))
     if args.filter_class:
         entries = [e for e in entries if e.get("class") == args.filter_class]
     if args.limit is not None:
@@ -208,7 +348,8 @@ def main() -> int:
 
     tesseract = tool_info("tesseract", ["--version"])
     pdftoppm = tool_info("pdftoppm", ["-v"])
-    tools = {t["name"]: t for t in (tesseract, pdftoppm)}
+    gs = tool_info("gs", ["--version"])
+    tools = {t["name"]: t for t in (tesseract, pdftoppm, gs)}
 
     rows = []
     if not tesseract["present"]:
@@ -232,13 +373,16 @@ def main() -> int:
                     rows.append(row)
                     continue
                 if fmt == "pdf":
-                    if not pdftoppm["present"]:
+                    if not pdftoppm["present"] and not gs["present"]:
                         row = base_row(entry)
                         row.update(status="NOT RUN", error_class="missing_rasterizer",
-                                   error="pdftoppm not found on PATH; PDF not rasterized")
+                                   error="neither pdftoppm nor gs on PATH; PDF not rasterized")
                         rows.append(row)
                         continue
-                    image, err = rasterize_pdf(pdftoppm["path"], src, tmpdir)
+                    if pdftoppm["present"]:
+                        image, err = rasterize_pdf(pdftoppm["path"], src, tmpdir)
+                    else:
+                        image, err = rasterize_pdf_gs(gs["path"], src, tmpdir)
                     for stale in tmpdir.glob("page*.png"):
                         if image and stale != image:
                             stale.unlink()
@@ -271,6 +415,8 @@ def main() -> int:
         "normalization": "whitespace runs collapsed to single spaces, ends stripped",
         "rss_note": ("child_peak_rss_kb is RUSAGE_CHILDREN ru_maxrss after the "
                      "document (cumulative child peak, best-effort; KiB on Linux)"),
+        "split": args.split or "unsplit-manifest",
+        "latency": latency_summary(rows),
         "documents": rows,
         "aggregates": aggregate(rows),
     }

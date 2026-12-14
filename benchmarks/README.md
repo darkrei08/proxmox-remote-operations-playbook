@@ -55,17 +55,28 @@ python3 benchmarks/generate_scanned.py --check benchmarks/corpus/scanned.manifes
 
 `run_benchmark.py` (stdlib only) OCRs the scanned fixtures with
 `tesseract <image> stdout -l <lang>` (60 s/doc timeout): PNGs directly,
-PDFs via `pdftoppm` rasterization when present, otherwise PDF rows are
-reported **NOT RUN (missing rasterizer)**. It records wall time, child
+PDFs via `pdftoppm` rasterization when present, else ghostscript
+(`gs`, pnggray 72 dpi, page 1), otherwise PDF rows are reported
+**NOT RUN (missing rasterizer)**. It records wall time, child
 peak RSS (`RUSAGE_CHILDREN`, cumulative, best-effort), CER and WER
-against `expected_text` after whitespace normalization, per-variant/
-language aggregates, and tool versions. Exit 0 when the run completes
-(even with NOT RUN rows), 2 when tesseract is missing entirely.
+against `expected_text` after whitespace normalization, per-page/
+per-word tesseract confidence from a second TSV run (level-5 words,
+conf >= 0; direct-CLI only since the Paperless API exposes none),
+per-variant/language aggregates, and tool versions. Exit 0 when the
+run completes (even with NOT RUN rows), 2 when tesseract is missing entirely.
 
 ```bash
 python3 benchmarks/run_benchmark.py --out report.json
 python3 benchmarks/run_benchmark.py --class scanned --limit 2 --out report.json
+python3 benchmarks/run_benchmark.py --manifest benchmarks/corpus/full.manifest.json \
+    --corpus-root benchmarks/corpus/full --split dev --out report.json
 ```
+
+Split discipline (#95 V0-8b): split-bearing manifests (the full corpus)
+refuse to run without an explicit `--split dev|heldout|all`; `--split dev`
+is the development path and never touches held-out documents. Reports
+record the split, per-row `split`, and measured-row latency percentiles
+(p50/p95/max of the first OCR pass). See `issue-95-v08b-evidence.md`.
 
 Figure labelling: harness figures are **measured-direct-cli** - direct
 tesseract CLI on generated fixtures, NOT the Paperless stack (no

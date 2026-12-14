@@ -1,0 +1,486 @@
+{
+  "date": "2026-12-11",
+  "attach_sha256": "18bfd79816fd144e872f28cf78d619e2bebeea5e24e74112c9ce802e14f0f4db",
+  "eml_sha256": "81d8d1bd536be9f658051e8482a00b96df3c4ab6937e0bbf8d20d2b0431da22b",
+  "checks": [
+    {
+      "name": "compose up -d",
+      "pass": true,
+      "detail": "Container paperless-db  Started\n Container paperless-broker  Waiting\n Container paperless-db  Waiting\n Container paperless-test-greenmail  Started\n Container paperless-broker  Healthy\n Container paperless-db  Healthy\n Container paperless-webserver  Starting\n Container paperless-webserver  Started"
+    },
+    {
+      "name": "paperless login 200",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "createsuperuser exit 0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "session login (admin) + CSRF",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "greenmail user created",
+      "pass": true,
+      "detail": "HTTP 200 {'login': 'synth', 'email': 'synth@example.test'}"
+    },
+    {
+      "name": "greenmail SMTP banner 220",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "IMAP message present before processing",
+      "pass": true,
+      "detail": "uid=1 sha256=1dd9c4809450..."
+    },
+    {
+      "name": "mail account created via API",
+      "pass": true,
+      "detail": "HTTP 201 {'id': 1, 'name': 'synth89', 'imap_server': 'greenmail', 'imap_port': 3143, 'imap_security': 1, 'username': 'synth', 'password': '**********', 'character_set': 'utf-8', 'is_token': False, 'owner': 2, 'user_can_change': True, 'account_type': 1, 'expiration': None}"
+    },
+    {
+      "name": "mail rule (attachments-only, mark_read) created",
+      "pass": true,
+      "detail": "HTTP 201 {'id': 1, 'name': 'synth89-rule', 'account': 1, 'enabled': True, 'folder': 'INBOX', 'filter_from': None, 'filter_to': None, 'filter_subject': None, 'filter_body': None, 'filter_attachment_filename_include': None, 'filter_attachment_filename_exclude': None, 'maximum_age': 30, 'action': 3, 'action_parameter': '', 'assign_title_from': 1, 'assign_tags': [], 'assign_correspondent_from': 1, 'assign_correspondent': None, 'assign_document_type': None, 'assign_owner_from_rule': True, 'order': 0, 'attachment_type': 1, 'consumption_scope': 1, 'pdf_layout': 0, 'owner': 2, 'user_can_change': True, 'stop_processing': False}"
+    },
+    {
+      "name": "attachment consumed via IMAP mail rule",
+      "pass": true,
+      "detail": "matches=1"
+    },
+    {
+      "name": "stored original byte-identical (attachment sha256)",
+      "pass": true,
+      "detail": "{'api_versions_checksum': '18bfd79816fd144e872f28cf78d619e2bebeea5e24e74112c9ce802e14f0f4db'}"
+    },
+    {
+      "name": "original retained on server after processing (same UID)",
+      "pass": true,
+      "detail": "uid 1 -> 1"
+    },
+    {
+      "name": "retained message byte-identical (IMAP pre/post hash)",
+      "pass": true,
+      "detail": "1dd9c4809450... == 1dd9c4809450..."
+    },
+    {
+      "name": "mark_read applied (\\Seen flag)",
+      "pass": true,
+      "detail": "1 (FLAGS (\\Seen) UID 1)"
+    },
+    {
+      "name": "no duplicate on second trigger (UID tracking)",
+      "pass": true,
+      "detail": "matches=1"
+    },
+    {
+      "name": "scanned PNG upload HTTP 200",
+      "pass": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "337-vs-333 delta characterized (word diff recorded)",
+      "pass": true,
+      "detail": "{'raw_len': 337, 'delta': 4, 'word_diff': [{'op': 'replace', 'expected': ['registro'], 'reported': ['registra']}, {'op': 'replace', 'expected': ['pratica'], 'reported': ['Fratica']}, {'op': 'replace', 'expected': ['0', 'registro'], 'reported': ['@', 'registra']}, {'op': 'replace', 'expected': ['allegato'], 'reported': ['alleSato']}, {'op': 'replace', 'expected': ['allegato'], 'reported': ['allegata']}, {'op': 'replace', 'expected': ['perch\u00e9', 'pi\u00f9'], 'reported': ['perch\u00e8', 'Fi\u00f9']}]}"
+    }
+  ],
+  "uid": "1",
+  "imap_pre_flags": "1 (FLAGS () UID 1)",
+  "imap_pre_sha256": "1dd9c4809450ecbc51aecef55d4f870aa4af70dde72b3252a2731b54fb7d3830",
+  "model_fields_with_choices": {
+    "account": [
+      [
+        "id",
+        []
+      ],
+      [
+        "owner",
+        []
+      ],
+      [
+        "name",
+        []
+      ],
+      [
+        "imap_server",
+        []
+      ],
+      [
+        "imap_port",
+        []
+      ],
+      [
+        "imap_security",
+        [
+          [
+            "1",
+            "No encryption"
+          ],
+          [
+            "2",
+            "Use SSL"
+          ],
+          [
+            "3",
+            "Use STARTTLS"
+          ]
+        ]
+      ],
+      [
+        "username",
+        []
+      ],
+      [
+        "password",
+        []
+      ],
+      [
+        "is_token",
+        []
+      ],
+      [
+        "character_set",
+        []
+      ],
+      [
+        "account_type",
+        [
+          [
+            "1",
+            "IMAP"
+          ],
+          [
+            "2",
+            "Gmail OAuth"
+          ],
+          [
+            "3",
+            "Outlook OAuth"
+          ]
+        ]
+      ],
+      [
+        "refresh_token",
+        []
+      ],
+      [
+        "expiration",
+        []
+      ]
+    ],
+    "rule": [
+      [
+        "id",
+        []
+      ],
+      [
+        "owner",
+        []
+      ],
+      [
+        "name",
+        []
+      ],
+      [
+        "order",
+        []
+      ],
+      [
+        "account",
+        []
+      ],
+      [
+        "enabled",
+        []
+      ],
+      [
+        "folder",
+        []
+      ],
+      [
+        "filter_from",
+        []
+      ],
+      [
+        "filter_to",
+        []
+      ],
+      [
+        "filter_subject",
+        []
+      ],
+      [
+        "filter_body",
+        []
+      ],
+      [
+        "filter_attachment_filename_include",
+        []
+      ],
+      [
+        "filter_attachment_filename_exclude",
+        []
+      ],
+      [
+        "maximum_age",
+        []
+      ],
+      [
+        "attachment_type",
+        [
+          [
+            "1",
+            "Only process attachments."
+          ],
+          [
+            "2",
+            "Process all files, including 'inline' attachments."
+          ]
+        ]
+      ],
+      [
+        "consumption_scope",
+        [
+          [
+            "1",
+            "Only process attachments."
+          ],
+          [
+            "2",
+            "Process full Mail (with embedded attachments in file) as .eml"
+          ],
+          [
+            "3",
+            "Process full Mail (with embedded attachments in file) as .eml + process attachments as separate documents"
+          ]
+        ]
+      ],
+      [
+        "pdf_layout",
+        [
+          [
+            "0",
+            "System default"
+          ],
+          [
+            "1",
+            "Text, then HTML"
+          ],
+          [
+            "2",
+            "HTML, then text"
+          ],
+          [
+            "3",
+            "HTML only"
+          ],
+          [
+            "4",
+            "Text only"
+          ]
+        ]
+      ],
+      [
+        "action",
+        [
+          [
+            "1",
+            "Delete"
+          ],
+          [
+            "2",
+            "Move to specified folder"
+          ],
+          [
+            "3",
+            "Mark as read, don't process read mails"
+          ],
+          [
+            "4",
+            "Flag the mail, don't process flagged mails"
+          ],
+          [
+            "5",
+            "Tag the mail with specified tag, don't process tagged mails"
+          ]
+        ]
+      ],
+      [
+        "action_parameter",
+        []
+      ],
+      [
+        "assign_title_from",
+        [
+          [
+            "1",
+            "Use subject as title"
+          ],
+          [
+            "2",
+            "Use attachment filename as title"
+          ],
+          [
+            "3",
+            "Do not assign title from rule"
+          ]
+        ]
+      ],
+      [
+        "assign_document_type",
+        []
+      ],
+      [
+        "assign_correspondent_from",
+        [
+          [
+            "1",
+            "Do not assign a correspondent"
+          ],
+          [
+            "2",
+            "Use mail address"
+          ],
+          [
+            "3",
+            "Use name (or mail address if not available)"
+          ],
+          [
+            "4",
+            "Use correspondent selected below"
+          ]
+        ]
+      ],
+      [
+        "assign_correspondent",
+        []
+      ],
+      [
+        "assign_owner_from_rule",
+        []
+      ],
+      [
+        "stop_processing",
+        []
+      ],
+      [
+        "assign_tags",
+        []
+      ]
+    ]
+  },
+  "scope_payload": {
+    "attachment_type": 1,
+    "consumption_scope": 1
+  },
+  "security_field": "imap_security",
+  "action_field": "action",
+  "scope_field": {
+    "attachment_type": 1,
+    "consumption_scope": 1
+  },
+  "rule_scope_code": 1,
+  "account_payload_keys": [
+    "character_set",
+    "imap_port",
+    "imap_security",
+    "imap_server",
+    "name",
+    "password",
+    "username"
+  ],
+  "rule_payload_keys": [
+    "account",
+    "action",
+    "attachment_type",
+    "consumption_scope",
+    "folder",
+    "maximum_age",
+    "name"
+  ],
+  "rule_action_code": 3,
+  "task_lines": [
+    "TASKS=['paperless_mail.mail.apply_mail_action', 'paperless_mail.tasks.process_mail_accounts', 'paperless_mail.mail.error_callback']"
+  ],
+  "doc_checksums": {
+    "api_versions_checksum": "18bfd79816fd144e872f28cf78d619e2bebeea5e24e74112c9ce802e14f0f4db"
+  },
+  "imap_post_flags": "1 (FLAGS (\\Seen) UID 1)",
+  "imap_post_sha256": "1dd9c4809450ecbc51aecef55d4f870aa4af70dde72b3252a2731b54fb7d3830",
+  "scanned_png_content_delta": {
+    "raw_len": 337,
+    "expected_len": 333,
+    "delta": 4,
+    "whitespace_normalized_equal": false,
+    "raw_equal": false,
+    "word_diff": [
+      {
+        "op": "replace",
+        "expected": [
+          "registro"
+        ],
+        "reported": [
+          "registra"
+        ]
+      },
+      {
+        "op": "replace",
+        "expected": [
+          "pratica"
+        ],
+        "reported": [
+          "Fratica"
+        ]
+      },
+      {
+        "op": "replace",
+        "expected": [
+          "0",
+          "registro"
+        ],
+        "reported": [
+          "@",
+          "registra"
+        ]
+      },
+      {
+        "op": "replace",
+        "expected": [
+          "allegato"
+        ],
+        "reported": [
+          "alleSato"
+        ]
+      },
+      {
+        "op": "replace",
+        "expected": [
+          "allegato"
+        ],
+        "reported": [
+          "allegata"
+        ]
+      },
+      {
+        "op": "replace",
+        "expected": [
+          "perch\u00e9",
+          "pi\u00f9"
+        ],
+        "reported": [
+          "perch\u00e8",
+          "Fi\u00f9"
+        ]
+      }
+    ],
+    "reported_content": "scanned fixture 4 language it\n\nregistra totale sezione totale Fratica allegato @\nregistra totale comune firma documento pratica 1\nallegato documento firma protocollo importo registro 2\nalleSato pratica nota nota nota registro 3\n\ncomune firma comune pratica firma comune 4\n\nnota comune documento comune totale allegata 5\n\ncitt\u00e0 perch\u00e8 Fi\u00f9",
+    "expected_text": "scanned fixture 4 language it\nregistro totale sezione totale pratica allegato 0\nregistro totale comune firma documento pratica 1\nallegato documento firma protocollo importo registro 2\nallegato pratica nota nota nota registro 3\ncomune firma comune pratica firma comune 4\nnota comune documento comune totale allegato 5\ncitt\u00e0 perch\u00e9 pi\u00f9"
+  },
+  "teardown_exit": 0,
+  "leftover_containers": []
+}

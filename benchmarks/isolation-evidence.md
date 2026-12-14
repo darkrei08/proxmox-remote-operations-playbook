@@ -85,3 +85,30 @@ only the two new `benchmarks/` files. Nothing committed.
   observed to refuse" is not satisfied (test 5 NOT VERIFIED, test 6
   FAIL-observed, test 8 network FAIL on the generic profile). This
   evidence consolidates the partial result; it does not close #93.
+
+## Residual addendum 2026-12-11 (#93, PR #127 follow-up; updated)
+
+PR #127 (merged) already proved tests 1, 2, 3, 4, 7, 9 `PASS-refused` on
+disposable deployments; that work is not repeated here. Operator
+decisions recorded on issue #93 at 2026-12-11T11:38:15Z supersede the
+"awaiting operator decision" framing of the original addendum
+(`aeee5ee`, PR #166, already an ancestor of `origin/dev`): test 5
+connector scope accepted, test 6 guard-as-control YES, test 8
+profile-scoped YES. `benchmarks/isolation_residual_check.py` (offline,
+synthetic/doc-level only, no network, no containers) guards that the
+residual verdicts below still match the repo config/docs/evidence.
+Exit 0 there means evidence consistency, **not** all-nine-refused.
+
+| # | Residual verdict (2026-12-11, operator-scoped) | Basis / what is still missing |
+|---|---|---|
+| 5 | **NOT VERIFIED** (live-native path) | Connector-level evidence cited from backend PR #2 (other repo, not re-run here; identical vectors, cosine 1.0, never cross the personal/institutional boundary; predicate-only query surface). No embedder/pgvector exists in `stacks/paperless/`, so the live-native embedding-retrieval refusal was not observed and is never claimed as PASS. Operator decision 2026-12-11: connector scope accepted; live embedder + pgvector run remains scoped out |
+| 6 | **PROVEN refused** (documented guard path) / **FAIL-observed** (native importer, direct shell) | Native importer (PR #127, retained as honest limit): pointed at a non-empty foreign deployment it partially overwrote DB rows before crashing `FileExistsError` - NOT a boundary control, and a shell operator can still bypass the guard and run it directly. Documented path: `stacks/paperless/restore_guard.py` (+ #92 guard, present in `dev`) refuses before the importer runs - exit 2 missing/ambiguous metadata, exit 3 cross-deployment, exit 4 non-empty target (also 5 restamp, 6 hash mismatch); measured in `benchmarks/backup-restore-evidence.md` second residuals: exit 3 cross-deployment with target count B=0, importer never invoked. Operator decision 2026-12-11: guard-as-control YES |
+| 8 | **PASS-refused** (config + offline profile, profile-scoped) / **FAIL-observed** (generic-profile network) | No cloud provider env/config in the stack; `compose.offline.yaml` sets `internal: true` (see test 9), so the offline profile refuses egress. The generic profile's bridge network has egress open by design (README egress model; PR #127 measured HTTP 404 from `curl https://vision.googleapis.com/`), retained as FAIL-observed for that profile and never described as egress-denied. Operator decision 2026-12-11: profile-scoped YES |
+
+**All-nine live-native refused is still NOT claimed - #93 stays OPEN.**
+Under the operator-scoped criteria the residual verdicts above are
+recorded and guarded offline; the live-native gaps remain explicitly
+scoped out: test 5 `NOT VERIFIED` live-native, test 6 native importer
+`FAIL-observed` on the direct-shell path (refused only on the
+documented guard path), test 8 generic-profile network
+`FAIL-observed` (refused only on the offline profile).

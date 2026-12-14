@@ -11,6 +11,14 @@
 # For smoke access, use `docker exec` curl against 127.0.0.1:8000
 # inside the webserver, or a disposable bridge override (smoke only;
 # reopens egress for the webserver only).
+# Update check explicitly disabled (#92 R3): the 3.5.1 frontend pings
+# the public GitHub API from the browser only when update checking is
+# enabled; PAPERLESS_ENABLE_UPDATE_CHECK=false surfaces backend_setting
+# false via UiSettings, which migrates the UI setting to disabled.
+services:
+  webserver:
+    environment:
+      PAPERLESS_ENABLE_UPDATE_CHECK: "false"
 networks:
   default:
     internal: true

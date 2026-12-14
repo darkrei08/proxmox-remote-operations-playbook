@@ -183,9 +183,11 @@ media 5,717,812 B; data 2,300,151 B; db-data 72,711,901 B.
 
 - Profile A (6 GB WSL2) measurement: NOT RUN (host is not Profile A;
   see Host class).
-- Per-page / per-word Tesseract confidence: NOT RUN (not captured).
-  The Paperless API does not expose per-page Tesseract confidence;
-  no confidence figures are claimed.
+- Per-page / per-word Tesseract confidence: NOT RUN in this stack
+  run (The Paperless API does not expose it). Residual capture added
+  2026-12-11 as direct-CLI figures only: see
+  `benchmarks/confidence-evidence.md` (60/60 scanned documents,
+  measured-direct-cli, not stack-measured).
 - flobernd/paperless-paddleocr comparison: NOT RUN.
 - Accuracy on real scans: NOT RUN (synthetic generated fixtures only).
 - email_eml CER/WER: NOT MEASURED (30/30 missing, see Failures).
@@ -201,3 +203,14 @@ media 5,717,812 B; data 2,300,151 B; db-data 72,711,901 B.
   free; `/tmp/paperless-full95` removed. Repository changes are only
   under `benchmarks/` plus the generator test under `tests/`;
   nothing was committed.
+
+## Residual update (2026-12-11, #95)
+
+- Email class closed by PR #140 (30/30 with tika+gotenberg override;
+  see `benchmarks/email-evidence.md`).
+- Profile A limits run: PR #143 (240/240 under compose limits, peak
+  simultaneous sampled RSS 1.39 GiB; see `benchmarks/profile-a-evidence.md`).
+  Real WSL2 6 GB measurement remains NOT VERIFIED, awaiting operator
+  decision (run it, or amend the criterion) - see
+  `benchmarks/confidence-evidence.md` NOT RUN section.
+- Per-page confidence: captured direct-CLI, see above.

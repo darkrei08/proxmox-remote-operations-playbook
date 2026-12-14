@@ -1,0 +1,100 @@
+---
+# FileBrowser Quantum the file-manager guest - desired-state convergence and readback.
+#
+# Safety model (mirrors pve_host_baseline conventions):
+# - Default run is READBACK ONLY: asserts + file checks in check mode.
+#   Nothing creates/destroys the file-manager LXC and nothing restarts the service
+#   unless a rendered file actually changed (handler-gated).
+# - Provisioning (pct create, addon install, password rotation) is NOT
+#   automated here; it is documented in docs/proxmox/file-manager-lxc.md
+#   because the pinned community addon and interactive secret enrollment
+#   cannot be represented safely as unattended tasks. Gaps are explicit.
+#
+# Run against the guest (the file-manager guest) via inventory group filebrowser_lxc,
+# or against the host with filebrowser_lxc_target=guest pattern of the
+# calling playbook. All mutating tasks are tagged `converge`; readback
+# asserts are tagged `readback` and run in --check --diff by default.
+
+- name: Assert service identity exists (readback)
+  ansible.builtin.assert:
+    that:
+      - filebrowser_lxc_service_user == 'filebrowser'
+    fail_msg: "Service user must stay the dedicated non-root account."
+  tags: [readback]
+
+- name: Stat the rendered Quantum config on the guest
+  ansible.builtin.stat:
+    path: "{{ filebrowser_lxc_config_path }}"
+  register: filebrowser_lxc_config_stat
+  tags: [readback, drift]
+
+- name: Assert config exists with restrictive mode
+  ansible.builtin.assert:
+    that:
+      - filebrowser_lxc_config_stat.stat.exists
+      - filebrowser_lxc_config_stat.stat.mode == '0600'
+    fail_msg: >-
+      {{ filebrowser_lxc_config_path }} missing or not mode 0600.
+      Expected owner filebrowser:filebrowser. Converge with
+      --tags converge only after reviewing the diff.
+  tags: [readback, drift]
+
+- name: Render the desired Quantum config (check-mode safe)
+  ansible.builtin.template:
+    src: fq-config.yaml.j2
+    dest: "{{ filebrowser_lxc_config_path }}"
+    owner: "{{ filebrowser_lxc_service_user }}"
+    group: "{{ filebrowser_lxc_service_group }}"
+    mode: "0600"
+    backup: true
+  notify: Restart filebrowser service
+  tags: [converge, drift]
+
+- name: Install the fail-closed mount guard
+  ansible.builtin.copy:
+    src: fbq-mountguard.sh
+    dest: "{{ filebrowser_lxc_guard_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+    backup: true
+  tags: [converge, drift]
+
+- name: Install systemd ExecStartPre drop-in (mount guard)
+  ansible.builtin.template:
+    src: 10-mountguard.conf.j2
+    dest: /etc/systemd/system/filebrowser.service.d/10-mountguard.conf
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  tags: [converge, drift]
+
+- name: Install systemd hardening drop-in (non-root service)
+  ansible.builtin.template:
+    src: 20-hardening.conf.j2
+    dest: /etc/systemd/system/filebrowser.service.d/20-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  notify: Restart filebrowser service
+  tags: [converge, drift]
+
+- name: Read service state (readback, no restart forced)
+  ansible.builtin.command: systemctl is-active filebrowser.service
+  register: filebrowser_lxc_service_state
+  changed_when: false
+  failed_when: false
+  tags: [readback]
+
+- name: Assert filebrowser service is active (readback)
+  ansible.builtin.assert:
+    that:
+      - filebrowser_lxc_service_state.stdout == 'active'
+    fail_msg: >-
+      filebrowser.service is not running on the guest. Check the mount
+      guard (ExecStartPre) first: a non-zero guard exit keeps the
+      service stopped by design (fail-closed).
+  when: not ansible_check_mode
+  tags: [readback]

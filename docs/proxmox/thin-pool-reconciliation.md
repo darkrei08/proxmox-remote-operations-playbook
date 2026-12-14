@@ -493,3 +493,319 @@ as recorded for 2026-12-10. No extents were freed by this sample.
 
 I/O latency and fio rows remain `NOT RUN`, unchanged. This sample
 changes no I/O tuning recommendation.
+
+### Third sample point and ranked space-recovery options (2026-12-11, issue #25)
+
+Append-only addition. Evidence is the master read-only probes and
+official-document research of 2026-12-11 recorded in issue #25:
+no `fstrim` was run anywhere, no pool or volume was resized, no
+snapshot or disk was deleted, and no guest or host configuration was
+changed. Guests and disks are named here by role and size class only:
+no private address, hostname, identifier or device serial is recorded.
+The ranking below is an order of preference for future gated tickets,
+not an authorization for any step.
+
+#### Sample point 3 (2026-12-11, about 11:50 CET)
+
+| Reading | When | Data% | Metadata% | VG free |
+|---|---|---|---|---|
+| This ticket (fresh sample) | 2026-12-10, 17:01-17:02 CET | 75.06% | 2.66% | 8 GiB |
+| Follow-up sample | 2026-12-11, about 10:00 CET, busy window | 75.38% | 2.67% | 8.00 GiB of 952.87 GiB |
+| Midday sample (this note) | 2026-12-11, about 11:50 CET | 75.37% | 2.67% | 8.00 GiB of 952.87 GiB |
+
+Today is flat: from the morning point to the midday point data moves
+75.38% to 75.37% (-0.01 points, one `lvs` resolution step), metadata
+is unchanged at 2.67%, and VG free is unchanged at 8.00 GiB. Against
+the 2026-12-10 point the total move is +0.31 points of data and
++0.01 points of metadata. Days-to-full remains **NOT ESTIMABLE**:
+three points spanning under two days, at and near instrument
+resolution, still capture no backup or update cycle, and growth here
+is workload-driven rather than linear. A defensible rate still needs
+repeated samples over weeks, as set out in section 2.
+
+#### Discard audit by disk role (2026-12-11, `qm config` read)
+
+Read-only host config read, recorded by disk role and size class only.
+This refines the Wave I class count (one discard-enabled disk in the
+NAS-class VM) to the individual disks behind that count;
+`allocated` is the thin volume's own allocation share from `lvs`,
+not guest filesystem usage (see section 3):
+
+| Disk (role only) | Size class | Allocated | Discard in host config |
+|---|---|---|---|
+| `<truenas-vm>` boot disk | 32G thin LV | 96.23% | no discard flag |
+| `<truenas-vm>` cache disk | 64G thin LV | 99.05% | `discard=on` |
+| Windows-class VM data disk | 64G | (same pool accounting) | `discard=on` |
+| HDD passthrough disks on the NAS-class VM | passthrough class | not thin-pool volumes | irrelevant to this pool |
+
+Two readings follow. First, the one thin disk without the flag is the
+`<truenas-vm>` boot disk: enabling discard there is a host config
+change plus a guest reboot window, so it is separated from the trim
+pass itself in R1 below. Second, allocation share alone does not
+indict discard configuration: several small guest disks sit at
+85-99% allocated, i.e. their thin LVs are nearly fully provisioned
+with real written data, discard flag or not. A nearly-full thin LV
+with `discard=on` (the 64G cache disk at 99.05%) may simply hold
+that much live data; only a measured trim pass distinguishes live
+data from releasable blocks.
+
+#### Official mechanisms relied on below
+
+- Thin-pool resize: extending the pool data LV into VG free extents,
+  with `--poolmetadatasize` grown alongside, and `pvresize` /
+  `vgextend` when new space is added to the VG ([Proxmox VE
+  Administration Guide](https://pve.proxmox.com/pve-docs/pve-admin-guide.pdf)).
+- The VM disk Discard option relays guest TRIM commands to the
+  backend storage (same guide).
+- A guest-side `fstrim` pass returns freed filesystem blocks to the
+  thin pool when the discard path is complete end to end ([Red Hat:
+  Freeing thin-pool space with
+  fstrim](https://docs.redhat.com/en/documentation/red_hat_hyperconverged_infrastructure_for_virtualization/1.6/html/maintaining_red_hat_hyperconverged_infrastructure_for_virtualization/task-freeing-space-on-thinp-logical-volumes-using-fstrim)).
+- Caveat from the kernel thin-provisioning documentation: the pool
+  may be configured not to pass discards down to the underlying
+  device (`no_discard_passdown`), so host-side passdown must be
+  verified, not assumed ([Linux kernel: device-mapper thin
+  provisioning](https://cdn.kernel.org/doc/html/latest/admin-guide/device-mapper/thin-provisioning.html)).
+  The Wave I sample recorded the pool in passdown mode; that token
+  was not re-read in this pass.
+
+#### Ranked space-recovery options
+
+| Rank | Action | Expected reclaim | Risk | Gate |
+|---|---|---|---|---|
+| R1 (first, smallest) | TRIM pass audit under approval: dry-run first, then run the guest-filesystem trim (`fstrim -av` / the Windows equivalent) inside the guests whose disks already carry `discard=on` (the `<truenas-vm>` cache disk via TrueNAS, and the Windows-class VM disk), measuring pool data% immediately before and after. Separately, propose enabling discard on the `<truenas-vm>` boot disk (host config change plus a guest reboot window) | Unknown until measured; the dry-run sizes it before anything is trimmed | Low for the trim pass itself. The boot-disk flag change needs a reboot window and its own risk assessment | Approval for the measured trim pass; a separate gate for the boot-disk config change and reboot |
+| R2 | Snapshot and disk hygiene: inventory first (obsolete snapshots, stopped-guest disks; the largest stopped consumer seen is a 23G traefik-role disk at 85% allocated), then deletion of approved items only | Up to tens of GiB if deletions are approved; the inventory determines the real figure (earlier samples showed 0 thin-origin snapshot volume, so snapshot reclaim must not be assumed) | A deleted snapshot or disk is unrecoverable; each deletion needs a verified backup of the affected guest beforehand (Option B) | Inventory ticket first; deletion gate per item |
+| R3 | Extend the thin-pool data LV into the 8.00 GiB of VG free extents (`lvextend` / `lvresize`, metadata sized alongside) | About 8 GiB of pool capacity, roughly 1% of the pool | Palliative only: it spends the last VG free extents and does **not** restore the 24 GiB VG-free floor, let alone the 48 GiB target. Shrink-back is possible only while allocation stays below the target size (Option A) | Dedicated storage-change ticket with pre-change values recorded, plus a maintenance-window decision |
+| R4 | Add storage: `pvcreate` / `vgextend` with a new disk, or `pvresize` if the existing partition can grow, then extend pool and metadata. Host layout verification is needed first (today: a single PV of about 1 TB class) | Restores the VG-free floor properly; the addition is sized in its gate ticket to return VG free to at least the 48 GiB target after the work | Hardware purchase and installation on the host; layout work before any PV change | Hardware purchase/install approval, after layout verification |
+| R5 (last) | Guest disk shrink, or relocation of large LXC volumes onto the TrueNAS NFS class storage | Potentially large but unquantified; architectural, not a quick reclaim | One-way shrink risk and guest data migration; a shrunk disk cannot be regrown without guest-side filesystem work or a restore (Option C) | Separate project; per-guest tickets under Option C gates |
+
+Restated without softening: VG free is 8.00 GiB, still below the
+24 GiB hard floor and the 48 GiB operating target from Wave I
+decision 4, and no option above was executed by this ticket. R3 in
+particular must not be reported as closing that gap: it converts VG
+free extents into pool capacity and leaves VG free nearer zero.
+Days-to-full stays **NOT ESTIMABLE** on the three points above.
+I/O latency rows (`fio` and latency percentiles) remain `NOT RUN`;
+nothing here changes an I/O tuning recommendation. R1-R5 are all
+`WAITING APPROVAL`, each under its own gate.
+
+### R2 prep: stopped-guest disk inventory and sample point 4 (2026-12-11, issue #25)
+
+Append-only addition. Evidence is the master read-only host probes of
+2026-12-11 at about 13:30 CET (`lvs` joined to guest status,
+aggregated on the host): sizes, percentages and aggregates only. No
+guest is named or identified here: every disk below is a `stopped
+guest disk` by size class only, and no private address, hostname,
+identifier or device serial is recorded. No snapshot or disk was
+deleted, resized or trimmed by this inventory, and no deletion is
+proposed by it. R2 execution stays per item, under the deletion gate
+in the ranked table above, after the operator identifies which
+stopped services are retired versus parked.
+
+#### Sample point 4 (2026-12-11, about 13:30 CET)
+
+| Reading | When | Data% | VG free |
+|---|---|---|---|
+| This ticket (fresh sample) | 2026-12-10, 17:01-17:02 CET | 75.06% | 8 GiB |
+| Follow-up sample | 2026-12-11, about 10:00 CET, busy window | 75.38% | 8.00 GiB of 952.87 GiB |
+| Midday sample | 2026-12-11, about 11:50 CET | 75.37% | 8.00 GiB of 952.87 GiB |
+| Sample point 4 (this note) | 2026-12-11, about 13:30 CET | 75.58% | 8.00 GiB |
+
+The full data% series across these probes is 75.06% on 2026-12-10,
+75.38% and 75.37% on 2026-12-11 morning and midday, 75.46% at about
+12:47 CET, and 75.58% at about 13:30 CET: a slow creep of about
++0.3 points/day, stated as arithmetic only. That arithmetic is not
+a projection: days-to-full remains **NOT ESTIMABLE**, and no
+days-to-full figure is derived from this series. VG free is
+unchanged at 8.00 GiB at sample point 4, still below the 24 GiB hard
+floor and the 48 GiB operating target from Wave I decision 4.
+
+#### Stopped-guest disk inventory (2026-12-11, about 13:30 CET)
+
+17 stopped guest thin LVs hold 134.3 GiB allocated in total.
+`Allocated` here is virtual size times the volume's own
+`data_percent`, as in section 1, not guest filesystem usage
+(section 3).
+
+| Stopped guest disk (size class only) | Virtual size | Allocated share | Allocated (approx.) |
+|---|---|---|---|
+| Stopped guest disk | 23G | 85.22% | about 19.6 GiB |
+| Stopped guest disk | 20G | 97.95% | about 19.6 GiB |
+| Stopped guest disk | 20G | 97.79% | about 19.6 GiB |
+| Stopped guest disk | 20G | 69.06% | about 13.8 GiB |
+| Stopped guest disk | 19G | 47.67% | about 9.1 GiB |
+| Stopped guest disk | 8G | 98.92% | about 7.9 GiB |
+| Remaining 11 stopped guest disks | (not itemised here) | (not itemised here) | about 44.7 GiB allocated (arithmetic remainder, see note) |
+
+Remainder note: the six itemised allocations above sum to about
+89.6 GiB on their rounded per-LV figures (19.6 + 19.6 + 19.6 + 13.8 +
+9.1 + 7.9 GiB), leaving about 44.7 GiB of the stated 134.3 GiB total
+for the remaining 11 LVs on an allocated basis. The probe
+aggregation as handed to this ticket reported about 53 GiB for
+those 11 LVs; that figure does not reconcile with the 134.3 GiB
+total on an allocated basis, and whether its basis was allocated or
+virtual size is `NOT VERIFIED` here. The allocated remainder
+recorded in the table is therefore the derived subtraction
+(134.3 GiB total minus about 89.6 GiB itemised); the reported
+about 53 GiB is retained in this note for provenance only and is
+not used in any total or framing figure below. A master correction
+of the probe basis, if one differs, supersedes this note.
+
+Framing, recorded without adopting it as a proposal: deleting every
+stopped guest disk would reclaim about 134 GiB of pool allocation
+(data% would fall roughly 16 points). That is **not** the proposal.
+R2 execution is per item, after operator identification of which
+stopped services are retired versus parked; the names needed for
+that identification are intentionally not recorded in this document.
+Even deleting only the three largest LVs above would free about
+59 GiB of pool allocation, which in allocated terms alone exceeds
+the gap from 8.00 GiB to the 24 GiB floor. VG free extents and
+reclaimed pool allocation are related but distinct measures:
+deleting a thin LV frees allocation inside the pool, while VG free
+extents change only if the pool or VG layout itself is changed
+under a separate gate, so no VG-free figure after a hypothetical
+deletion is claimed here. No deletion was executed by this
+inventory.
+
+### Sample point 5: afternoon re-sample, discard and NVMe queue classes (2026-12-11, issue #25)
+
+Append-only addition. Evidence is a strictly read-only host-side
+probe on 2026-12-11 at about 17:21 CET: no `fstrim` was run anywhere,
+no `fio` or other write benchmark was run, no snapshot or disk was
+deleted, no pool or volume was resized, and no guest was entered and
+no host or guest configuration was changed. Guests, storages and
+devices are recorded by class only: no guest name, storage name,
+address, identifier, serial or device path is recorded.
+
+#### Sample point 5 (2026-12-11, about 17:21 CET)
+
+| Reading | When | Data% | Metadata% | VG free |
+|---|---|---|---|---|
+| This ticket (fresh sample) | 2026-12-10, 17:01-17:02 CET | 75.06% | 2.66% | 8 GiB |
+| Follow-up sample | 2026-12-11, about 10:00 CET, busy window | 75.38% | 2.67% | 8.00 GiB of 952.87 GiB |
+| Midday sample | 2026-12-11, about 11:50 CET | 75.37% | 2.67% | 8.00 GiB of 952.87 GiB |
+| Sample point 4 | 2026-12-11, about 13:30 CET | 75.58% | (not stated) | 8.00 GiB |
+| Sample point 5 (this note) | 2026-12-11, about 17:21 CET | 75.91% | 2.69% | 8.00 GiB of 952.87 GiB |
+
+Pool size class is unchanged at the sub-817 GiB thin-pool class,
+and the storage-status class for the thin pool agrees with the
+`lvs` reading at 75.91%. Root filesystem class only: 94G size,
+21% used. Against sample point 4 (75.58% at about 13:30 CET) the
+data move is +0.33 points in about 3.9 hours. Stated as admissible
+arithmetic only, that sub-day window divides to about +2.1
+points/day; this is **NOT A PROJECTION**, and a sub-day window at
+this magnitude captures workload noise, not a rate. Across the
+full series so far (75.06% on 2026-12-10 to 75.91% now, about 1.0
+day) the arithmetic total is +0.85 points, about +0.8 points/day
+over that span, again arithmetic only and **NOT A PROJECTION**.
+Metadata moves 2.67% (midday sample) to 2.69% now, +0.02 points,
+at instrument resolution. VG free is unchanged at 8.00 GiB, still
+below the 24 GiB hard floor and the 48 GiB operating target from
+Wave I decision 4; no extents were freed by this sample.
+
+Days-to-full remains **NOT ESTIMABLE**. The dated points now span
+about 1.0 day in total, below the at-least-three-points-spanning-
+at-least-seven-days condition for any estimate, and growth here is
+workload-driven (backups, updates, large writes), not linear. No
+days-to-full figure is derived from this sample.
+
+#### Per-class counts (host-side aggregation only, 2026-12-11)
+
+| Class | Count / aggregate |
+|---|---|
+| Guests by status (all guests, host list classes only) | 13 running (11 container-class, 2 VM-class), 17 stopped (container-class) |
+| Thin guest LVs in pool | 34 LVs, 889.00 GiB summed virtual size (virtual size exceeds pool size by design on a thin pool) |
+| Thin LVs of running guests | 17 LVs, 683.00 GiB virtual, about 485.2 GiB allocated |
+| Thin LVs of stopped guests | 17 LVs, 206.00 GiB virtual, about 134.3 GiB allocated (reconciles with the sample point 4 stopped-guest total of 134.3 GiB) |
+| Thin volumes with an origin (snapshot class) | 0 |
+| vzdump residual dump files (host dump directories) | 0 files |
+
+The stopped-guest allocated total is unchanged in substance from
+sample point 4. R2 execution still needs operator identification
+of retired versus parked stopped services; no names are recorded
+here and no deletion is proposed by this sample.
+
+#### Discard configuration classes (host-side read, 2026-12-11)
+
+- Storage configuration, by storage class: 2 storage blocks of the
+  thin-LVM class, neither carrying a storage-level discard line.
+  Per-disk discard flags inside guests were not re-read this round
+  (host-side only by design); the sample point 3 per-disk audit by
+  role stands unrevised and is not claimed as re-verified here.
+- LVM configuration: no active (uncommented) `issue_discards` or
+  thin-pool discard setting was found; only the commented built-in
+  defaults are present in the file. Direct `lvmconfig` node queries
+  for those settings returned not-found, which is recorded as
+  evidence that no explicit override is set, not as a failure of
+  the discard path itself.
+- Monitoring class: the LVM monitor service is active and its
+  event daemon is running.
+- Device-mapper thin-pool status: the pool carries the
+  `discard_passdown` token class, so discards presented to the pool
+  are passed down to the underlying device. Guest TRIM execution
+  itself remains the R1 operator gate and was `NOT RUN` here.
+
+#### NVMe queue and health classes (read-only, 2026-12-11)
+
+| Queue / health class | Reading |
+|---|---|
+| I/O scheduler class | `none` selected (the `mq-deadline` alternative is listed but not selected) |
+| Rotational flag | 0 (non-rotational, as expected for this device class) |
+| Request queue depth class (`nr_requests`) | 1023 |
+| Read-ahead class (`read_ahead_kb`) | 128 KiB |
+| Overall SMART health class | PASSED |
+| Critical warning class | 0x00 (none) |
+| Percentage used class | single-digit percent |
+| Media and data integrity errors class | 0 |
+| Unsafe shutdowns class | tens class |
+| Power-on hours class | low-thousands of hours class |
+| Temperature class | mid-30s Celsius class |
+
+No I/O latency measurement was taken: `fio` and latency rows remain
+`NOT RUN` by design for this round, and this sample changes no I/O
+tuning recommendation. The scheduler class above is recorded as
+observed state only; whether `none` versus `mq-deadline` is optimal
+for this workload is `NOT VERIFIED` without a measured latency
+comparison under an approved benchmark ticket.
+
+Restated without softening: data% is 75.91% and rising slowly
+within the day, metadata is 2.69%, VG free is unchanged at
+8.00 GiB below the 24 GiB floor and the 48 GiB target, and no
+option R1-R5 was executed by this sample. R1 (TRIM execution) and
+R2 (retired-guest identification and per-item deletion) remain
+operator gates. Days-to-full stays **NOT ESTIMABLE** on a series
+spanning about one day. This ticket (#25) stays open.
+
+## Sample point 6 (2026-12-12, busy host, this run)
+
+Read-only SSH, hypervisor side only, same aggregation rule as above
+(counts/sums/shares only; no volume name left the host). Host under
+active agent load at sample time (loadavg 21.70/24.25/19.81,
+MemAvailable 11196352 kB at 2026-12-12T09:02:39+01:00) — this is a
+storage sample, not a quiet-host benchmark sample.
+
+| Quantity | Sample 5 (2026-12-10 17:01) | Sample 6 (2026-12-12 09:02) |
+|---|---|---|
+| Thin-pool data usage | 75.06% | **78.87%** |
+| Thin-pool metadata usage | 2.66% | **2.83%** |
+| VG free | 8 GiB | 8.00 GiB (pool <952.87g) |
+| Pool capacity | 816 GiB | 816.21 GiB |
+| Host root used | 20% (18/94 GiB) | 21% (18/94 GiB, 72G avail) |
+| pvesm lvmthin used | 75.06% | 78.87% (675012920 KiB used / 180842183 avail) |
+| Thin volumes (segtype=thin) | 34 | 34 |
+| Sum virtual (est.) | 864 GiB | 889.0 GiB |
+| Sum allocated (est.) | 613 GiB | 641.6 GiB |
+| Largest single allocation (est.) | 229 GiB (37% of pool alloc) | 255.5 GiB (~40% of 641.6 GiB est; ~31% of pool capacity) |
+
+Growth: +3.81 percentage points of pool data in ~40 h (~2.3 pp/day
+linear read). At that observed rate the 85% pre-flight line from
+optimization-benchmark.md section 5 is reached in ~2.7 days and
+100% in ~9 days — a projection from two samples, not a forecast;
+guest writes dominate and can stop or accelerate. Metadata at
+2.83% stays far below the 60% line. NVMe device present
+(`/dev/nvme0n1`, 1.02 TB, firmware SN14320); SMART wear/CRC detail
+NOT RUN in this sample (no `nvme smart-log` read taken).
+
+Verdict: pool filling measurably faster than the Dec-08 to Dec-10
+plateau suggested; no threshold crossed yet (85% data line is the
+next gate). No storage change made or authorized by this sample.

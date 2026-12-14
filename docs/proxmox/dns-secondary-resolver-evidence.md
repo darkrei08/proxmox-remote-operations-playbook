@@ -68,6 +68,8 @@ unverified (section 2). Recommendation: **A now, then the Technitium pilot
 failover that does not exist, and spend the next step on the target
 platform instead of rebuilding the interim one.
 
+**Executed 2026-12-11: option A.** See section 6.
+
 ## 4. Isolated Technitium pilot plan (prepare only, do not deploy)
 
 Prepared here; nothing is deployed by this ticket.
@@ -97,3 +99,21 @@ Prepared here; nothing is deployed by this ticket.
 - No Technitium instance was started or installed (section 4 is a plan).
 - Pi-hole sync between `<pihole1>` and a future secondary remains
   `NOT VERIFIED` until a working pair exists to observe.
+
+## 6. Execution record (2026-12-11, option A executed)
+
+Executed 2026-12-11 (operator-approved). This section supersedes the
+"no fix applied" bullets in section 5 above, which remain as the
+pre-execution record.
+
+- On `<docker-host>`, the dead secondary (`<dns-secondary>`) was removed
+  from the Docker daemon `daemon.json` `dns` list; the list is now
+  `[<dns-primary>]`. A backup copy of the prior `daemon.json` was kept on
+  the guest, dated 2026-12-11.
+- Docker was restarted cleanly (rc=0).
+- All 16 previously-running containers returned (restart policies
+  `always` / `unless-stopped`).
+- Name resolution from the Docker host was verified working after the
+  restart.
+
+Rollback: restore the backup `daemon.json` + restart Docker.

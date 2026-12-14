@@ -1,0 +1,7 @@
+# Offline profile for the disposable embedder stack (WF-13 test 8 refresh):
+# default network internal, so no NAT egress and no DNS to public hosts.
+# Published loopback ports do not materialise under internal networks;
+# probe from inside the embedder container instead.
+networks:
+  default:
+    internal: true

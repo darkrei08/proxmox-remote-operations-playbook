@@ -56,8 +56,9 @@ NFS dump job details:
 |---|---|
 | Pool | raidz2 across four HDDs plus a cache device; `ONLINE`; last scrub 2026-11-29 with 0 errors |
 | Datasets | the PBS datastore dataset has a 2 TiB quota; the dump dataset has none |
-| Snapshot tasks | **none** |
-| Replication tasks | **none** |
+| Snapshot tasks | **none configured** (verified 2026-12-11 via hypervisor guest agent: `midclt call pool.snapshottask.query` returned an empty list, 0 periodic snapshot tasks) |
+| Replication tasks | **none configured** (verified 2026-12-11 via hypervisor guest agent: `midclt call replication.query` returned an empty list, 0 replication tasks) |
+| Snapshot creator/mechanism | `NOT VERIFIED` (the 80 existing snapshots were not created by a periodic snapshot task in the NAS; manual or external creation not identified) |
 | Cloud sync tasks | **none** |
 | Root cron | empty |
 | Snapshots | 80 total; the only data-pool snapshot is on a cache dataset. No snapshot of the datastore or dump datasets |
@@ -94,14 +95,14 @@ Methods:
 | Docker-host guest: uptime-monitor container | SQLite state inside the container | None found (same cron check as above) | No app-native dump; PBS guest backup only |
 | Docker-host guest: Git-service and container-management applications | Application state in container volumes | None found (same cron check as above) | No app-native dump; PBS guest backup only |
 | PBS guest | `proxmox-backup` service active | Host-level PBS jobs, inventoried above | No separate guest-internal dump checked |
-| NAS VM (storage guest) | 80 ZFS snapshots across pools (storage-level protection layer) | Periodic snapshot schedule inside the NAS: `NOT VERIFIED` in this pass (the 2026-12-10 host pass above recorded no snapshot tasks) | Storage-level layer only; snapshot names and datasets not recorded here by policy |
+| NAS VM (storage guest) | 80 ZFS snapshots across pools (storage-level protection layer) | Periodic snapshot schedule inside the NAS: **none configured** (verified 2026-12-11: 0 periodic snapshot tasks and 0 replication tasks; see NAS storage host table above) | Storage-level layer only; snapshot creator/mechanism `NOT VERIFIED`; snapshot names and datasets not recorded here by policy |
 
 `NOT INSPECTED` in this pass (explicit limits):
 
 - Stopped guests (no app-native state reachable).
 - The Windows VM guest OS internals.
 - In-container database files beyond process/image/cron level (for example SQLite file ages).
-- The NAS snapshot schedule and replication tasks.
+- The creator/mechanism of the existing NAS snapshots (`NOT VERIFIED`; the snapshot schedule and replication tasks themselves are verified above: none configured, 2026-12-11).
 
 ### Encryption and key storage
 
@@ -145,7 +146,7 @@ The PVE task history contains zero restore entries, so no restore has ever been 
 ## Single-failure-domain risks
 
 1. **One node holds everything.** The source guests, the PBS service, the datastore path, the NAS VM and both backup targets all run on `pve.example`. Node loss (hardware, theft, fire) destroys the sources and every backup copy at once. There is no offsite or second-host copy.
-2. **One pool holds both backup targets.** The PBS datastore and the old NFS dumps are datasets on the same raidz2 pool; losing the pool (three disks, controller failure, or VM-level corruption) destroys all backups. There is no snapshot task and no replication to recover from a logical error.
+2. **One pool holds both backup targets.** The PBS datastore and the old NFS dumps are datasets on the same raidz2 pool; losing the pool (three disks, controller failure, or VM-level corruption) destroys all backups. There is no snapshot task and no replication to recover from a logical error. The 80 existing snapshots do not close this gap: with 0 periodic snapshot tasks and 0 replication tasks configured (verified 2026-12-11), their creator/mechanism is `NOT VERIFIED`, so protection depends on whatever manual or external process creates them, which is currently unidentified.
 3. **The NAS VM restore is circular.** Its backup lives on storage served by the VM itself, so recovering it needs a separate copy that does not exist.
 4. **PBS itself is unprotected.** Its root filesystem and keys sit on the node's thin pool, with no backup of the container. Thin-pool data usage was measured at 75.02% in [host-optimization-audit.md](host-optimization-audit.md) and 81.95% on 2026-12-08 in [ata3-monitoring-evidence.md](ata3-monitoring-evidence.md); the current value is `NOT VERIFIED` (see the measurement reconciliation below).
 5. **No verification and no restore tests.** Silent chunk corruption would only be discovered during a real recovery, and the recovery time is unknown.

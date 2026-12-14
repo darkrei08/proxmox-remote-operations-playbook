@@ -1,0 +1,1203 @@
+"""Tests for the PEC organizer (#63 APT pipeline) and local LLM stub.
+
+Synthetic fixtures only (benchmarks/apt-fixtures/pec/). The LLM stub
+runs in-process via its handler factory on an ephemeral port; no
+weights, no network beyond loopback, no Paperless instance.
+"""
+import importlib.util
+import json
+import pathlib
+import threading
+import unittest
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PEC = ROOT / "benchmarks" / "apt-fixtures" / "pec"
+ORIGINAL = PEC / "original.eml"
+ACCETTAZIONE = PEC / "accettazione.eml"
+CONSEGNA = PEC / "consegna.eml"
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+org = load("pec_organizer", ROOT / "scripts" / "apt" / "pec_organizer.py")
+llm = load("local_llm_generate", ROOT / "services" / "local-llm" / "generate.py")
+
+
+class OrganizerPayloadTest(unittest.TestCase):
+    def test_matched_receipts_tags_and_title(self):
+        p = org.build_payload(ORIGINAL, [ACCETTAZIONE, CONSEGNA], synthetic=True)
+        self.assertTrue(p["title"])
+        self.assertEqual(p["document_type"], "PEC")
+        self.assertIn("pec", p["tags"])
+        self.assertIn("apt-synthetic", p["tags"])
+        self.assertIn("accettazione", p["tags"])
+        self.assertIn("consegna", p["tags"])
+        self.assertIn("pec-correlated", p["tags"])
+        self.assertTrue(p["all_matched"])
+        self.assertTrue(all(r["state"] == "matched" for r in p["receipts"]))
+
+    def test_no_receipt_no_correlated_tag(self):
+        p = org.build_payload(ORIGINAL, [], synthetic=True)
+        self.assertNotIn("pec-correlated", p["tags"])
+        self.assertFalse(p["all_matched"])
+        self.assertEqual(p["receipts"], [])
+
+
+class LlmStubTest(unittest.TestCase):
+    def setUp(self):
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), llm.make_handler("test-key"))
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+
+    def test_health_and_auth_and_completion(self):
+        base = f"http://127.0.0.1:{self.port}"
+        with urllib.request.urlopen(base + "/healthz", timeout=10) as r:
+            self.assertEqual(r.status, 200)
+            self.assertTrue(json.loads(r.read())["stub"])
+        req = urllib.request.Request(
+            base + "/v1/chat/completions",
+            data=json.dumps({"messages": [{"role": "user", "content": "Protocollo sintesi. Seconda frase qui."}]}).encode(),
+            headers={"Authorization": "Bearer wrong"}, method="POST")
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(req, timeout=10)
+        self.assertEqual(cm.exception.code, 401)
+        req = urllib.request.Request(
+            base + "/v1/chat/completions",
+            data=json.dumps({"messages": [{"role": "user", "content": "Protocollo sintesi. Seconda frase qui."}]}).encode(),
+            headers={"Authorization": "Bearer test-key", "Content-Type": "application/json"},
+            method="POST")
+        with urllib.request.urlopen(req, timeout=10) as r:
+            body = json.loads(r.read())
+        self.assertIn("Protocollo sintesi.", body["choices"][0]["message"]["content"])
+        self.assertEqual(body["model"], "local-stub-extractive-v1")
+
+    def test_organizer_llm_summary_path(self):
+        url = f"http://127.0.0.1:{self.port}"
+        p = org.build_payload(ORIGINAL, [ACCETTAZIONE], synthetic=True,
+                              llm_url=url, llm_key="test-key")
+        self.assertIn("llm_summary", p)
+        self.assertTrue(p["llm_summary"])
+
+
+
+class ClassifyDocumentTest(unittest.TestCase):
+    def test_kinds(self):
+        cases = {
+            "a.eml": "email", "b.xml": "xml", "c.pdf": "pdf", "d.txt": "text",
+            "README.md": "markdown", "e.docx": "word", "f.xlsx": "excel",
+            "g.csv": "excel", "h.png": "image", "i.jpg": "image",
+        }
+        for name, kind in cases.items():
+            self.assertEqual(org.classify_document(name)[0], kind, name)
+
+    def test_generic_payload_tags(self):
+        p = org.build_generic_payload("pratica.pdf", synthetic=True)
+        self.assertEqual(p["kind"], "pdf")
+        self.assertIn("apt-synthetic", p["tags"])
+        self.assertEqual(p["document_type"], "PDF")
+
+
+
+class AutoPatchStubTest(unittest.TestCase):
+    """post_attachments against an in-process Paperless stub API.
+
+    Proves the autopatch wiring without a live stack: tags/corr/dt
+    get-or-create, upload, poll-find, PATCH by IDs. The stub records
+    calls; no network beyond loopback.
+    """
+
+    def _make_stub(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        calls = {"patch": [], "post_doc": 0, "created": {}, "uploads": []}
+        state = {"docs": [], "task_docs": {}}
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, payload, status=200):
+                body = json.dumps(payload).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _read(self):
+                n = int(self.headers.get("Content-Length", "0") or 0)
+                return self.rfile.read(n) if n else b""
+
+            def do_GET(self):
+                if self.path.startswith("/api/tasks/"):
+                    from urllib.parse import parse_qs, urlparse
+                    tid = parse_qs(urlparse(self.path).query).get("task_id", [""])[0]
+                    doc_id = state["task_docs"].get(tid)
+                    if doc_id is None:
+                        self._send({"count": 0, "results": []})
+                    else:
+                        self._send({"count": 1, "results": [{
+                            "task_id": tid, "status": "success",
+                            "result_data": {"document_id": doc_id},
+                            "related_document_ids": [doc_id]}]})
+                elif self.path.startswith("/api/documents/"):
+                    self._send({"count": len(state["docs"]), "results": state["docs"]})
+                elif self.path.startswith(("/api/tags/", "/api/correspondents/", "/api/document_types/")):
+                    ep = self.path.split("/")[2]
+                    items = list(calls["created"].get(ep, {}).values())
+                    self._send({"count": len(items), "results": items})
+                else:
+                    self._send({"count": 0, "results": []})
+
+            def do_POST(self):
+                raw = self._read()
+                if self.path.startswith("/api/documents/post_document/"):
+                    calls["post_doc"] += 1
+                    calls["uploads"].append(raw)
+                    # consumer instant in stub: each upload appends a doc
+                    # whose original_file_name is parsed from multipart
+                    import re
+                    m = re.search(rb'filename="([^"]+)"', raw)
+                    fn = m.group(1).decode() if m else "doc.md"
+                    doc_id = 7 + len(state["docs"])
+                    state["docs"].append({"id": doc_id, "title": "doc",
+                                            "original_file_name": fn})
+                    tid = f"task-uuid-{calls['post_doc']}"
+                    state["task_docs"][tid] = doc_id
+                    self._send(tid)
+                elif self.path.startswith(("/api/tags/", "/api/correspondents/", "/api/document_types/")):
+                    ep = self.path.split("/")[2]
+                    body = json.loads(raw.decode() or "{}")
+                    store = calls["created"].setdefault(ep, {})
+                    nid = len(store) + 1
+                    store[body.get("name")] = {"id": nid, "name": body.get("name")}
+                    self._send({"id": nid, "name": body.get("name")}, status=201)
+                else:
+                    self._send({}, status=404)
+
+            def do_PATCH(self):
+                raw = self._read()
+                calls["patch"].append(json.loads(raw.decode() or "{}"))
+                self._send({"id": 7})
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return srv, calls
+
+    def test_autopatch_wires_ids(self):
+        import os, tempfile
+        srv, calls = self._make_stub()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "5"
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f = pathlib.Path(td) / "doc.md"
+                f.write_text("# Titolo prova\n\nCorpo sintetico.\n")
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                out = org.post_attachments(base, "tok", str(f), payload)
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+            srv.shutdown()
+        self.assertEqual(out["metadata_patch"][0]["state"], "patched")
+        self.assertEqual(out["metadata_patch"][0]["document_id"], 7)
+        self.assertEqual(len(calls["patch"]), 1)
+        self.assertEqual(calls["patch"][0]["title"], payload["title"])
+        self.assertTrue(calls["patch"][0]["tags"])
+
+
+FATTURAPA_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<FatturaElettronica><FatturaElettronicaBody><DatiGenerali>
+<DatiGeneraliDocumento><Numero>00001</Numero><Data>2026-12-01</Data>
+<TotaleDocumento>122.00</TotaleDocumento><Causale>Vendita synthetic</Causale>
+</DatiGeneraliDocumento></DatiGenerali>
+<CedentePrestatore><DatiAnagrafici><Denominazione>ACME Synthetic SRL</Denominazione></DatiAnagrafici></CedentePrestatore>
+<CessionarioCommittente><DatiAnagrafici><Denominazione>Cliente Synthetic SPA</Denominazione></DatiAnagrafici></CessionarioCommittente>
+</FatturaElettronicaBody></FatturaElettronica>
+"""
+
+
+class XmlFirstTest(unittest.TestCase):
+    def _write_xml(self, td, name="IT01234567890_00001.xml", text=FATTURAPA_XML):
+        f = pathlib.Path(td) / name
+        f.write_text(text, encoding="utf-8")
+        return f
+
+    def test_extract_fatturapa_fields(self):
+        fields = org.extract_xml_fields(FATTURAPA_XML.encode())
+        self.assertEqual(fields["numero"], "00001")
+        self.assertEqual(fields["data"], "2026-12-01")
+        self.assertEqual(fields["totale_documento"], "122.00")
+        self.assertEqual(fields["causale"], "Vendita synthetic")
+        self.assertNotIn("descrizione", fields)
+        self.assertEqual(fields["cedente"], "ACME Synthetic SRL")
+        self.assertEqual(fields["cessionario"], "Cliente Synthetic SPA")
+        self.assertEqual(fields["root"], "FatturaElettronica")
+
+    def test_decoy_and_empty_first_do_not_shadow_anchored_fields(self):
+        xml = ("<FatturaElettronica><Note><Numero>999</Numero>"
+               "<CedentePrestatore><DatiAnagrafici><Denominazione>DECOY</Denominazione>"
+               "</DatiAnagrafici></CedentePrestatore></Note>"
+               "<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
+               "<Numero/><Numero>00042</Numero><Data>2026-01-02</Data>"
+               "</DatiGeneraliDocumento></DatiGenerali>"
+               "<CedentePrestatore><DatiAnagrafici><Denominazione>REAL SRL</Denominazione>"
+               "</DatiAnagrafici></CedentePrestatore></FatturaElettronicaBody></FatturaElettronica>")
+        fields = org.extract_xml_fields(xml.encode())
+        self.assertEqual(fields["numero"], "00042")
+        self.assertEqual(fields["cedente"], "REAL SRL")
+
+    def test_generic_root_yields_no_fattura_fields_or_title(self):
+        import tempfile
+        xml = "<Recipe><Numero>5</Numero><Data>2026-01-01</Data></Recipe>"
+        self.assertEqual(org.extract_xml_fields(xml.encode()), {"root": "Recipe"})
+        with tempfile.TemporaryDirectory() as td:
+            f = pathlib.Path(td) / "recipe.xml"
+            f.write_text(xml)
+            self.assertEqual(org.build_xml_payload(str(f))["title"], "recipe")
+
+    def test_fields_sanitized_no_forged_lines_and_bounded(self):
+        xml = ("<FatturaElettronica><FatturaElettronicaBody><DatiGenerali>"
+               "<DatiGeneraliDocumento><Numero>1\nsha256: FORGED</Numero>"
+               "<Data>2026-01-01</Data><Causale>" + "A" * 5000 +
+               "</Causale></DatiGeneraliDocumento></DatiGenerali>"
+               "</FatturaElettronicaBody></FatturaElettronica>")
+        fields = org.extract_xml_fields(xml.encode())
+        self.assertNotIn("\n", fields["numero"])
+        self.assertEqual(len(fields["causale"]), 500)
+
+    def test_oversize_and_doctype_recorded_as_errors(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            big = pathlib.Path(td) / "big.xml"
+            big.write_text("<r>" + "A" * (org.XML_MAX_BYTES + 1) + "</r>")
+            self.assertIn("xml_too_large", org.xml_first_info(str(big))["fields"]["error"])
+            xxe = pathlib.Path(td) / "xxe.xml"
+            xxe.write_text('<!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]><r/>')
+            self.assertIn("doctype", org.xml_first_info(str(xxe))["fields"]["error"])
+
+    def test_find_document_excludes_baseline_ids(self):
+        docs = [{"id": 99, "original_file_name": "f.txt", "title": "Fattura 1 del 2026-01-01"},
+                {"id": 100, "original_file_name": "f.txt", "title": "Fattura 1 del 2026-01-01"}]
+        orig = org._api
+        org._api = lambda *a, **k: {"results": docs}
+        try:
+            found = org._find_document("b", "t", original_filename="f.txt",
+                                       timeout_s=0, filename_only=True,
+                                       exclude_ids=frozenset({99}))
+        finally:
+            org._api = orig
+        self.assertEqual(found["id"], 100)
+
+    def test_info_derivative_deterministic_and_preserving(self):
+        import hashlib, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = self._write_xml(td)
+            first = org.xml_first_info(str(f))
+            second = org.xml_first_info(str(f))
+            self.assertEqual(first["sha256"],
+                             hashlib.sha256(FATTURAPA_XML.encode()).hexdigest())
+            self.assertEqual(first["derivative_bytes"], second["derivative_bytes"])
+            self.assertEqual(first["derivative_filename"], "IT01234567890_00001.pdf")
+            self.assertEqual(first["derivative_mime"], "application/pdf")
+            self.assertTrue(first["derivative_bytes"].startswith(b"%PDF-1.4"))
+            self.assertTrue(first["derivative_bytes"].rstrip().endswith(b"%%EOF"))
+            text = first["derivative_text"]
+            self.assertIn("numero: 00001", text)
+            self.assertIn("totale_documento: 122.00", text)
+
+    def test_build_xml_payload_title_and_tags(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = self._write_xml(td)
+            p = org.build_xml_payload(str(f), synthetic=True)
+            self.assertEqual(p["title"], "Fattura 00001 del 2026-12-01")
+            self.assertIn("xml-first", p["tags"])
+            self.assertIn("xml", p["tags"])
+            self.assertEqual(p["document_type"], "XML")
+            self.assertEqual(p["xml_first"]["fields"]["cedente"],
+                             "ACME Synthetic SRL")
+
+    def test_garbage_p7m_records_error_derivative(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = pathlib.Path(td) / "fattura.p7m"
+            f.write_bytes(b"not a cms blob")
+            info = org.xml_first_info(str(f))
+            self.assertIn("error", info["fields"])
+            self.assertIn("error:", info["derivative_text"])
+            self.assertIn("UNVERIFIED", info["signature"])
+            self.assertIn("signature: UNVERIFIED", info["derivative_text"])
+            payload = org.build_xml_payload(str(f), info=info)
+            self.assertTrue(payload["xml_first"]["signature_unverified"])
+            self.assertNotIn("\n", info["fields"]["error"])
+
+    def test_render_pdf_derivative_deterministic_and_escaped(self):
+        text = "numero: 00001 (draft)\\path\n" + "x " * 80 + "\n"
+        first = org.render_pdf_derivative(text)
+        second = org.render_pdf_derivative(text)
+        self.assertEqual(first, second)
+        self.assertTrue(first.startswith(b"%PDF-1.4"))
+        self.assertIn(b"numero: 00001 \\(draft\\)", first)
+        self.assertNotIn(b"CreationDate", first)
+        self.assertNotIn(b"/ID", first)
+
+    def test_invalid_xml_records_error(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = self._write_xml(td, name="broken.xml", text="<not-closed>")
+            info = org.xml_first_info(str(f))
+            self.assertIn("error", info["fields"])
+
+    def test_post_surfaces_extraction_error_in_uploaded_record(self):
+        import os, tempfile
+        srv, _calls = AutoPatchStubTest()._make_stub()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "0"
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f = self._write_xml(td, name="broken.xml", text="<not-closed>")
+                info = org.xml_first_info(str(f))
+                payload = org.build_xml_payload(str(f), info=info)
+                out = org.post_attachments(base, "tok", str(f), payload, xml_info=info)
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+            srv.shutdown()
+        self.assertIn("extraction_error", out["tasks"][0])
+        self.assertIn("extraction_error", out["metadata_patch"][0])
+
+    def _write_pec_with_xml_attachment(self, td, xml_bytes,
+                                       xml_name="IT01234567890_00001.xml",
+                                       real_pdf=False):
+        from email.message import EmailMessage
+        msg = EmailMessage()
+        msg["Subject"] = "PEC fattura synthetic"
+        msg["From"] = "sender@example.invalid"
+        msg["To"] = "pec@example.invalid"
+        msg.set_content("Messaggio PEC sintetico.\n")
+        msg.add_attachment(xml_bytes, maintype="application", subtype="xml",
+                           filename=xml_name)
+        if real_pdf:
+            msg.add_attachment(b"%PDF-1.4 real preview\n", maintype="application",
+                               subtype="pdf", filename="fattura.pdf")
+        msg.add_attachment(b"nota allegata\n", maintype="text", subtype="plain",
+                           filename="nota.txt")
+        f = pathlib.Path(td) / "pec.eml"
+        f.write_bytes(msg.as_bytes())
+        return f
+
+    def _post_pec_stub(self, eml):
+        import os
+        srv, calls = AutoPatchStubTest()._make_stub()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "2"
+        try:
+            payload = org.build_generic_payload(str(eml), synthetic=True)
+            return org.post_attachments(base, "tok", str(eml), payload), calls
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+            srv.shutdown()
+
+    def test_xml_first_info_from_bytes_matches_file(self):
+        import hashlib, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            f = self._write_xml(td)
+            from_file = org.xml_first_info(str(f))
+            from_bytes = org.xml_first_info(data=FATTURAPA_XML.encode(),
+                                            name="IT01234567890_00001.xml")
+            self.assertEqual(from_bytes["sha256"], from_file["sha256"])
+            self.assertEqual(from_bytes["derivative_bytes"],
+                             from_file["derivative_bytes"])
+            self.assertEqual(from_bytes["fields"]["numero"], "00001")
+            big_data = b"A" * (org.XML_MAX_BYTES + 1)
+            big = org.xml_first_info(data=big_data, name="big.xml")
+            self.assertIn("xml_too_large", big["fields"]["error"])
+            self.assertEqual(big["sha256"],
+                             hashlib.sha256(big_data).hexdigest())
+
+    def test_pec_xml_attachment_uploads_pdf_derivative(self):
+        import hashlib, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            eml = self._write_pec_with_xml_attachment(td, FATTURAPA_XML.encode())
+            out, calls = self._post_pec_stub(eml)
+            kinds = [t["kind"] for t in out["tasks"]]
+            self.assertEqual(kinds, ["email-raw", "xml-derivative", "attachment"])
+            deriv = out["tasks"][1]
+            self.assertEqual(deriv["filename"], "IT01234567890_00001.pdf")
+            self.assertEqual(deriv["source_filename"], "IT01234567890_00001.xml")
+            self.assertEqual(deriv["original_sha256"],
+                             hashlib.sha256(FATTURAPA_XML.encode()).hexdigest())
+            self.assertNotIn("extraction_error", deriv)
+            raws = calls["uploads"]
+            self.assertEqual(len(raws), 3)
+            self.assertTrue(any(b"%PDF-1.4" in r and b"numero: 00001" in r
+                                for r in raws))
+            self.assertFalse(any(b"<FatturaElettronica>" in r for r in raws))
+            self.assertTrue(any(b"nota allegata" in r for r in raws))
+
+    def test_pec_real_pdf_and_xml_same_stem_patch_distinct_docs(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            eml = self._write_pec_with_xml_attachment(
+                td, FATTURAPA_XML.encode(), xml_name="fattura.xml", real_pdf=True)
+            out, _calls = self._post_pec_stub(eml)
+            deriv, real = out["metadata_patch"][1], out["metadata_patch"][2]
+            self.assertEqual((deriv["filename"], real["filename"]),
+                             ("fattura.pdf", "fattura.pdf"))
+            self.assertEqual(deriv["state"], "patched")
+            self.assertEqual(real["state"], "patched")
+            self.assertNotEqual(deriv["document_id"], real["document_id"])
+
+    def test_pec_broken_xml_attachment_records_error(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            eml = self._write_pec_with_xml_attachment(td, b"<not-closed>",
+                                                      xml_name="broken.xml")
+            out, _calls = self._post_pec_stub(eml)
+            deriv = out["tasks"][1]
+            self.assertEqual(deriv["kind"], "xml-derivative")
+            self.assertIn("extraction_error", deriv)
+            self.assertIn("extraction_error", out["metadata_patch"][1])
+
+    def test_pec_p7m_attachment_derivative_unverified(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            eml = self._write_pec_with_xml_attachment(td, b"not a cms blob",
+                                                      xml_name="fattura.xml.p7m")
+            out, calls = self._post_pec_stub(eml)
+            deriv = out["tasks"][1]
+            self.assertEqual(deriv["kind"], "xml-derivative")
+            self.assertEqual(deriv["filename"], "fattura.xml.pdf")
+            self.assertIn("extraction_error", deriv)
+            self.assertTrue(any(b"UNVERIFIED" in r for r in calls["uploads"]))
+
+    @unittest.skipUnless(__import__("shutil").which("openssl"), "openssl unavailable")
+    def test_real_p7m_signed_xml_extracts(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            xml = self._write_xml(str(td), name="fattura.xml")
+            key = td / "key.pem"; cert = td / "cert.pem"; p7m = td / "fattura.xml.p7m"
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048",
+                            "-keyout", str(key), "-out", str(cert),
+                            "-days", "1", "-nodes", "-subj", "/CN=synthetic"],
+                           capture_output=True, timeout=120, check=True)
+            subprocess.run(["openssl", "smime", "-sign", "-binary", "-nodetach",
+                            "-in", str(xml), "-signer", str(cert),
+                            "-inkey", str(key), "-outform", "DER", "-out", str(p7m)],
+                           capture_output=True, timeout=120, check=True)
+            info = org.xml_first_info(str(p7m))
+            self.assertNotIn("error", info["fields"])
+            self.assertEqual(info["fields"]["numero"], "00001")
+            self.assertEqual(info["kind"], "signed-xml")
+            self.assertIn("UNVERIFIED", info["signature"])
+
+
+class AuthoritativeCorrelationTest(unittest.TestCase):
+    """DI-01 (#245): task-API correlation instead of filename polling.
+
+    Stub v2: paginated /api/documents/, scripted /api/tasks/ records
+    (pending -> success/failure/duplicate), PATCH ids recorded.
+    Written against the pre-DI-01 organizer these tests reproduce
+    the wrong-document PATCH defects (same filename/title, >25
+    baseline truncation, silent baseline failure, same-stem swap).
+    """
+
+    def _make_stub(self, seed_docs=(), task_script=(), fail_docs_list=False,
+                   listing_desc=False):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from urllib.parse import parse_qs, urlparse
+        calls = {"patch": [], "post_doc": 0, "created": {}}
+        state = {"docs": list(seed_docs), "script": list(task_script),
+                 "tasks": {}, "gets": {}}
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, payload, status=200):
+                body = json.dumps(payload).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _read(self):
+                n = int(self.headers.get("Content-Length", "0") or 0)
+                return self.rfile.read(n) if n else b""
+
+            def do_GET(self):
+                parsed = urlparse(self.path)
+                qs = parse_qs(parsed.query)
+                if parsed.path == "/api/documents/":
+                    if fail_docs_list:
+                        self._send({"detail": "boom"}, status=500)
+                        return
+                    page = int(qs.get("page", ["1"])[0])
+                    size = int(qs.get("page_size", ["25"])[0])
+                    docs = sorted(state["docs"], key=lambda d: d["id"],
+                                  reverse=listing_desc)
+                    chunk = docs[(page - 1) * size: page * size]
+                    self._send({"count": len(docs), "results": chunk})
+                elif parsed.path.startswith("/api/documents/"):
+                    doc_id = int(parsed.path.split("/")[3])
+                    doc = next((d for d in state["docs"]
+                                if d["id"] == doc_id), None)
+                    if doc is None:
+                        self._send({"detail": "not found"}, status=404)
+                    else:
+                        self._send(doc)
+                elif parsed.path == "/api/tasks/":
+                    tid = qs.get("task_id", [""])[0]
+                    rec = state["tasks"].get(tid)
+                    if rec is None:
+                        self._send({"count": 0, "results": []})
+                        return
+                    n = state["gets"].get(tid, 0)
+                    state["gets"][tid] = n + 1
+                    if n < rec.get("pending_polls", 0):
+                        out = {**rec, "status": "pending",
+                               "result_data": None, "related_document_ids": []}
+                    else:
+                        out = rec
+                    self._send({"count": 1, "results": [out]})
+                elif parsed.path.startswith(("/api/tags/", "/api/correspondents/", "/api/document_types/")):
+                    ep = parsed.path.split("/")[2]
+                    items = list(calls["created"].get(ep, {}).values())
+                    self._send({"count": len(items), "results": items})
+                else:
+                    self._send({"count": 0, "results": []})
+
+            def do_POST(self):
+                raw = self._read()
+                if self.path.startswith("/api/documents/post_document/"):
+                    calls["post_doc"] += 1
+                    import re
+                    m = re.search(rb'filename="([^"]+)"', raw)
+                    fn = m.group(1).decode() if m else "doc.pdf"
+                    spec = state["script"].pop(0)
+                    if spec.get("doc_id") is not None:
+                        state["docs"].append(
+                            {"id": spec["doc_id"], "title": "doc",
+                             "original_file_name": fn})
+                    rec = {"task_id": spec["task_id"],
+                           "status": spec.get("status", "success"),
+                           "result_data": spec.get("result_data"),
+                           "related_document_ids": spec.get("related", []),
+                           "pending_polls": spec.get("pending_polls", 0)}
+                    if not spec.get("no_record"):
+                        state["tasks"][spec["task_id"]] = rec
+                    self._send(spec["task_id"])
+                elif self.path.startswith(("/api/tags/", "/api/correspondents/", "/api/document_types/")):
+                    ep = self.path.split("/")[2]
+                    body = json.loads(raw.decode() or "{}")
+                    store = calls["created"].setdefault(ep, {})
+                    nid = len(store) + 1
+                    store[body.get("name")] = {"id": nid, "name": body.get("name")}
+                    self._send({"id": nid, "name": body.get("name")}, status=201)
+                else:
+                    self._send({}, status=404)
+
+            def do_PATCH(self):
+                raw = self._read()
+                doc_id = int(self.path.split("/")[3])
+                calls["patch"].append(
+                    {"id": doc_id, "body": json.loads(raw.decode() or "{}")})
+                self._send({"id": doc_id})
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return srv, calls
+
+    def _run_generic(self, stub_kwargs, filename="fattura.pdf", timeout="10"):
+        import os, tempfile
+        srv, calls = self._make_stub(**stub_kwargs)
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = timeout
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f = pathlib.Path(td) / filename
+                f.write_bytes(b"%PDF-1.4 synthetic\n")
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                out = org.post_attachments(base, "tok", str(f), payload)
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+            srv.shutdown()
+        return out, calls
+
+    def test_task_correlation_ignores_preexisting_same_filename(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "fattura",
+                           "original_file_name": "fattura.pdf"}],
+            "task_script": [{"task_id": "t1", "doc_id": 8,
+                              "result_data": {"document_id": 8},
+                              "related": [8]}],
+        })
+        rec = out["metadata_patch"][0]
+        self.assertEqual(rec["state"], "patched")
+        self.assertEqual(rec["document_id"], 8)
+        self.assertEqual(rec.get("task_id"), "t1")
+        self.assertEqual([p["id"] for p in calls["patch"]], [8])
+
+    def test_task_correlation_ignores_preexisting_same_title(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "fattura",
+                           "original_file_name": "other.pdf"}],
+            "task_script": [{"task_id": "t1", "doc_id": 8,
+                              "result_data": {"document_id": 8},
+                              "related": [8]}],
+        })
+        self.assertEqual(out["metadata_patch"][0]["document_id"], 8)
+        self.assertEqual([p["id"] for p in calls["patch"]], [8])
+
+    def test_baseline_paginates_beyond_25(self):
+        import os
+        seed = [{"id": i, "title": "d", "original_file_name": "x.pdf"}
+                for i in range(1, 31)]
+        srv, _calls = self._make_stub(seed_docs=seed)
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        try:
+            ids = org._document_ids(base, "tok")
+        finally:
+            srv.shutdown()
+        self.assertEqual(len(ids), 30)
+        self.assertIn(30, ids)
+
+    def test_baseline_failure_aborts_post_without_upload(self):
+        out, calls = self._run_generic({
+            "fail_docs_list": True,
+            "task_script": [{"task_id": "t1", "doc_id": 8,
+                              "result_data": {"document_id": 8},
+                              "related": [8]}],
+        })
+        self.assertIn("baseline_error", out)
+        self.assertEqual(calls["post_doc"], 0)
+        self.assertEqual(calls["patch"], [])
+
+    def test_duplicate_task_never_patches(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "doc",
+                           "original_file_name": "fattura.pdf"}],
+            "task_script": [{"task_id": "t1", "doc_id": None,
+                              "result_data": {"duplicate_of": 7},
+                              "related": [7]}],
+        })
+        rec = out["metadata_patch"][0]
+        self.assertEqual(rec["state"], "duplicate")
+        self.assertEqual(rec["document_id"], 7)
+        self.assertEqual(calls["patch"], [])
+
+    def test_task_failure_never_patches(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "doc",
+                           "original_file_name": "fattura.pdf"}],
+            "task_script": [{"task_id": "t1", "doc_id": None,
+                              "status": "failure",
+                              "result_data": {"message": "boom"},
+                              "related": []}],
+        })
+        self.assertEqual(out["metadata_patch"][0]["state"], "task_failed")
+        self.assertEqual(calls["patch"], [])
+
+    def test_delayed_task_success_patches_own_doc(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "doc",
+                           "original_file_name": "fattura.pdf"}],
+            "task_script": [{"task_id": "t1", "doc_id": 8, "pending_polls": 1,
+                              "result_data": {"document_id": 8},
+                              "related": [8]}],
+        }, timeout="60")
+        self.assertEqual(out["metadata_patch"][0]["document_id"], 8)
+        self.assertEqual([p["id"] for p in calls["patch"]], [8])
+
+    def test_reverse_completion_same_stem_pec(self):
+        import os, tempfile
+        eml = pathlib.Path(tempfile.mkdtemp()) / "pec.eml"
+        XmlFirstTest()._write_pec_with_xml_attachment(
+            str(eml.parent), FATTURAPA_XML.encode(),
+            xml_name="fattura.xml", real_pdf=True)
+        # created order: email-raw, xml-derivative, attachment, attachment
+        # script in upload order; listing by id puts the real-PDF doc (8)
+        # before the derivative doc (9): filename polling swaps them.
+        srv, calls = self._make_stub(task_script=[
+            {"task_id": "t-mail", "doc_id": None, "status": "failure",
+             "result_data": {"message": "no converter"}, "related": []},
+            {"task_id": "t-deriv", "doc_id": 9,
+             "result_data": {"document_id": 9}, "related": [9]},
+            {"task_id": "t-real", "doc_id": 8,
+             "result_data": {"document_id": 8}, "related": [8]},
+            {"task_id": "t-nota", "doc_id": 10,
+             "result_data": {"document_id": 10}, "related": [10]},
+        ])
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "10"
+        try:
+            payload = org.build_generic_payload(str(eml), synthetic=True)
+            out = org.post_attachments(base, "tok", str(eml), payload)
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+            srv.shutdown()
+        by_kind = {}
+        for task, rec in zip(out["tasks"], out["metadata_patch"]):
+            by_kind[(task["kind"], task["filename"])] = rec
+        self.assertEqual(by_kind[("xml-derivative", "fattura.pdf")]["document_id"], 9)
+        self.assertEqual(by_kind[("attachment", "fattura.pdf")]["document_id"], 8)
+        self.assertEqual(by_kind[("attachment", "nota.txt")]["document_id"], 10)
+        self.assertEqual(sorted(p["id"] for p in calls["patch"]), [8, 9, 10])
+
+    def test_task_timeout_pending_reconciliation_no_patch(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "fattura",
+                           "original_file_name": "fattura.pdf"}],
+            "task_script": [{"task_id": "t1", "doc_id": 8, "pending_polls": 999,
+                              "result_data": {"document_id": 8},
+                              "related": [8]}],
+        }, timeout="2")
+        self.assertEqual(out["metadata_patch"][0]["state"],
+                         "pending_reconciliation")
+        self.assertEqual(calls["patch"], [])
+
+    def test_missing_task_record_pending_reconciliation_no_patch(self):
+        out, calls = self._run_generic({
+            "seed_docs": [{"id": 7, "title": "fattura",
+                           "original_file_name": "fattura.pdf"}],
+            "task_script": [{"task_id": "t-gone", "doc_id": 8,
+                              "no_record": True,
+                              "result_data": {"document_id": 8},
+                              "related": [8]}],
+        }, timeout="2")
+        self.assertEqual(out["metadata_patch"][0]["state"],
+                         "pending_reconciliation")
+        self.assertEqual(calls["patch"], [])
+
+    def test_ambiguous_related_ids_no_patch(self):
+        out, calls = self._run_generic({
+            "seed_docs": [],
+            "task_script": [{"task_id": "t1", "doc_id": 8,
+                              "result_data": {}, "related": [8, 9]}],
+        })
+        self.assertEqual(out["metadata_patch"][0]["state"], "ambiguous")
+        self.assertEqual(calls["patch"], [])
+
+    def test_conflicting_document_and_related_no_patch(self):
+        out, calls = self._run_generic({
+            "seed_docs": [],
+            "task_script": [{"task_id": "t1", "doc_id": 8,
+                              "result_data": {"document_id": 8},
+                              "related": [9]}],
+        })
+        self.assertEqual(out["metadata_patch"][0]["state"], "ambiguous")
+        self.assertEqual(calls["patch"], [])
+
+
+class PreservationTest(unittest.TestCase):
+    """DI-02 (#246): durable original preservation (WF-04/WF-07).
+
+    Originals are persisted atomically (content-addressed paths,
+    never filename-derived) and committed to the IngestLedger
+    BEFORE any Paperless upload. QUARANTINE / DUPLICATE_NOOP /
+    preservation failures skip the upload. One physical store
+    directory per deployment holds originals + ledger + associations.
+    """
+
+    def _post(self, srv, f, payload, store):
+        import os
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "10"
+        try:
+            return org.post_attachments(base, "tok", str(f), payload,
+                                        store_dir=str(store))
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+
+    def _source(self, data, external_id="ext-1", filename="fattura.pdf",
+                mime="application/pdf", kind="document"):
+        return {"data": data, "filename": filename, "mime_type": mime,
+                "source_kind": kind, "system": "pec-organizer",
+                "external_id": external_id}
+
+    def test_original_survives_caller_deletion_and_verifies(self):
+        import hashlib, tempfile
+        stub = AuthoritativeCorrelationTest()
+        srv, calls = stub._make_stub(task_script=[
+            {"task_id": "t1", "doc_id": 8,
+             "result_data": {"document_id": 8}, "related": [8]}])
+        data = b"%PDF-1.4 synthetic original\n"
+        sha = hashlib.sha256(data).hexdigest()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.pdf"
+                f.write_bytes(data)
+                store = td / "store"
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                out = self._post(srv, f, payload, store)
+                f.unlink()
+                self.assertEqual(org._load_preserved(str(store), sha), data)
+        finally:
+            srv.shutdown()
+        rec = out["metadata_patch"][0]
+        self.assertEqual(rec["state"], "patched")
+        self.assertEqual(rec["document_id"], 8)
+        self.assertEqual(rec["store_ref"], f"originals/{sha[:2]}/{sha}")
+        self.assertTrue(rec["natural_key"].endswith(sha))
+        self.assertEqual(calls["post_doc"], 1)
+
+    def test_duplicate_ingestion_noop_skips_upload(self):
+        import tempfile
+        stub = AuthoritativeCorrelationTest()
+        srv, calls = stub._make_stub(task_script=[
+            {"task_id": "t1", "doc_id": 8,
+             "result_data": {"document_id": 8}, "related": [8]}])
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.pdf"
+                f.write_bytes(b"%PDF-1.4 synthetic original\n")
+                store = td / "store"
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                first = self._post(srv, f, payload, store)
+                second = self._post(srv, f, payload, store)
+        finally:
+            srv.shutdown()
+        self.assertEqual(first["metadata_patch"][0]["state"], "patched")
+        rec = second["metadata_patch"][0]
+        self.assertEqual(rec["state"], "duplicate_preserved")
+        self.assertEqual(rec["document_id"], 8)
+        self.assertEqual(calls["post_doc"], 1)
+        self.assertEqual(len(calls["patch"]), 1)
+
+    def test_same_key_different_bytes_quarantined(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            store = str(pathlib.Path(td) / "store")
+            first = org._preserve_sources(
+                store, [self._source(b"version-one")], "personal")
+            second = org._preserve_sources(
+                store, [self._source(b"version-two")], "personal")
+        self.assertEqual(first[0]["outcome"], "ACCEPT_NEW")
+        self.assertEqual(second[0]["outcome"], "QUARANTINE")
+        self.assertIn("ambiguous_changed_version", second[0]["reason_codes"])
+
+    def test_corrupt_existing_store_file_detected(self):
+        import hashlib, tempfile
+        data = b"expected bytes"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            store = pathlib.Path(td) / "store"
+            victim = store / "originals" / sha[:2] / sha
+            victim.parent.mkdir(parents=True)
+            victim.write_bytes(b"corrupt")
+            recs = org._preserve_sources(
+                str(store), [self._source(data)], "personal")
+            self.assertEqual(recs[0]["outcome"], "preservation_failed")
+            with self.assertRaises(ValueError):
+                org._load_preserved(str(store), sha)
+            self.assertEqual(victim.read_bytes(), b"corrupt")
+
+    def test_path_traversal_filename_never_escapes_store(self):
+        import hashlib, tempfile
+        data = b"traversal probe"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            store = pathlib.Path(td) / "store"
+            recs = org._preserve_sources(
+                str(store),
+                [self._source(data, filename="../../evil.pdf")],
+                "personal")
+            self.assertEqual(recs[0]["outcome"], "ACCEPT_NEW")
+            self.assertEqual(org._load_preserved(str(store), sha), data)
+            self.assertFalse((pathlib.Path(td) / "evil.pdf").exists())
+            self.assertFalse((pathlib.Path(td).parent / "evil.pdf").exists())
+
+    def test_cross_deployment_load_refused(self):
+        import hashlib, tempfile
+        data = b"deployment A bytes"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            store_a = str(pathlib.Path(td) / "a")
+            store_b = str(pathlib.Path(td) / "b")
+            org._preserve_sources(store_a, [self._source(data)], "personal")
+            self.assertEqual(org._load_preserved(store_a, sha), data)
+            with self.assertRaises(LookupError):
+                org._load_preserved(store_b, sha)
+
+    def test_pec_envelope_and_attachments_preserved(self):
+        import hashlib, tempfile
+        stub = AuthoritativeCorrelationTest()
+        srv, calls = stub._make_stub(task_script=[
+            {"task_id": "t-mail", "doc_id": None, "status": "failure",
+             "result_data": {"message": "no converter"}, "related": []},
+            {"task_id": "t-deriv", "doc_id": 9,
+             "result_data": {"document_id": 9}, "related": [9]},
+            {"task_id": "t-nota", "doc_id": 10,
+             "result_data": {"document_id": 10}, "related": [10]},
+        ])
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                eml = XmlFirstTest()._write_pec_with_xml_attachment(
+                    td, FATTURAPA_XML.encode(), xml_name="fattura.xml")
+                store = pathlib.Path(td) / "store"
+                payload = org.build_generic_payload(str(eml), synthetic=True)
+                out = self._post(srv, eml, payload, store)
+                raw_eml = pathlib.Path(eml).read_bytes()
+                eml_sha = hashlib.sha256(raw_eml).hexdigest()
+                self.assertEqual(org._load_preserved(str(store), eml_sha),
+                                 raw_eml)
+                deriv_task = out["tasks"][1]
+                self.assertEqual(deriv_task["kind"], "xml-derivative")
+                prec = deriv_task["preserve"]
+                self.assertIn("#att-1", prec["external_id"])
+                self.assertEqual(
+                    org._load_preserved(str(store), prec["sha256"]),
+                    FATTURAPA_XML.encode())
+        finally:
+            srv.shutdown()
+        self.assertEqual(out["metadata_patch"][1]["state"], "patched")
+        self.assertEqual(out["tasks"][0]["preserve"]["outcome"], "ACCEPT_NEW")
+
+    def test_store_copy_restores_provenance(self):
+        import hashlib, shutil, tempfile
+        data = b"restore probe bytes"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            store = td / "store"
+            org._preserve_sources(str(store), [self._source(data)], "personal")
+            restored = td / "restored"
+            shutil.copytree(store, restored)
+            self.assertEqual(org._load_preserved(str(restored), sha), data)
+            lib = org._manifest_lib()
+            with lib.IngestLedger(restored / "ingest-ledger.sqlite3") as ledger:
+                self.assertEqual(ledger.count(), 1)
+
+
+def _mini_fatturapa_xml(numero):
+    return (
+        "<FatturaElettronica xmlns=\"http://ivaservizi.agenziaentrate.gov.it"
+        "/docs/xsd/fatture/v1.2\">"
+        "<FatturaElettronicaHeader><CedentePrestatore><DatiAnagrafici>"
+        "<Denominazione>ACME</Denominazione></DatiAnagrafici>"
+        "</CedentePrestatore></FatturaElettronicaHeader>"
+        "<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
+        f"<Numero>{numero}</Numero><Data>2026-01-01</Data>"
+        "<TotaleDocumento>10.00</TotaleDocumento>"
+        "</DatiGeneraliDocumento></DatiGenerali></FatturaElettronicaBody>"
+        "</FatturaElettronica>").encode()
+
+
+class RecoverySnapshotTest(unittest.TestCase):
+    """Track B (#246 recovery): single-read snapshots, upload
+    checkpoint/resume, and store symlink guard."""
+
+    def _post(self, srv, f, payload, store):
+        import os
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "10"
+        try:
+            return org.post_attachments(base, "tok", str(f), payload,
+                                        store_dir=str(store))
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+
+    def test_generic_xml_single_snapshot_under_mutation(self):
+        """B3: bytes preserved, hashed and uploaded must be ONE read.
+
+        The file changes after the first read (v1 -> v2); a second
+        read would preserve v1 but derive/upload v2."""
+        import hashlib, tempfile
+        from unittest import mock
+        stub = AuthoritativeCorrelationTest()
+        srv, calls = stub._make_stub(task_script=[
+            {"task_id": "t1", "doc_id": 8,
+             "result_data": {"document_id": 8}, "related": [8]}])
+        v1 = _mini_fatturapa_xml("INV-1")
+        v2 = _mini_fatturapa_xml("INV-2")
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.xml"
+                f.write_bytes(v1)
+                store = td / "store"
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                real_read_bytes = pathlib.Path.read_bytes
+                state = {"reads": 0}
+
+                def mutating_read_bytes(self):
+                    if str(self) == str(f):
+                        state["reads"] += 1
+                        return v1 if state["reads"] == 1 else v2
+                    return real_read_bytes(self)
+
+                with mock.patch.object(pathlib.Path, "read_bytes",
+                                       mutating_read_bytes):
+                    out = self._post(srv, f, payload, store)
+                self.assertEqual(state["reads"], 1)
+        finally:
+            srv.shutdown()
+        sha_v1 = hashlib.sha256(v1).hexdigest()
+        self.assertEqual(out["tasks"][0]["original_sha256"], sha_v1)
+        self.assertEqual(out["tasks"][0]["preserve"]["sha256"], sha_v1)
+        self.assertEqual(out["metadata_patch"][0]["state"], "patched")
+
+    def test_eml_read_once_during_post(self):
+        """B3 (PEC path): the .eml file is read exactly once."""
+        import tempfile
+        from unittest import mock
+        stub = AuthoritativeCorrelationTest()
+        srv, calls = stub._make_stub(task_script=[
+            {"task_id": "t-mail", "doc_id": None, "status": "failure",
+             "result_data": {"message": "no converter"}, "related": []},
+            {"task_id": "t-deriv", "doc_id": 9,
+             "result_data": {"document_id": 9}, "related": [9]},
+            {"task_id": "t-nota", "doc_id": 10,
+             "result_data": {"document_id": 10}, "related": [10]},
+        ])
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                eml = XmlFirstTest()._write_pec_with_xml_attachment(
+                    td, FATTURAPA_XML.encode(), xml_name="fattura.xml")
+                store = pathlib.Path(td) / "store"
+                payload = org.build_generic_payload(str(eml), synthetic=True)
+                real_read_bytes = pathlib.Path.read_bytes
+                state = {"reads": 0}
+
+                def counting_read_bytes(self):
+                    if str(self) == str(eml):
+                        state["reads"] += 1
+                    return real_read_bytes(self)
+
+                with mock.patch.object(pathlib.Path, "read_bytes",
+                                       counting_read_bytes):
+                    out = self._post(srv, eml, payload, store)
+        finally:
+            srv.shutdown()
+        self.assertEqual(state["reads"], 1)
+        self.assertEqual(out["metadata_patch"][1]["state"], "patched")
+
+    def test_resume_after_crash_before_association_write(self):
+        """B1: upload succeeded, process died before the final
+        association write. A rerun must recover the document link
+        from the upload checkpoint instead of losing it."""
+        import tempfile
+        from unittest import mock
+        stub = AuthoritativeCorrelationTest()
+        srv, calls = stub._make_stub(task_script=[
+            {"task_id": "t1", "doc_id": 8,
+             "result_data": {"document_id": 8}, "related": [8]}])
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.pdf"
+                f.write_bytes(b"%PDF-1.4 resume probe\n")
+                store = td / "store"
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                real_write = org._write_association
+
+                def crashing_write(store_dir, prec, task_id, document_id):
+                    if document_id is not None:
+                        raise OSError("simulated crash")
+                    return real_write(store_dir, prec, task_id, document_id)
+
+                with mock.patch.object(org, "_write_association",
+                                       crashing_write):
+                    first = self._post(srv, f, payload, store)
+                self.assertEqual(first["metadata_patch"][0]["state"],
+                                 "patched")
+                self.assertTrue(first["metadata_patch"][0].get(
+                    "association_error"))
+                second = self._post(srv, f, payload, store)
+        finally:
+            srv.shutdown()
+        rec = second["metadata_patch"][0]
+        self.assertEqual(rec["document_id"], 8)
+        self.assertEqual(calls["post_doc"], 1)
+
+    def test_symlinked_preserved_original_refused(self):
+        """Store guard: a symlink planted at the content-addressed
+        path must never be followed, even with matching bytes."""
+        import hashlib, tempfile
+        data = b"symlink probe bytes"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            store = td / "store"
+            outside = td / "outside.bin"
+            outside.write_bytes(data)
+            dest = store / "originals" / sha[:2] / sha
+            dest.parent.mkdir(parents=True)
+            dest.symlink_to(outside)
+            with self.assertRaises(ValueError):
+                org._load_preserved(str(store), sha)
+            recs = org._preserve_sources(
+                str(store),
+                [{"data": data, "filename": "x.bin",
+                  "mime_type": "application/octet-stream",
+                  "source_kind": "document", "system": "pec-organizer",
+                  "external_id": "ext-sym"}], "personal")
+            self.assertEqual(recs[0]["outcome"], "preservation_failed")
+
+    def test_symlinked_originals_parent_refused(self):
+        """Store guard: a symlinked `originals/` parent must not
+        redirect writes outside the deployment store."""
+        import hashlib, tempfile
+        data = b"parent symlink probe"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            store = td / "store"
+            outside = td / "outside"
+            outside.mkdir()
+            store.mkdir()
+            (store / "originals").symlink_to(outside, target_is_directory=True)
+            recs = org._preserve_sources(
+                str(store),
+                [{"data": data, "filename": "x.bin",
+                  "mime_type": "application/octet-stream",
+                  "source_kind": "document", "system": "pec-organizer",
+                  "external_id": "ext-sym2"}], "personal")
+            self.assertEqual(recs[0]["outcome"], "preservation_failed")
+            self.assertFalse((outside / sha[:2] / sha).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

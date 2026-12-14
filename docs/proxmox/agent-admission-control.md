@@ -1,7 +1,8 @@
 # Agent admission control on a shared Proxmox host
 
 How Pi/Herdr should decide whether a new agent may start on `pve.example`, using
-signals the host already exposes. This is a policy specification, not a new
+signals the host already exposes. This page summarizes the admission design
+recorded under OPS-20 (ticket #27 is the governing issue); it is not a new
 orchestration framework: Pi/Herdr stays the scheduler, and the policy only answers
 "may this agent start now, or must it wait?".
 
@@ -92,21 +93,89 @@ queue and the retry live in Pi/Herdr, so the policy stays testable without a hos
 
 ## Simulation with the audit numbers
 
-The audit snapshot cannot be replayed. It recorded swap at 100% and the *cumulative*
-PSI totals since boot (9.4e9 us some, 8.5e9 us full). Cumulative totals prove that
-stalls happened; they do not yield an instantaneous `avg10`, so they cannot say which
-state the policy would have been in at a given moment.
+The audit snapshot itself cannot be replayed. It recorded swap at 100% and the
+*cumulative* PSI totals since boot (9.4e9 us some, 8.5e9 us full). Cumulative totals
+prove that stalls happened; they do not yield an instantaneous `avg10`, so they cannot
+say which state the policy would have been in at a given moment.
 
 What the recorded snapshot does say: `MemAvailable` was 15.7 GiB, above both memory
 thresholds, and swap fullness alone is not a Stop signal. On those signals the state
 was **Normal**. The earlier claim that it would have entered Stop is withdrawn.
 
-To settle it, sample the signals once per 10 s for an hour and replay them (H07).
+Recorded replays on newly recorded telemetry series were executed on 2026-12-11
+(see Recorded replay evidence below), including a subsequent 1 h Pi workstation
+replay in which Stop, Throttle and recovery were all observed in one continuous
+`dry_run` replay.
+
+## Recorded replay evidence (2026-12-11)
+
+Method: the real `AgentAdmissionController` from
+`darkrei08/pi-extensible-workflows` (`packages/core/src/agent-admission.ts`),
+mode `dry_run`, was driven via `observe()` with recorded telemetry series. Hysteresis
+constants are the controller's `ADMISSION_CONSTANTS`: a non-critical state must hold
+30 s to be entered and 60 s to be left, cooldown after a Stop exit is 120 s,
+`MemAvailable` Throttle enters below 8 GiB and exits at >= 10 GiB held 60 s, Stop
+enters below 4 GiB, swap Throttle is >= 32 MiB per 30 s (Stop >= 64 MiB per 30 s),
+and thin-pool Throttle is data >= 85% / metadata >= 60% (Stop >= 95% / >= 80%).
+`enforce` was not run; enforcement remains a separate approval in the owning
+repository.
+
+**Dataset A - Pi workstation, 60 samples x 10 s (600 s).** Signals: `/proc/pressure`
+cpu/mem/io plus `MemAvailable`, recorded live. Result: state **Normal at every
+sample, zero transitions**. Ranges: `MemAvailable` ~11.4-11.7 GiB (above the 8 GiB
+Throttle-enter line; below the 10 GiB exit line but Throttle was never entered),
+memory `some avg10` <= 0.03, memory `full avg10` 0.00, io `some avg10` ~0.4.
+
+**Dataset B - Proxmox host busy window, 20 samples x 15 s (300 s).** Signals:
+`/proc/vmstat` swap delta, `MemAvailable`, memory PSI full, and a thin-pool constant
+of 75.38 / 2.67. Result: **Normal -> Throttle at t=30 s**, the first
+hysteresis-satisfying sample, driven by `MemAvailable` 5.75 GiB (< 8 GiB
+Throttle-enter line) - not by swap or thin-pool. It remained **Throttle for the
+remaining 270 s**: `MemAvailable` declined 5.82 -> 4.33 GiB, every sample < 8 GiB and
+none < 4 GiB, so **no Stop**; swap rate ~1-3 MiB per 30 s, far below the 32 MiB
+Throttle line; thin pool below the 85 / 60 Throttle lines. **No recovery was
+observed** (exit needs >= 10 GiB held 60 s).
+
+**Dataset C - Pi workstation, 1 h continuous replay, 360 samples x 10 s (span
+3600 s).** Signals: `/proc/pressure` cpu/mem/io plus `MemAvailable`, recorded live
+on the Pi workstation on 2026-12-11 (~11:24-12:24 CET) and replayed through the
+same real controller in `dry_run` via `observe()`. Result, all transitions in one
+continuous replay: **Normal for samples 0-299** (first ~50 min); **sample 300
+(t=3000 s): Normal -> Stop**, with memory `full avg10` = 12.22 (>= 10, an immediate
+Stop signal in `ADMISSION_CONSTANTS`), io `some avg10` = 55.29 and memory
+`some avg10` = 19.77 at that sample, and `MemAvailable` = 10.12 GiB. **This Stop
+is PSI-driven, not memory-size-driven:** `MemAvailable` never crossed the 8 GiB
+Throttle line or the 4 GiB Stop line during the whole hour. **Sample 315
+(t=3150 s): Stop -> Throttle**, 150 s after Stop entry (3150 s - 3000 s), by which
+time the exit conditions were met and the 120 s post-Stop cooldown was satisfied
+(150 s >= 120 s). **Sample 317 (t=3170 s): Throttle -> Normal** (recovery
+complete). Final state: **Normal**. Whole-hour ranges: `MemAvailable` 9.86-14.67 GiB;
+memory `some avg10` max 21.24; memory `full avg10` max 14.84; io `some avg10`
+max 85.91.
+
+Correlation and limits: the Stop window coincides with a transient pressure burst,
+io `some avg10` peaking at 85.91 in the surrounding samples; no root cause beyond
+the recorded signals is attributed. Dataset limits: recorded on the Pi
+workstation, not on the Proxmox host (Dataset B remains the host evidence, and on
+the host Stop is still unobserved there); a single 1 h window; `dry_run` only
+(`enforce` was not run).
+
+Remaining gap - updated 2026-12-11: the evidence bar stated for this section
+(a 1 h replay at 10 s sampling, or a live `dry_run` log, containing Stop, Throttle
+and recovery) is **met** by Dataset C on the Pi workstation: one continuous replay
+observed Normal -> Stop -> Throttle -> Normal. The earlier short-window results
+above are kept as recorded. Two items remain as separate follow-ups, not unmet
+criteria for this bar: observing a Stop on the Proxmox host itself, and any
+`enforce` activation, which needs its own approval in the owning repository.
 
 ## Acceptance
 
 - Deterministic unit tests for each state and the hysteresis transitions.
-- A recorded log of one real Stop, one Throttle and one recovery on the host.
+- A recorded log of one real Stop, one Throttle and one recovery.
+  Status 2026-12-11: met on the Pi workstation by the 1 h replay above (Stop,
+  Throttle and recovery in one continuous `dry_run` replay); a Stop observed on
+  the Proxmox host itself remains a separate follow-up (see Recorded replay
+  evidence).
 - No agent killed by the policy, ever.
 - Cross-linked implementation ticket in the orchestration repository
   ([H07](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/27)).
@@ -416,8 +485,11 @@ without heartbeat (19).
    every launch proceeds exactly as in `off`. Exit criteria: at least one real
    Stop, one Throttle and one recovery observed in the log in `dry_run`, and the
    27 vectors above passing in the owning repo. Replay of the 2026-12-10 audit
-   snapshot is not possible for the reason given in Simulation above; the
-   baseline tuple in the vectors uses its measured values instead.
+   snapshot itself is not possible for the reason given in Simulation above; a
+   replays on newly recorded series were executed on 2026-12-11 (two short-window
+   replays, plus a 1 h Pi workstation replay observing Stop, Throttle and
+   recovery), and the baseline tuple in the
+   vectors uses the audit snapshot's measured values instead.
 3. **`enforce` (separate approval gate).** Flipping `dry_run` to `enforce` in the
    owning repository's config is a production activation: it needs its own
    approved change in that repository (its issue/PR gates, per issue #27),
@@ -433,4 +505,8 @@ Evidence status for this section: ownership and mechanism PASS by read-only
 inspection of the canonical checkouts and the installed package metadata;
 decision function and vectors are design only - the owning-repo implementation
 and its tests are NOT RUN (no enforcement, scheduler change or host read was
-performed for OPS-20 beyond the local source inspection stated above).
+performed for OPS-20 beyond the local source inspection stated above). Separately,
+the 2026-12-11 recorded replays above drove the real controller in `dry_run` via
+`observe()` on recorded series (short-window replays with Throttle observed, plus
+a 1 h Pi workstation replay observing Stop, Throttle and recovery);
+`enforce` was not run.

@@ -1,0 +1,9 @@
+# Sample group variables. No active secrets, no real identifiers.
+# Copy this file into your untracked operator inventory
+# (ansible/inventories/homelab/group_vars/all.yml) and set real values
+# there only; that copy is gitignored and must never be committed.
+#
+# Non-secret defaults you may set in your own copy, e.g.:
+# ansible_user: your-operator-user
+# ansible_port: 22
+# ansible_become: true
