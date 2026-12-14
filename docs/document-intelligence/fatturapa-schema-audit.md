@@ -118,3 +118,19 @@ python3 -m pytest tests/ -q   # no regressions outside apt
 - AdE/SdI controls beyond the published XSD.
 - `VFSM10` simplified-schema extraction behaviour.
 - Browser/upload behaviour of the live stack for the new fields.
+
+## FIN-02 implementation note
+
+`extract_xml_fields` in `scripts/apt/pec_organizer.py` now follows the
+schema locations above without a new dependency (native extension of
+the existing hardened parser, per the audit recommendation; no XSD
+validation, no structured per-body model --- those stay FIN-03/FIN-04).
+Parties are read from `FatturaElettronicaHeader` (`DatiAnagrafici/
+Anagrafica/Denominazione`, falling back to `Nome` + `Cognome` joined
+with a single space; keys `cedente`/`cessionario` kept), plus
+`TipoDocumento`, `RegimeFiscale`, `Divisa`, and counterparty
+`IdFiscaleIVA`/`CodiceFiscale` when present and non-empty. Multi-body
+files keep first-body Numero/Data/TotaleDocumento/Causale for backward
+compat but now carry an explicit `bodies` count (>1) in fields and
+derivative text, so later bodies are visible rather than silently
+dropped. Non-FatturaElettronica roots still return only `root`.

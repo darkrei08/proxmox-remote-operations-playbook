@@ -221,12 +221,15 @@ class AutoPatchStubTest(unittest.TestCase):
 
 
 FATTURAPA_XML = """<?xml version="1.0" encoding="UTF-8"?>
-<FatturaElettronica><FatturaElettronicaBody><DatiGenerali>
-<DatiGeneraliDocumento><Numero>00001</Numero><Data>2026-12-01</Data>
+<FatturaElettronica><FatturaElettronicaHeader>
+<DatiTrasmissione><IdTrasmittente><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdTrasmittente><ProgressivoInvio>00001</ProgressivoInvio><FormatoTrasmissione>FPR12</FormatoTrasmissione><CodiceDestinatario>XXXXXXX</CodiceDestinatario></DatiTrasmissione>
+<CedentePrestatore><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdFiscaleIVA><CodiceFiscale>01234567890</CodiceFiscale><Anagrafica><Denominazione>ACME Synthetic SRL</Denominazione></Anagrafica><RegimeFiscale>RF01</RegimeFiscale></DatiAnagrafici></CedentePrestatore>
+<CessionarioCommittente><DatiAnagrafici><IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>09876543210</IdCodice></IdFiscaleIVA><CodiceFiscale>09876543210</CodiceFiscale><Anagrafica><Denominazione>Cliente Synthetic SPA</Denominazione></Anagrafica></DatiAnagrafici></CessionarioCommittente>
+</FatturaElettronicaHeader>
+<FatturaElettronicaBody><DatiGenerali>
+<DatiGeneraliDocumento><TipoDocumento>TD01</TipoDocumento><Divisa>EUR</Divisa><Numero>00001</Numero><Data>2026-12-01</Data>
 <TotaleDocumento>122.00</TotaleDocumento><Causale>Vendita synthetic</Causale>
 </DatiGeneraliDocumento></DatiGenerali>
-<CedentePrestatore><DatiAnagrafici><Denominazione>ACME Synthetic SRL</Denominazione></DatiAnagrafici></CedentePrestatore>
-<CessionarioCommittente><DatiAnagrafici><Denominazione>Cliente Synthetic SPA</Denominazione></DatiAnagrafici></CessionarioCommittente>
 </FatturaElettronicaBody></FatturaElettronica>
 """
 
@@ -247,15 +250,76 @@ class XmlFirstTest(unittest.TestCase):
         self.assertEqual(fields["cedente"], "ACME Synthetic SRL")
         self.assertEqual(fields["cessionario"], "Cliente Synthetic SPA")
         self.assertEqual(fields["root"], "FatturaElettronica")
+        self.assertEqual(fields["tipo_documento"], "TD01")
+        self.assertEqual(fields["regime_fiscale"], "RF01")
+        self.assertEqual(fields["divisa"], "EUR")
+        self.assertEqual(fields["cedente_id_paese"], "IT")
+        self.assertEqual(fields["cedente_id_codice"], "01234567890")
+        self.assertEqual(fields["cedente_codice_fiscale"], "01234567890")
+        self.assertEqual(fields["cessionario_id_paese"], "IT")
+        self.assertEqual(fields["cessionario_id_codice"], "09876543210")
+        self.assertEqual(fields["cessionario_codice_fiscale"], "09876543210")
+        self.assertNotIn("bodies", fields)
+
+    def test_individual_nome_cognome_fallback(self):
+        xml = ("<FatturaElettronica><FatturaElettronicaHeader>"
+               "<CedentePrestatore><DatiAnagrafici><Anagrafica>"
+               "<Nome> Mario </Nome><Cognome> Rossi </Cognome></Anagrafica>"
+               "</DatiAnagrafici></CedentePrestatore></FatturaElettronicaHeader>"
+               "<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
+               "<Numero>00002</Numero><Data>2026-01-03</Data>"
+               "</DatiGeneraliDocumento></DatiGenerali></FatturaElettronicaBody>"
+               "</FatturaElettronica>")
+        fields = org.extract_xml_fields(xml.encode())
+        self.assertEqual(fields["cedente"], "Mario Rossi")
+        self.assertNotIn("cessionario", fields)
+
+    def test_body_cedente_decoy_does_not_override_header(self):
+        xml = ("<FatturaElettronica><FatturaElettronicaHeader>"
+               "<CedentePrestatore><DatiAnagrafici><Anagrafica>"
+               "<Denominazione>HEADER SRL</Denominazione></Anagrafica>"
+               "</DatiAnagrafici></CedentePrestatore></FatturaElettronicaHeader>"
+               "<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
+               "<Numero>00003</Numero><Data>2026-01-04</Data>"
+               "</DatiGeneraliDocumento></DatiGenerali>"
+               "<CedentePrestatore><DatiAnagrafici><Anagrafica>"
+               "<Denominazione>BODY DECOY</Denominazione></Anagrafica>"
+               "</DatiAnagrafici></CedentePrestatore>"
+               "</FatturaElettronicaBody></FatturaElettronica>")
+        fields = org.extract_xml_fields(xml.encode())
+        self.assertEqual(fields["cedente"], "HEADER SRL")
+
+    def test_multi_body_count_and_first_body_fields(self):
+        import tempfile
+        xml = ("<FatturaElettronica><FatturaElettronicaBody><DatiGenerali>"
+               "<DatiGeneraliDocumento><Numero>FIRST</Numero>"
+               "<Data>2026-01-01</Data><TotaleDocumento>10.00</TotaleDocumento>"
+               "</DatiGeneraliDocumento></DatiGenerali></FatturaElettronicaBody>"
+               "<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
+               "<Numero>SECOND</Numero><Data>2026-01-02</Data>"
+               "<TotaleDocumento>20.00</TotaleDocumento>"
+               "</DatiGeneraliDocumento></DatiGenerali></FatturaElettronicaBody>"
+               "</FatturaElettronica>")
+        fields = org.extract_xml_fields(xml.encode())
+        self.assertEqual(fields["bodies"], 2)
+        self.assertEqual(fields["numero"], "FIRST")
+        self.assertEqual(fields["totale_documento"], "10.00")
+        with tempfile.TemporaryDirectory() as td:
+            f = pathlib.Path(td) / "multi.xml"
+            f.write_text(xml)
+            self.assertIn("bodies: 2", org.xml_first_info(str(f))["derivative_text"])
 
     def test_decoy_and_empty_first_do_not_shadow_anchored_fields(self):
         xml = ("<FatturaElettronica><Note><Numero>999</Numero>"
-               "<CedentePrestatore><DatiAnagrafici><Denominazione>DECOY</Denominazione>"
+               "<CedentePrestatore><DatiAnagrafici><Anagrafica><Denominazione>DECOY</Denominazione></Anagrafica>"
                "</DatiAnagrafici></CedentePrestatore></Note>"
+               "<FatturaElettronicaHeader><CedentePrestatore><DatiAnagrafici><Anagrafica>"
+               "<Denominazione>REAL SRL</Denominazione></Anagrafica>"
+               "</DatiAnagrafici></CedentePrestatore></FatturaElettronicaHeader>"
                "<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
                "<Numero/><Numero>00042</Numero><Data>2026-01-02</Data>"
                "</DatiGeneraliDocumento></DatiGenerali>"
-               "<CedentePrestatore><DatiAnagrafici><Denominazione>REAL SRL</Denominazione>"
+               "<CedentePrestatore><DatiAnagrafici><Anagrafica><Denominazione>BODY DECOY</Denominazione></Anagrafica>"
                "</DatiAnagrafici></CedentePrestatore></FatturaElettronicaBody></FatturaElettronica>")
         fields = org.extract_xml_fields(xml.encode())
         self.assertEqual(fields["numero"], "00042")
@@ -1012,7 +1076,7 @@ def _mini_fatturapa_xml(numero):
         "<FatturaElettronica xmlns=\"http://ivaservizi.agenziaentrate.gov.it"
         "/docs/xsd/fatture/v1.2\">"
         "<FatturaElettronicaHeader><CedentePrestatore><DatiAnagrafici>"
-        "<Denominazione>ACME</Denominazione></DatiAnagrafici>"
+        "<Anagrafica><Denominazione>ACME</Denominazione></Anagrafica></DatiAnagrafici>"
         "</CedentePrestatore></FatturaElettronicaHeader>"
         "<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
         f"<Numero>{numero}</Numero><Data>2026-01-01</Data>"
