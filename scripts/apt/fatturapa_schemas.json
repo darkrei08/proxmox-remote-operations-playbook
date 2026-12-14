@@ -1,0 +1,62 @@
+{
+  "note": "Pins only, never AdE bytes: redistribution licence UNCLEAR (see docs/document-intelligence/fatturapa-xsd-validation.md). Fetch with fetch_fatturapa_schemas.py into the gitignored cache. Order per (root,namespace) is dispatch priority: in-force pin first, next pin second.",
+  "schemas": [
+    {
+      "kind": "fatturapa",
+      "root": "FatturaElettronica",
+      "namespace": "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2",
+      "file": "Schema_VFPR12_v1.2.3.xsd",
+      "url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Schema_VFPR12_v1.2.3.xsd",
+      "sha256": "152944f6eef9f5d69ef6e955ee173b32142b00a8c1c5222fc97dfab5910e8a8c",
+      "bytes": 68619,
+      "spec_version": "v1.4",
+      "schema_version": "1.2.3",
+      "valid_from": "in_force"
+    },
+    {
+      "kind": "fatturapa",
+      "root": "FatturaElettronica",
+      "namespace": "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2",
+      "file": "Schema_VFPR12_v1.2.4.xsd",
+      "url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Schema_VFPR12_v1.2.4.xsd",
+      "sha256": "0b238434b0ad24c4cfc543afd6d1adcabc5978cdeab0b4235b0bc72f748e7b31",
+      "bytes": 69248,
+      "spec_version": "v1.5",
+      "schema_version": "1.2.4",
+      "valid_from": "2027-01-11"
+    },
+    {
+      "kind": "fatturapa",
+      "root": "FatturaElettronicaSemplificata",
+      "namespace": "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.0",
+      "file": "Schema_VFSM10v_1.0.2.xsd",
+      "url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Schema_VFSM10v_1.0.2.xsd",
+      "sha256": "1640503a126507a4834ad730eb0b5d570585f964e52f1088ffc67cc4bfe095f9",
+      "bytes": 23759,
+      "spec_version": "v1.4",
+      "schema_version": "1.0.2",
+      "valid_from": "in_force"
+    },
+    {
+      "kind": "fatturapa",
+      "root": "FatturaElettronicaSemplificata",
+      "namespace": "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.0",
+      "file": "Schema_VFSM10_v1.0.3.xsd",
+      "url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Schema_VFSM10_v1.0.3.xsd",
+      "sha256": "1935e450005087ea69dc20abe5200db7f9c2cbbb59985aae8f7552b5036f3f8c",
+      "bytes": 23738,
+      "spec_version": "v1.5",
+      "schema_version": "1.0.3",
+      "valid_from": "2027-01-11"
+    },
+    {
+      "kind": "xmldsig",
+      "file": "xmldsig-core-schema.xsd",
+      "url": "http://www.w3.org/TR/2002/REC-xmldsig-core-20020212/xmldsig-core-schema.xsd",
+      "sha256": "35cf8197da812c85e40d57891b35c94187569ed474a2dac813ce5090dafcd35c",
+      "bytes": 10293,
+      "spec_version": "REC-xmldsig-core-20020212",
+      "valid_from": "2002-02-12"
+    }
+  ]
+}

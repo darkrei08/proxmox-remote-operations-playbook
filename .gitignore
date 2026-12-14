@@ -25,3 +25,6 @@ __pycache__/
 .archify/
 
 .fast/
+
+# Fetched FatturaPA/W3C schemas (FIN-03; licence UNCLEAR, fetch-at-build).
+scripts/apt/.fatturapa-schemas/
