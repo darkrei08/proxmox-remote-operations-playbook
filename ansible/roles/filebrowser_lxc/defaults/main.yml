@@ -1,5 +1,5 @@
 ---
-# FileBrowser Quantum LXC 100 — declarative desired state (FM Wave 3).
+# FileBrowser Quantum the file-manager guest — declarative desired state (FM Wave 3).
 # Live system was built by the pinned community-scripts addon; this role
 # is the reproducible representation. Mutating provisioning (pct create,
 # binary install) is deliberately NOT automated here: see tasks/main.yml
@@ -10,13 +10,13 @@ filebrowser_lxc_hostname: filebrowser
 filebrowser_lxc_cores: 2
 filebrowser_lxc_memory_mb: 1024
 filebrowser_lxc_swap_mb: 512
-filebrowser_lxc_rootfs: "local-lvm:vm-100-disk-0,size=8G"
+filebrowser_lxc_rootfs: "local-lvm:<guest-disk>,size=8G (untracked inventory)"
 filebrowser_lxc_unprivileged: true
 filebrowser_lxc_onboot: true
 filebrowser_lxc_network_bridge: vmbr0
 filebrowser_lxc_network_ip: dhcp
-filebrowser_lxc_expected_ip: 192.168.87.12
-filebrowser_lxc_mac: "BC:24:11:B7:94:00"
+filebrowser_lxc_expected_ip: <lan-host>
+filebrowser_lxc_mac: "<lxc-mac> (untracked inventory)"
 
 # Pinned upstream artifacts (verified live 2026-12-14).
 filebrowser_lxc_addon_sha256: "98025b1e13db15f574637812c6553f383a03f4fa8332b09fcc15261e28234c2c"

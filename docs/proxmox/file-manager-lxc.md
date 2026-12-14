@@ -1,6 +1,6 @@
 # File Manager LXC — FileBrowser Quantum (FM-06)
 
-Deployed 2026-12-14 on Proxmox host `192.168.87.21` (hostname `pve-aoostart0`).
+Deployed 2026-12-14 on Proxmox host `<lan-host>` (hostname `pve-aoostart0`).
 Status at deploy: running, health HTTP 200 from inside the LXC and from the
 operator host.
 
@@ -32,14 +32,14 @@ operator host.
 
 | Item | Value |
 | --- | --- |
-| CTID | `100` |
+| guest | `100` |
 | Hostname | `filebrowser` |
 | Template | `local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst` |
 | Cores / memory / swap | 2 / 1024 MiB / 512 MiB |
-| Rootfs | `local-lvm:vm-100-disk-0,size=8G` |
+| Rootfs | `local-lvm:<guest-disk>,size=8G (untracked inventory)` |
 | Network | `eth0`, bridge `vmbr0`, DHCP |
-| IP (DHCP, observed) | `192.168.87.12` |
-| URL | `http://192.168.87.12:8080` (`/health` = 200) |
+| IP (DHCP, observed) | `<lan-host>` |
+| URL | `http://<lan-host>:8080` (`/health` = 200) |
 | Unprivileged | `1` (always; never switch to privileged for this) |
 | Onboot | `1` |
 
@@ -82,7 +82,7 @@ indexer — expected under this map, not a mount failure.
 
 All eight mounts are read-only (`ro=1`) in this first pass, including
 `media` (the rw candidate). Host paths are NFS exports
-(`192.168.87.24:/mnt/NAS/<dataset>`) propagated through the host's
+(`<lan-host>:/mnt/NAS/<dataset>`) propagated through the host's
 `/mnt/NAS/<dataset>` bind source.
 
 | Slot | Host source | Guest target | Mode |
@@ -100,7 +100,7 @@ Explicitly excluded (never mount): `pbs`, `nfs-pve`, `immich-docker`,
 `zot-cache`. None of these is in the config above.
 
 Verified inside the LXC after `pct reboot 100`: `findmnt` shows each target
-backed by `192.168.87.24:/mnt/NAS/<dataset>` with the `ro` option, and
+backed by `<lan-host>:/mnt/NAS/<dataset>` with the `ro` option, and
 `ls -ln` lists entries in every root. Read probe: the first non-empty file
 under maxdepth 3 yielded 16 bytes for media, media-distillation, aria2c,
 git, ema, antonella and bruno; `cloud-filen` is empty on the host, so no
@@ -173,7 +173,7 @@ pct exec 100 -- bash -c "printf 'y\n' | bash /tmp/fbq.sh"   # Update FileBrowser
 ```
 
 After an update: confirm `systemctl is-active filebrowser`, `curl
-http://192.168.87.12:8080/health` = 200, and re-check the config still has
+http://<lan-host>:8080/health` = 200, and re-check the config still has
 the eight sources, `denyByDefault: true`, and no single `RootFS` source
 (the addon update path edits config keys; it does not rewrite sources, but
 verify rather than assume). Re-run the mount guard test mode as well.
@@ -214,7 +214,7 @@ authorized secret store, then remove the LXC copy. The procedure
 below is retained for a future re-rotation:
 
 1. `pct enter 100`, read the creds file locally (do not paste it into logs,
-   tickets, or this repo), log in at `http://192.168.87.12:8080` as `admin`.
+   tickets, or this repo), log in at `http://<lan-host>:8080` as `admin`.
 2. Change the admin password in the UI (or `filebrowser user set admin`
    inside the guest), then shred the local copy.
 3. Restart check: `systemctl restart filebrowser` and confirm `/health` 200.
@@ -230,13 +230,13 @@ below is retained for a future re-rotation:
 - Browser UI click-through with the admin login: NOT RUN in this deploy
   pass; verification was `/health` and page/root HTTP 200, guard tests,
   read probes, and the ro-write failure. Operator to do the first login.
-- `pct backup` of CTID 100: NOT RUN (config-only backup procedure above
+- `pct backup` of the file-manager LXC: NOT RUN (config-only backup procedure above
   instead).
 
 ## Deploy evidence (2026-12-14)
 
 - `pct create` exit 0; template `debian-13-standard_13.1-2_amd64.tar.zst`
-  present on `local`; IP observed `192.168.87.12` on eth0.
+  present on `local`; IP observed `<lan-host>` on eth0.
 - Addon download inside LXC: SHA-256 matched the pin exactly.
 - Installer exit 0 (`v2.1.0-stable` fetched), noauth declined;
   `systemctl is-active filebrowser` = `active`, health 200.
@@ -248,7 +248,7 @@ below is retained for a future re-rotation:
 - Guard: positive 0, bogus 1, full matrix 0; drop-in ExecStartPre SUCCESS.
 - ro write: `touch` in `/srv/data/media` failed `Read-only file system`,
   file absent afterwards.
-- Health from operator host: `http://192.168.87.12:8080/health` = 200,
+- Health from operator host: `http://<lan-host>:8080/health` = 200,
   `/` = 200.
 - Known noise: indexer log `permission denied` for
   `/srv/data/git/cliproxy-backups/restic-repo` (see UID section).
@@ -360,7 +360,7 @@ Download throughput: **NOT RUN** — authenticated listing via
 `/api/resources` returned 403 despite a valid admin session
 (`/api/users` 200), so no bounded range download was attempted rather
 than guessing further endpoints. Arr health: not applicable (no arr
-host); dockge CTID 112 is stopped and was left untouched.
+host); dockge guest 112 is stopped and was left untouched.
 
 Verdict: 2 vCPU / 1024 MiB is sufficient for idle and health/list
 workloads with observed headroom (peak ~193 MiB of 1024 MiB, swap
@@ -370,14 +370,14 @@ or thumbnail generation becomes a measured load.
 ## Track D — dataset permission matrix, as deployed (2026-12-14)
 
 Verified live via `pct config 100` and `findmnt` inside the LXC. All
-eight mounts are NFSv4 (`192.168.87.24:/mnt/NAS/<ds>`, `sec=sys`) with
+eight mounts are NFSv4 (`<lan-host>:/mnt/NAS/<ds>`, `sec=sys`) with
 `ro=1` at the Proxmox bind layer; enforcement is kernel-level, one
 layer below the application. Host-side root owners/modes from the
 FM-05 probe:
 
 | Dataset (TrueNAS/NFS export) | Host path | LXC mount | Root uid:gid/mode | Deployed | Intended policy |
 | --- | --- | --- | --- | --- | --- |
-| `media` | `192.168.87.24:/mnt/NAS/media` | `/srv/data/media` (`mp0`) | 3000:3000, 777 | **ro** | RW candidate first (uid-3000 passthrough probe required before promoting) |
+| `media` | `<lan-host>:/mnt/NAS/media` | `/srv/data/media` (`mp0`) | 3000:3000, 777 | **ro** | RW candidate first (uid-3000 passthrough probe required before promoting) |
 | `media-distillation` | `.../media-distillation` | `/srv/data/media-distillation` (`mp1`) | root 0:0; contents 3000:3000, 755 | **ro** | RO initially; RW candidate later for documents |
 | `aria2c` | `.../aria2c` | `/srv/data/aria2c` (`mp2`) | 3000:3000, 777 | **ro** | RO first; RW candidate (download staging) |
 | `truenas-git` | `.../truenas-git` | `/srv/data/git` (`mp3`) | 0:0, 1777 | **ro** | **RO only** — writes race/corrupt git |
@@ -436,24 +436,24 @@ from FM-05 finding 3.
 ## Track F — addressing (2026-12-14)
 
 `pct config 100` shows `net0: ... ip=dhcp` on `vmbr0`, and the guest
-`eth0` holds `192.168.87.12/24` as a dynamic address (lease valid
+`eth0` holds `<lan-host>/24` as a dynamic address (lease valid
 ~22 h at probe time). No static IP was assigned and none was
-invented: a DHCP reservation for MAC `BC:24:11:B7:94:00` on the
+invented: a DHCP reservation for MAC `<lxc-mac> (untracked inventory)` on the
 existing DHCP server is the correct mechanism, but that server was
 not in evidence in this pass, so the reservation is **NOT VERIFIED**
 (operator action: reserve `.12` for this MAC, or document why the
 current lease pool is safe). Reverse-proxy/HTTPS exposure: not
-configured; access remains LAN-only at `http://192.168.87.12:8080`.
+configured; access remains LAN-only at `http://<lan-host>:8080`.
 Browser desktop/mobile click-through: **NOT RUN** (no browser tool
 available in the execution session). An API login 200 (Track B) is
 explicitly not reported as browser verification.
 
 ## Track H — backup, restore, update (2026-12-14)
 
-Cluster `vzdump` jobs on the host do **not** include CTID 100 (job
+Cluster `vzdump` jobs on the host do **not** include the file-manager LXC (job
 vmid lists stop at 99/101 neighbours; 100 is absent from both the
 disabled `TrueNAS-NFS` job and the enabled `pbs-nfs` job). Operator
-action: add CTID 100 to the `pbs-nfs` job (mode snapshot, as for the
+action: add the file-manager LXC to the `pbs-nfs` job (mode snapshot, as for the
 other LXCs). Until then the only backups of guest state are:
 config-only tarball procedure in "Backup" above, plus the
 pre-hardening archive `/root/fbq-pre-hardening.tgz` (mode `0600`,
@@ -463,7 +463,7 @@ responsibility; excluding them from `vzdump` is correct.
 
 Bounded restore test: **NOT RUN** (would require a second guest;
 not created to avoid persistent leftover infrastructure). Restore
-procedure when needed: recreate CTID with the same `pct` config
+procedure when needed: recreate guest with the same `pct` config
 (8 binds from the Track D table), run the pinned addon (SHA check),
 restore `fq-config.yaml` + systemd drop-ins from the tarball,
 re-enroll the admin credential from the authorized secret store,
@@ -533,14 +533,14 @@ layer; the browser pass remains an operator/browser-capable follow-up.
 Credential enrollment (W1-02): no pre-existing homelab secret store was
 found in the repo/host probe (references only; no value read or printed).
 The rotated credential therefore remains solely at
-`/root/.fbq-rotated-creds` (0600) inside CTID 100. Precise operator
+`/root/.fbq-rotated-creds` (0600) inside the file-manager LXC. Precise operator
 action: enroll that file into the authorized secret store, verify login,
 then remove the LXC copy. The stray double-DB was removed; the rotated
 credential file is intentionally kept until enrollment is verified.
 
 ## Wave 2 — write policy: BLOCKED on idmap, viewer remains ro (W2-01/W2-02)
 
-Live identity probe inside CTID 100: `/proc/self/uid_map` is the default
+Live identity probe inside the file-manager LXC: `/proc/self/uid_map` is the default
 unprivileged mapping `0 100000 65536`; host owner files (uid 3000)
 appear inside as `65534:65534` (nobody overflow) with mode `0777` on the
 dataset roots. Consequences:
@@ -572,7 +572,7 @@ Declarative representation added under `ansible/roles/filebrowser_lxc/`
 `pve_host_baseline` conventions (pinned defaults, backup-on-change,
 readback vs converge tags):
 
-- `defaults/main.yml`: CTID/resources/network, pinned addon SHA-256
+- `defaults/main.yml`: guest/resources/network, pinned addon SHA-256
   (`98025b1e…24c2c`) and binary (`v2.1.0-stable`, commit `487e52a`),
   the 8 ro binds, sources, and the 4 exclusions.
 - `templates/fq-config.yaml.j2`: desired Quantum config (byte-identical
@@ -583,7 +583,7 @@ readback vs converge tags):
   `20-hardening.conf.j2`: guard and systemd drop-ins copied from live.
 - `tasks/main.yml`: readback asserts (config mode 0600, service
   running) and converge tasks gated by tags/handlers (restart only on
-  file change). CTID creation and the interactive addon/secret steps
+  file change). guest creation and the interactive addon/secret steps
   are deliberately not automated; they remain the documented pinned
   procedure above — this gap is the reproducibility boundary.
 
@@ -592,9 +592,9 @@ Validation: `ansible-playbook --syntax-check` PASS in a container
 because `filebrowser_lxc` is not in the sample inventory). Drift check
 (template vs live config/guard) byte-identical. Full check-mode
 converge against the guest: **NOT RUN** (guest not in inventory here);
-no CTID recreation or mount change was performed by the role.
+no guest recreation or mount change was performed by the role.
 
-Backup inclusion (W3-05): CTID 100 was absent from both cluster
+Backup inclusion (W3-05): the file-manager LXC was absent from both cluster
 `vzdump` jobs. It was added to the enabled `pbs-nfs` job
 (`74335f1a-032a-4e28-b058-3c23aadbde9f`, schedule 02:00, snapshot mode)
 preserving every other member and setting; bind-mounted NAS contents
@@ -604,5 +604,5 @@ isolated restore test were **NOT RUN** in this pass.
 Addressing (W3-04): no DHCP server configuration was found on the
 Proxmox host; the lease is dynamic on `vmbr0`. Reservation must be made
 on the actual DHCP server (the LAN gateway `.1` is the probable
-authority): reserve `192.168.87.12` for MAC `BC:24:11:B7:94:00`.
+authority): reserve `<lan-host>` for MAC `<lxc-mac> (untracked inventory)`.
 No static IP was assigned.

@@ -1,16 +1,16 @@
 ---
-# FileBrowser Quantum LXC 100 - desired-state convergence and readback.
+# FileBrowser Quantum the file-manager guest - desired-state convergence and readback.
 #
 # Safety model (mirrors pve_host_baseline conventions):
 # - Default run is READBACK ONLY: asserts + file checks in check mode.
-#   Nothing creates/destroys CTID 100 and nothing restarts the service
+#   Nothing creates/destroys the file-manager LXC and nothing restarts the service
 #   unless a rendered file actually changed (handler-gated).
 # - Provisioning (pct create, addon install, password rotation) is NOT
 #   automated here; it is documented in docs/proxmox/file-manager-lxc.md
 #   because the pinned community addon and interactive secret enrollment
 #   cannot be represented safely as unattended tasks. Gaps are explicit.
 #
-# Run against the guest (LXC 100) via inventory group filebrowser_lxc,
+# Run against the guest (the file-manager guest) via inventory group filebrowser_lxc,
 # or against the host with filebrowser_lxc_target=guest pattern of the
 # calling playbook. All mutating tasks are tagged `converge`; readback
 # asserts are tagged `readback` and run in --check --diff by default.
