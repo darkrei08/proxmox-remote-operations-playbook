@@ -400,7 +400,11 @@ def apply_metadata(base, token, doc_id, payload, *, tag_ids, corr_id, dt_id):
 XML_MAX_BYTES = daticert.DEFAULT_MAX_BYTES
 XML_MAX_ELEMENTS = daticert.DEFAULT_MAX_ELEMENTS
 _XML_FIELD_LIMITS = {"numero": 64, "data": 64, "totale_documento": 64,
-                     "cedente": 200, "cessionario": 200, "causale": 500}
+                     "cedente": 200, "cessionario": 200, "causale": 500,
+                     "tipo_documento": 32, "regime_fiscale": 32, "divisa": 16,
+                     "cedente_id_paese": 16, "cedente_id_codice": 64,
+                     "cedente_codice_fiscale": 64, "cessionario_id_paese": 16,
+                     "cessionario_id_codice": 64, "cessionario_codice_fiscale": 64}
 
 
 def _local(tag):
@@ -450,12 +454,35 @@ def _parse_xml(data):
     return root
 
 
+def _anagrafica_name(root, dati_anagrafici_path):
+    """Party name: Anagrafica/Denominazione, else Nome+Cognome (XSD choice)."""
+    # Direct DatiAnagrafici/* is a legacy fallback; schema puts these
+    # under Anagrafica, which is tried first.
+    bases = (dati_anagrafici_path + ("Anagrafica",), dati_anagrafici_path)
+    for base in bases:
+        value = _path_text(root, *(base + ("Denominazione",)))
+        if value:
+            return _clean(value, 200)
+    for base in bases:
+        parts = [part for part in (_path_text(root, *(base + ("Nome",))),
+                                   _path_text(root, *(base + ("Cognome",)))) if part]
+        if parts:
+            return _clean(" ".join(parts), 200)
+    return None
+
+
 def extract_xml_fields(data):
     """Anchored FatturaPA extraction (namespace-agnostic local names).
 
-    Only FatturaElettronica roots yield fields, taken from their
-    schema paths under FatturaElettronicaBody; other roots return
-    just the root tag, so generic XML is never mistitled.
+    Only FatturaElettronica roots yield fields; other roots return
+    just the root tag, so generic XML is never mistitled. Parties
+    and fiscal ids come from FatturaElettronicaHeader (schema
+    location), document data from the first FatturaElettronicaBody.
+    Multi-body files are never merged silently: Numero/Data/
+    TotaleDocumento/Causale keep first-body behaviour for backward
+    compat, and `bodies` (int, >1 only) makes the remaining bodies
+    visible instead of dropping them without a trace. Per-body
+    extraction is FIN-04 scope.
     """
     root = _parse_xml(data)
     fields = {"root": _local(root.tag)}
@@ -463,18 +490,36 @@ def extract_xml_fields(data):
         return fields
     body = ("FatturaElettronicaBody",)
     doc = body + ("DatiGenerali", "DatiGeneraliDocumento")
+    header = ("FatturaElettronicaHeader",)
+    ced = header + ("CedentePrestatore", "DatiAnagrafici")
+    ces = header + ("CessionarioCommittente", "DatiAnagrafici")
     wanted = {
         "numero": doc + ("Numero",),
         "data": doc + ("Data",),
         "totale_documento": doc + ("TotaleDocumento",),
         "causale": doc + ("Causale",),
-        "cedente": body + ("CedentePrestatore", "DatiAnagrafici", "Denominazione"),
-        "cessionario": body + ("CessionarioCommittente", "DatiAnagrafici", "Denominazione"),
+        "tipo_documento": doc + ("TipoDocumento",),
+        "divisa": doc + ("Divisa",),
+        "regime_fiscale": ced + ("RegimeFiscale",),
+        "cedente_id_paese": ced + ("IdFiscaleIVA", "IdPaese"),
+        "cedente_id_codice": ced + ("IdFiscaleIVA", "IdCodice"),
+        "cedente_codice_fiscale": ced + ("CodiceFiscale",),
+        "cessionario_id_paese": ces + ("IdFiscaleIVA", "IdPaese"),
+        "cessionario_id_codice": ces + ("IdFiscaleIVA", "IdCodice"),
+        "cessionario_codice_fiscale": ces + ("CodiceFiscale",),
     }
     for key, path_locals in wanted.items():
         value = _path_text(root, *path_locals)
         if value:
             fields[key] = _clean(value, _XML_FIELD_LIMITS.get(key, 200))
+    for key, path_locals in (("cedente", ced), ("cessionario", ces)):
+        value = _anagrafica_name(root, path_locals)
+        if value:
+            fields[key] = value
+    bodies = sum(1 for child in list(root)
+                 if _local(child.tag) == "FatturaElettronicaBody")
+    if bodies > 1:
+        fields["bodies"] = bodies
     return fields
 
 
@@ -599,7 +644,11 @@ def xml_first_info(path=None, *, data=None, name=None):
     if kind == "signed-xml":
         lines.append(f"signature: {SIGNATURE_UNVERIFIED}")
     for key in ("root", "numero", "data", "cedente", "cessionario",
-                "totale_documento", "causale", "error"):
+                "totale_documento", "causale", "tipo_documento",
+                "regime_fiscale", "divisa", "cedente_id_paese",
+                "cedente_id_codice", "cedente_codice_fiscale",
+                "cessionario_id_paese", "cessionario_id_codice",
+                "cessionario_codice_fiscale", "bodies", "error"):
         if key in fields:
             lines.append(f"{key}: {fields[key]}")
     info["derivative_text"] = "\n".join(lines) + "\n"
