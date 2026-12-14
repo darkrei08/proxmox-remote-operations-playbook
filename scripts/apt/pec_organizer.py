@@ -53,6 +53,9 @@ HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("daticert_parser", HERE / "daticert_parser.py")
 daticert = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(daticert)
+_XSD_SPEC = importlib.util.spec_from_file_location("fatturapa_xsd", HERE / "fatturapa_xsd.py")
+fatturapa_xsd = importlib.util.module_from_spec(_XSD_SPEC)
+_XSD_SPEC.loader.exec_module(fatturapa_xsd)
 
 
 # --- generic document classification (operator direction 2026-12-12):
@@ -632,6 +635,19 @@ def xml_first_info(path=None, *, data=None, name=None):
         try:
             xml_data = extract_p7m_payload(data) if kind == "signed-xml" else data
             fields = extract_xml_fields(xml_data)
+            # FIN-03: advisory XSD record only; fields/preservation above
+            # already stand, and simplified-root extraction stays FIN-05.
+            if fields.get("root") in ("FatturaElettronica", "FatturaElettronicaSemplificata"):
+                root_el = _parse_xml(xml_data)
+                tag = root_el.tag if isinstance(root_el.tag, str) else ""
+                ns = tag[1:].split("}", 1)[0] if tag.startswith("{") else ""
+                local = _local(tag)
+                try:
+                    info["xsd"] = fatturapa_xsd.validate_fatturapa_xsd(xml_data, local, ns)
+                except Exception:
+                    info["xsd"] = {"xsd_status": "not_checked", "reason": "validation_error",
+                                   "wellformed": True, "schema_file": None,
+                                   "schema_sha256": None, "errors": []}
         except Exception as exc:  # recorded in derivative, never silent
             fields = {"error": _clean(f"{type(exc).__name__}: {exc}", 300)}
     info["fields"] = fields
@@ -648,9 +664,15 @@ def xml_first_info(path=None, *, data=None, name=None):
                 "regime_fiscale", "divisa", "cedente_id_paese",
                 "cedente_id_codice", "cedente_codice_fiscale",
                 "cessionario_id_paese", "cessionario_id_codice",
-                "cessionario_codice_fiscale", "bodies", "error"):
+                "cessionario_codice_fiscale", "bodies"):
         if key in fields:
             lines.append(f"{key}: {fields[key]}")
+    if "xsd" in info:
+        lines.append(f"xsd_status: {_clean(info['xsd'].get('xsd_status'), 64)}")
+        if info["xsd"].get("schema_file"):
+            lines.append(f"xsd_schema: {_clean(info['xsd']['schema_file'], 200)}")
+    if "error" in fields:
+        lines.append(f"error: {fields['error']}")
     info["derivative_text"] = "\n".join(lines) + "\n"
     info["derivative_bytes"] = render_pdf_derivative(info["derivative_text"])
     info["derivative_mime"] = "application/pdf"
@@ -671,6 +693,8 @@ def build_xml_payload(path, *, synthetic=False, info=None):
         "derivative_filename": info["derivative_filename"],
         "fields": fields,
     }
+    if "xsd" in info:
+        payload["xml_first"]["xsd"] = info["xsd"]
     if info["kind"] == "signed-xml":
         payload["xml_first"]["signature"] = SIGNATURE_UNVERIFIED
         payload["xml_first"]["signature_unverified"] = True
