@@ -206,14 +206,17 @@ rotation) and never commit it.
 
 ## Operator password rotation
 
-The generated admin password is only in `/root/filebrowser-quantum.creds`
-inside the LXC. To rotate:
+Done 2026-12-14 (see "Track B" below): the bootstrap credential file
+`/root/filebrowser-quantum.creds` has been removed and the rotated
+admin password is pending handoff at `/root/.fbq-rotated-creds`
+(mode `0600`, root, inside the LXC only). Enroll that file into the
+authorized secret store, then remove the LXC copy. The procedure
+below is retained for a future re-rotation:
 
 1. `pct enter 100`, read the creds file locally (do not paste it into logs,
    tickets, or this repo), log in at `http://192.168.87.12:8080` as `admin`.
 2. Change the admin password in the UI (or `filebrowser user set admin`
-   inside the guest), then shred the local copy:
-   `shred -u /root/filebrowser-quantum.creds`.
+   inside the guest), then shred the local copy.
 3. Restart check: `systemctl restart filebrowser` and confirm `/health` 200.
    Note the addon comment: an `adminPassword:` config key resets the
    password on every start — after first start the addon already removed
