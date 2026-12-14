@@ -61,11 +61,20 @@ def _dedup_errors(error_log):
     return sorted(out, key=lambda e: (e["line"], e["message"]))[:MAX_ERRORS]
 
 
-def _compile(etree, path, xmldsig_path):
-    """Compile one pinned schema offline; W3C import resolved locally."""
-    key = (str(path), hashlib.sha256(path.read_bytes()).hexdigest())
+def _compile(etree, path, xmldsig_path, xmldsig_sha256):
+    """Compile one pinned schema offline; W3C import resolved locally.
+
+    The xmldsig bytes are hash-verified against the manifest pin before
+    use and included in the cache key: an unverified schema file must
+    never produce a verdict (caller maps failures to not_checked).
+    """
+    key = (str(path), hashlib.sha256(path.read_bytes()).hexdigest(),
+           xmldsig_sha256)
     if key in _SCHEMA_CACHE:
         return _SCHEMA_CACHE[key]
+    xmldsig_bytes = xmldsig_path.read_bytes()
+    if hashlib.sha256(xmldsig_bytes).hexdigest() != xmldsig_sha256:
+        raise ValueError("xmldsig_hash_mismatch")
 
     class _Resolver(etree.Resolver):
         def resolve(self, url, pubid, context):
@@ -95,8 +104,9 @@ def validate_fatturapa_xsd(data, root_localname, root_namespace, *, schemas_dir=
     except Exception:
         return _result("not_checked", reason="lxml_unavailable")
 
-    xmldsig = next((base / s["file"] for s in load_manifest()
-                    if s.get("kind") == "xmldsig"), None)
+    xmldsig_pin = next((s for s in load_manifest()
+                        if s.get("kind") == "xmldsig"), None)
+    xmldsig = base / xmldsig_pin["file"] if xmldsig_pin else None
     parser = etree.XMLParser(no_network=True, resolve_entities=False,
                              load_dtd=False, dtd_validation=False, huge_tree=False)
     try:
@@ -119,8 +129,16 @@ def validate_fatturapa_xsd(data, root_localname, root_namespace, *, schemas_dir=
         if hashlib.sha256(path.read_bytes()).hexdigest() != pin["sha256"]:
             first_reason = first_reason or "schema_hash_mismatch"
             continue
+        # xmldsig pin verified before any compile uses it (review PR #275):
+        # unverified schema bytes must never produce a verdict.
+        if xmldsig_pin is None or not xmldsig.exists():
+            first_reason = first_reason or "schema_unavailable"
+            continue
+        if hashlib.sha256(xmldsig.read_bytes()).hexdigest() != xmldsig_pin["sha256"]:
+            first_reason = first_reason or "schema_hash_mismatch"
+            continue
         try:
-            schema = _compile(etree, path, xmldsig)
+            schema = _compile(etree, path, xmldsig, xmldsig_pin["sha256"])
         except Exception:
             first_reason = first_reason or "schema_compile_error"
             continue

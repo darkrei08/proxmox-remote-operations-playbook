@@ -78,6 +78,7 @@ SIMPLE_XML = """<?xml version="1.0" encoding="UTF-8"?>
 
 
 class NotCheckedPathsTest(unittest.TestCase):
+    @unittest.skipIf(not HAS_LXML, "lxml absent: validator reports lxml_unavailable first")
     def test_missing_schema_is_not_checked(self):
         with tempfile.TemporaryDirectory() as td:
             r = xsd.validate_fatturapa_xsd(VALID_XML.encode(), "FatturaElettronica", NS12,
@@ -85,6 +86,7 @@ class NotCheckedPathsTest(unittest.TestCase):
         self.assertEqual(r["xsd_status"], "not_checked")
         self.assertEqual(r["reason"], "schema_unavailable")
 
+    @unittest.skipIf(not HAS_LXML, "lxml absent: validator reports lxml_unavailable first")
     def test_hash_mismatch_is_not_checked(self):
         pin = next(s for s in MANIFEST["schemas"] if s.get("root") == "FatturaElettronica")
         with tempfile.TemporaryDirectory() as td:
@@ -93,6 +95,20 @@ class NotCheckedPathsTest(unittest.TestCase):
                                            schemas_dir=Path(td))
         self.assertEqual(r["reason"], "schema_hash_mismatch")
         self.assertEqual(r["xsd_status"], "not_checked")
+
+    @unittest.skipIf(not HAS_LXML, "lxml absent: validator reports lxml_unavailable first")
+    def test_xmldsig_hash_mismatch_is_not_checked(self):
+        # Regression (independent review PR #275): a corrupted xmldsig pin
+        # must yield not_checked/schema_hash_mismatch, never a verdict.
+        pin = next(s for s in MANIFEST["schemas"] if s.get("root") == "FatturaElettronica")
+        xpin = next(s for s in MANIFEST["schemas"] if s.get("kind") == "xmldsig")
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / pin["file"]).write_bytes((CACHE / pin["file"]).read_bytes())
+            (Path(td) / xpin["file"]).write_bytes(b"bogus xmldsig")
+            r = xsd.validate_fatturapa_xsd(VALID_XML.encode(), "FatturaElettronica", NS12,
+                                           schemas_dir=Path(td))
+        self.assertEqual(r["xsd_status"], "not_checked")
+        self.assertEqual(r["reason"], "schema_hash_mismatch")
 
     def test_unsupported_root(self):
         r = xsd.validate_fatturapa_xsd(b"<Recipe/>", "Recipe", "", schemas_dir=Path("/nonexistent"))

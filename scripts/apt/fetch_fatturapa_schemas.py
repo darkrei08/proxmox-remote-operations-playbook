@@ -53,7 +53,7 @@ def fetch(directory):
             return 1
         print(f"fetch {pin['url']}")
         with urllib.request.urlopen(pin["url"], timeout=30) as resp:  # noqa: S310 - pinned URL
-            blob = resp.read()
+            blob = resp.read(pin["bytes"] + 1)  # bounded: oversize fails hash check below
         digest = hashlib.sha256(blob).hexdigest()
         if digest != pin["sha256"] or len(blob) != pin["bytes"]:
             print(f"hash/size mismatch for {pin['file']}: {digest} {len(blob)}B",
