@@ -126,6 +126,14 @@ The runtime dependency graph between those services, DNS and backup is in
 | [upstream-research.md](upstream-research.md) | Comparative index of upstream projects: what they do, licenses, maintenance, patterns worth adopting |
 | [repository-rename-gate.md](repository-rename-gate.md) | Inventory for renaming this repository to `homelab`: everything bound to the old name. Inventory only, the rename was not executed |
 
+## File Manager
+
+| Document | Scope |
+|---|---|
+| [file-manager-installation.md](file-manager-installation.md) | Repeatable install and operations guide for FileBrowser Quantum in the unprivileged file-manager LXC: host NFS mounts, pivot idmap, pinned native install, Ansible converge, credential rotation, guard, backup/snapshot/restore, troubleshooting; trial-only Compose snippets for the challengers |
+| [file-manager-lxc.md](file-manager-lxc.md) | Deployed runbook and live-verified evidence: guest config, bind-mount matrix, identity mapping, mount lifecycle, security boundaries, CLOSE acceptance pass |
+| [file-manager-comparison.md](file-manager-comparison.md) | Quantum vs NextExplorer vs FileX: per-criterion scoring, measured trials, TrueNAS linking notes, cleanup record |
+
 ## Boundaries
 
 - Proxmox node: `pve.example`.
