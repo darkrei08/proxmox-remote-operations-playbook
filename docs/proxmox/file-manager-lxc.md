@@ -472,3 +472,137 @@ read per source. Update procedure: see "Update" above — re-pin
 deliberately; never accept a changed addon SHA silently. Rollback:
 see "Rollback" above; host datasets are untouched by the guest
 lifecycle because all binds are ro.
+
+## Wave 1 — source scopes restored (2026-12-14, W1-01/W1-03)
+
+Root cause of `scopes=[]` + `/api/resources` 403 was triple:
+
+1. **No `defaultEnabled` on any source.** In Quantum v2.1.0,
+   `server.sources[].config.defaultEnabled: true` grants the source to
+   all users and merges it for existing users on every startup. Without
+   it, the admin user had only a legacy `backendScopes` entry (`path:/,
+   scope:/`), exposed by the API as `scopes: []`.
+2. **`denyByDefault: true` without path allow rules.** With the addon
+   template's deny-by-default, even a scoped user gets
+   `403 access denied` until explicit allow rules exist per source/path
+   (documented evaluation: scope check, then direct/parent path rules,
+   then default deny).
+3. **Double-DB trap.** The first `set rule` attempts ran as root with
+   cwd `/root`, so the CLI wrote `/root/filebrowser.sqlite` (8 rules)
+   while the systemd service (cwd `/usr/local/community-scripts`, user
+   `filebrowser`) read its own DB with 0 rules — hence
+   `the resource already exists` on retry while the service still
+   denied access. Admin CLI work must run as the service user from
+   the service working directory:
+   `runuser -u filebrowser -- filebrowser set rule ... -c <config>`
+   with cwd `/usr/local/community-scripts`. The stray
+   `/root/filebrowser.sqlite*` was removed after verification.
+
+Fix applied (DB backup first, `/root/fbq-pre-scopes.sqlite.bak` 0600,
+config backup `/root/fbq-config-pre-defaultenabled.yaml` 0600):
+
+- Added `defaultEnabled: true` next to `denyByDefault: true` on all
+  eight sources; controlled `systemctl restart filebrowser`.
+- Added allow rules for `admin` at path `/` on all eight sources via
+  the supported `filebrowser set rule --source=<name> --path=/
+  --role=user --value=admin --allow` CLI, from the service cwd as the
+  `filebrowser` user; verified 8 rows in the service DB
+  `access_rules`, then restarted again.
+
+Verified live after the fix (authenticated API, rotated credential):
+
+| Check | Result |
+| --- | --- |
+| Login (rotated password) | 200 + cookie; wrong password 401 |
+| `/api/users?username=self` scopes | 8 entries (all authorized sources), view/download/modify/delete/create |
+| Root listing, 8 sources | 200 with real contents (folders/files, sizes) |
+| Nested listing (e.g. `media/downloads`, `photoes--bruno/foto/Camera` 415 files) | 200 (1–139 ms) |
+| Download `/api/resources/download?source=&file=` | 200 attachment (json) and inline image |
+| Search `/api/tools/search?scope=<source>:<path>&query=` | 200 with real results (2–16 ms) |
+| Preview `/api/resources/preview` on JPEG | 200 `image/jpeg` (260–467 ms); on JSON/folder correctly 500 `this item does not have a preview` |
+| Excluded sources (`pbs`, `nfs-pve`, `immich-docker`, `zot-cache`) | 403 `source name not found` |
+| Unauthenticated resources request | 401 |
+| Logout, then reuse session cookie | logout 200, subsequent request 401 |
+| API write attempt on ro source | rejected (409 from API; kernel layer also EROFS) |
+
+Browser desktop/mobile click-through: **NOT RUN** — no browser tool was
+available in the execution session. API evidence above is not presented
+as browser verification. FM-08 (#263) acceptance is satisfied at the API
+layer; the browser pass remains an operator/browser-capable follow-up.
+
+Credential enrollment (W1-02): no pre-existing homelab secret store was
+found in the repo/host probe (references only; no value read or printed).
+The rotated credential therefore remains solely at
+`/root/.fbq-rotated-creds` (0600) inside CTID 100. Precise operator
+action: enroll that file into the authorized secret store, verify login,
+then remove the LXC copy. The stray double-DB was removed; the rotated
+credential file is intentionally kept until enrollment is verified.
+
+## Wave 2 — write policy: BLOCKED on idmap, viewer remains ro (W2-01/W2-02)
+
+Live identity probe inside CTID 100: `/proc/self/uid_map` is the default
+unprivileged mapping `0 100000 65536`; host owner files (uid 3000)
+appear inside as `65534:65534` (nobody overflow) with mode `0777` on the
+dataset roots. Consequences:
+
+- Promoting a bind to rw today would make Quantum (service uid 999)
+  write as overflow nobody wherever `other` bits allow it, creating
+  files without a meaningful owner identity and bypassing the intended
+  per-dataset ACL semantics. That is explicitly not done.
+- Correct unblock: a dedicated, non-overlapping idmap (container
+  uid 3000 -> host uid 3000 passthrough, precedent exists in host
+  subuid/subgid allocations for other guests), service identity aligned
+  to it, `ro=1` removed only for `media`/`aria2c` first, then
+  disposable-file tests host-side. `truenas-git`, photos, backups and
+  infra datasets stay ro regardless. No TrueNAS ACL change, no
+  `chmod 777`, no recursive chown was performed.
+
+Representative workload measurements after the Wave 1 fix (bounded;
+no full-pool scans, no production file modifications): root listings
+1–4 ms, nested photo listing (415 files) 139 ms, search 2–16 ms,
+bounded downloads 1–19 ms at probe sizes, JPEG preview 260–467 ms.
+Idle footprint unchanged (~183–193 MiB RSS, negligible CPU). The
+2 vCPU / 1024 MiB allocation remains appropriate on this evidence; no
+resize was made.
+
+## Wave 3 — reproducible assets, backup inclusion (W3-01…W3-05)
+
+Declarative representation added under `ansible/roles/filebrowser_lxc/`
+(plus `ansible/playbooks/filebrowser-lxc.yml`), following the existing
+`pve_host_baseline` conventions (pinned defaults, backup-on-change,
+readback vs converge tags):
+
+- `defaults/main.yml`: CTID/resources/network, pinned addon SHA-256
+  (`98025b1e…24c2c`) and binary (`v2.1.0-stable`, commit `487e52a`),
+  the 8 ro binds, sources, and the 4 exclusions.
+- `templates/fq-config.yaml.j2`: desired Quantum config (byte-identical
+  body to the validated live config; header documents the
+  `defaultEnabled`/`denyByDefault` invariants and the double-DB trap;
+  contains no credentials).
+- `files/fbq-mountguard.sh` + `templates/10-mountguard.conf.j2` and
+  `20-hardening.conf.j2`: guard and systemd drop-ins copied from live.
+- `tasks/main.yml`: readback asserts (config mode 0600, service
+  running) and converge tasks gated by tags/handlers (restart only on
+  file change). CTID creation and the interactive addon/secret steps
+  are deliberately not automated; they remain the documented pinned
+  procedure above — this gap is the reproducibility boundary.
+
+Validation: `ansible-playbook --syntax-check` PASS in a container
+(`cytopia/ansible`, repo read-only; host pattern warning expected
+because `filebrowser_lxc` is not in the sample inventory). Drift check
+(template vs live config/guard) byte-identical. Full check-mode
+converge against the guest: **NOT RUN** (guest not in inventory here);
+no CTID recreation or mount change was performed by the role.
+
+Backup inclusion (W3-05): CTID 100 was absent from both cluster
+`vzdump` jobs. It was added to the enabled `pbs-nfs` job
+(`74335f1a-032a-4e28-b058-3c23aadbde9f`, schedule 02:00, snapshot mode)
+preserving every other member and setting; bind-mounted NAS contents
+stay outside guest backups by design. A bounded backup run and an
+isolated restore test were **NOT RUN** in this pass.
+
+Addressing (W3-04): no DHCP server configuration was found on the
+Proxmox host; the lease is dynamic on `vmbr0`. Reservation must be made
+on the actual DHCP server (the LAN gateway `.1` is the probable
+authority): reserve `192.168.87.12` for MAC `BC:24:11:B7:94:00`.
+No static IP was assigned.

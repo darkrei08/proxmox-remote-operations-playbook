@@ -1,0 +1,112 @@
+# FileBrowser Quantum - fq-config.yaml (desired state, FM Wave 3)
+# Provenance: rendered from the validated live config of CTID 100
+# (2026-12-14). Contains NO credentials: admin password lives only in
+# the application database and in the authorized secret store.
+# Key authorization invariants (see docs/proxmox/file-manager-lxc.md):
+#   defaultEnabled: true  -> source merged into existing users scopes on startup
+#   denyByDefault: true   -> per-path allow rules required (set rule CLI)
+# WARNING: run the admin CLI (user set / set rule) with cwd =
+# /usr/local/community-scripts and as the filebrowser user, otherwise it
+# silently writes a second DB at $HOME/filebrowser.sqlite (double-DB trap).
+http:
+  port: 8080
+server:
+  sources:
+    - path: "/srv/data/media"
+      name: "media"
+      config:
+        defaultEnabled: true
+        denyByDefault: true
+        rules:
+          - neverWatchPath: "/proc"
+          - neverWatchPath: "/sys"
+          - neverWatchPath: "/dev"
+          - neverWatchPath: "/run"
+          - neverWatchPath: "/tmp"
+          - neverWatchPath: "/lost+found"
+    - path: "/srv/data/media-distillation"
+      name: "media-distillation"
+      config:
+        defaultEnabled: true
+        denyByDefault: true
+        rules:
+          - neverWatchPath: "/proc"
+          - neverWatchPath: "/sys"
+          - neverWatchPath: "/dev"
+          - neverWatchPath: "/run"
+          - neverWatchPath: "/tmp"
+          - neverWatchPath: "/lost+found"
+    - path: "/srv/data/aria2c"
+      name: "aria2c"
+      config:
+        defaultEnabled: true
+        denyByDefault: true
+        rules:
+          - neverWatchPath: "/proc"
+          - neverWatchPath: "/sys"
+          - neverWatchPath: "/dev"
+          - neverWatchPath: "/run"
+          - neverWatchPath: "/tmp"
+          - neverWatchPath: "/lost+found"
+    - path: "/srv/data/git"
+      name: "truenas-git"
+      config:
+        defaultEnabled: true
+        denyByDefault: true
+        rules:
+          - neverWatchPath: "/proc"
+          - neverWatchPath: "/sys"
+          - neverWatchPath: "/dev"
+          - neverWatchPath: "/run"
+          - neverWatchPath: "/tmp"
+          - neverWatchPath: "/lost+found"
+    - path: "/srv/photos/ema"
+      name: "photoes--ema"
+      config:
+        defaultEnabled: true
+        denyByDefault: true
+        rules:
+          - neverWatchPath: "/proc"
+          - neverWatchPath: "/sys"
+          - neverWatchPath: "/dev"
+          - neverWatchPath: "/run"
+          - neverWatchPath: "/tmp"
+          - neverWatchPath: "/lost+found"
+    - path: "/srv/photos/antonella"
+      name: "photoes--antonella"
+      config:
+        defaultEnabled: true
+        denyByDefault: true
+        rules:
+          - neverWatchPath: "/proc"
+          - neverWatchPath: "/sys"
+          - neverWatchPath: "/dev"
+          - neverWatchPath: "/run"
+          - neverWatchPath: "/tmp"
+          - neverWatchPath: "/lost+found"
+    - path: "/srv/photos/bruno"
+      name: "photoes--bruno"
+      config:
+        defaultEnabled: true
+        denyByDefault: true
+        rules:
+          - neverWatchPath: "/proc"
+          - neverWatchPath: "/sys"
+          - neverWatchPath: "/dev"
+          - neverWatchPath: "/run"
+          - neverWatchPath: "/tmp"
+          - neverWatchPath: "/lost+found"
+    - path: "/srv/data/cloud-filen"
+      name: "0-Cloud-filen"
+      config:
+        defaultEnabled: true
+        denyByDefault: true
+        rules:
+          - neverWatchPath: "/proc"
+          - neverWatchPath: "/sys"
+          - neverWatchPath: "/dev"
+          - neverWatchPath: "/run"
+          - neverWatchPath: "/tmp"
+          - neverWatchPath: "/lost+found"
+auth:
+  adminUsername: admin
