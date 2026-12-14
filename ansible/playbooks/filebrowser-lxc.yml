@@ -1,0 +1,21 @@
+---
+# FileBrowser Quantum the file-manager guest - desired state (FM Wave 3).
+#
+# Default invocation is readback/check only:
+#   ansible-playbook ansible/playbooks/filebrowser-lxc.yml --check --diff \
+#     -i <inventory with filebrowser_lxc group> --tags readback,drift
+#
+# Converge (writes rendered files; restarts only on change):
+#   ansible-playbook ansible/playbooks/filebrowser-lxc.yml \
+#     -i <inventory> --tags converge
+#
+# This playbook never creates or destroys the file-manager LXC. Initial provisioning
+# stays the documented, pinned-addon procedure in
+# docs/proxmox/file-manager-lxc.md.
+
+- name: Converge and verify FileBrowser Quantum the file-manager guest
+  hosts: filebrowser_lxc
+  become: true
+  gather_facts: false
+  roles:
+    - role: filebrowser_lxc

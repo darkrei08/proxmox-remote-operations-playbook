@@ -1,0 +1,6 @@
+---
+- name: Restart filebrowser service
+  ansible.builtin.service:
+    name: filebrowser
+    state: restarted
+  tags: [converge]

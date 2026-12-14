@@ -1,0 +1,85 @@
+---
+# FileBrowser Quantum the file-manager guest — declarative desired state (FM Wave 3).
+# Live system was built by the pinned community-scripts addon; this role
+# is the reproducible representation. Mutating provisioning (pct create,
+# binary install) is deliberately NOT automated here: see tasks/main.yml
+# readback tags and docs/proxmox/file-manager-lxc.md "Reproducibility".
+
+filebrowser_lxc_ctid: 100
+filebrowser_lxc_hostname: filebrowser
+filebrowser_lxc_cores: 2
+filebrowser_lxc_memory_mb: 1024
+filebrowser_lxc_swap_mb: 512
+filebrowser_lxc_rootfs: "local-lvm:<guest-disk>,size=8G (untracked inventory)"
+filebrowser_lxc_unprivileged: true
+filebrowser_lxc_onboot: true
+filebrowser_lxc_network_bridge: vmbr0
+filebrowser_lxc_network_ip: dhcp
+filebrowser_lxc_expected_ip: <lan-host>
+filebrowser_lxc_mac: "<lxc-mac> (untracked inventory)"
+
+# Pinned upstream artifacts (verified live 2026-12-14).
+filebrowser_lxc_addon_sha256: "98025b1e13db15f574637812c6553f383a03f4fa8332b09fcc15261e28234c2c"
+filebrowser_lxc_binary_version: "v2.1.0-stable"
+filebrowser_lxc_binary_commit: "487e52a"
+
+filebrowser_lxc_service_user: filebrowser
+filebrowser_lxc_service_group: filebrowser
+filebrowser_lxc_workdir: /usr/local/community-scripts
+filebrowser_lxc_config_path: /usr/local/community-scripts/fq-config.yaml
+filebrowser_lxc_guard_path: /usr/local/sbin/fbq-mountguard.sh
+filebrowser_lxc_port: 8080
+
+# Host -> guest bind mounts. All read-only by policy (Wave 2 write
+# promotion requires a dedicated uid-3000 idmap; see docs Track D).
+filebrowser_lxc_mounts:
+  - host: /mnt/NAS/media
+    guest: /srv/data/media
+    ro: true
+  - host: /mnt/NAS/media-distillation
+    guest: /srv/data/media-distillation
+    ro: true
+  - host: /mnt/NAS/aria2c
+    guest: /srv/data/aria2c
+    ro: true
+  - host: /mnt/NAS/truenas-git
+    guest: /srv/data/git
+    ro: true
+  - host: /mnt/NAS/photoes--ema
+    guest: /srv/photos/ema
+    ro: true
+  - host: /mnt/NAS/photoes--antonella
+    guest: /srv/photos/antonella
+    ro: true
+  - host: /mnt/NAS/photoes--bruno
+    guest: /srv/photos/bruno
+    ro: true
+  - host: /mnt/NAS/0-Cloud-filen
+    guest: /srv/data/cloud-filen
+    ro: true
+
+# Quantum sources derived 1:1 from the mounts above.
+filebrowser_lxc_sources:
+  - name: media
+    path: /srv/data/media
+  - name: media-distillation
+    path: /srv/data/media-distillation
+  - name: aria2c
+    path: /srv/data/aria2c
+  - name: truenas-git
+    path: /srv/data/git
+  - name: photoes--ema
+    path: /srv/photos/ema
+  - name: photoes--antonella
+    path: /srv/photos/antonella
+  - name: photoes--bruno
+    path: /srv/photos/bruno
+  - name: 0-Cloud-filen
+    path: /srv/data/cloud-filen
+
+# Excluded datasets: never mounted, never sourced (FM-05).
+filebrowser_lxc_excluded:
+  - pbs
+  - nfs-pve
+  - immich-docker
+  - zot-cache
