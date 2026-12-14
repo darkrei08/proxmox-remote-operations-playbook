@@ -97,6 +97,7 @@ class NotCheckedPathsTest(unittest.TestCase):
         self.assertEqual(r["xsd_status"], "not_checked")
 
     @unittest.skipIf(not HAS_LXML, "lxml absent: validator reports lxml_unavailable first")
+    @unittest.skipIf(not HAS_CACHE, "schema cache absent (clean checkout): fetch pins first")
     def test_xmldsig_hash_mismatch_is_not_checked(self):
         # Regression (independent review PR #275): a corrupted xmldsig pin
         # must yield not_checked/schema_hash_mismatch, never a verdict.
