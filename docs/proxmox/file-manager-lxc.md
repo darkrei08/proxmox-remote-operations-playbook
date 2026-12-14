@@ -955,5 +955,68 @@ FileX on protocol breadth and update policy, but neither has
 proven 12-source RW, and FileX is pre-1.0. Re-evaluate NextExplorer
 if content search becomes a hard requirement; re-evaluate FileX if
 multi-protocol serving (S3/SFTP/NFS) or MCP becomes a hard
-requirement. The 901/902 and 903/904 guests are benchmark scaffolding and are
+requirement. ## CLOSE acceptance pass (2026-12-14, live-verified)
+
+Supersedes the NOT RUN residuals below only where stated here.
+
+- Delivery: PR #267 merged into `dev` (merge commit `93a7d4f1`);
+  `main` unchanged (no promotion). Cosmetic cleanup wording fixed.
+- TrueNAS snapshots: prior state had zero periodic snapshot tasks and
+  zero replication tasks; the only data-pool snapshot was a manual
+  one on a cache dataset. A single recursive periodic task on the
+  data pool (hourly schedule, 2-week retention, naming
+  `auto-%Y-%m-%d_%H-%M`) now covers all twelve datasets without
+  duplicating per-dataset tasks. Pool free space is ample (tens of
+  TB). Recovery proof: a disposable file was deleted from the live
+  dataset after a manual snapshot and recovered byte-identical from
+  the snapshot; probe snapshot and files then removed (0 left).
+  Snapshots are point-in-time protection on the same pool, **not**
+  an independent off-host backup; no replication target exists.
+- Cloud-filen ACL: dataset was empty, owner root:root, mode 755,
+  NFSv4 ACL with only owner/group/everyone entries and no write for
+  the service group — the EACCES cause. Minimum change applied via
+  the TrueNAS API: one additional ALLOW entry for the service
+  group (MODIFY, non-inheriting, dataset root only). No other
+  entries, owners, or modes changed; no chmod 777, no recursive
+  operations. Pre-change ACL saved on the TrueNAS host as rollback.
+  Disposable create/read/write/rename/move/delete cycle then PASS.
+- Effective RW matrix: **12/12 PASS** as the service user (create,
+  read, rename, write, delete in a disposable probe directory per
+  dataset, removed afterwards).
+- Ansible: run inside the guest against the merged `dev` role.
+  Syntax PASS; check mode PASS (`ok=7 changed=0`, readback skipped
+  by design in check mode); converge run 1 and run 2 both PASS
+  (`ok=9 changed=0` each, idempotent); service active, `/health`
+  200 after.
+- PBS backup/restore: the file-manager guest is a member of the
+  enabled daily PBS job. A bounded snapshot-mode `vzdump` to the PBS storage
+  succeeded (archive timestamped 2026-12-14T18:12:48Z, about
+  2.0 GB); the plaintext rotated-credential copy was moved out of
+  the guest before the backup and restored afterwards. Isolated
+  restore to a temporary guest on a down link with all bind mounts
+  removed: application config and database restored, service
+  enabled, and the mount guard correctly **failed closed**
+  (exit 1, service not started) because the isolated guest has no
+  dataset mounts — the expected safe behaviour. Temporary guest
+  destroyed; production guest untouched (`active`, `/health` 200).
+- Addressing/restart: guest is DHCP on the LAN router (a mesh
+  Wi-Fi gateway whose DHCP reservations are managed in its vendor
+  mobile app, not via a local API). Current lease observed at the
+  LAN address in untracked inventory. A controlled guest reboot
+  verified persistence: same address after reboot, service active,
+  guard 12/12, twelve NFS mounts present, `/health` 200 after
+  index warm-up. **Operator action still required:** create a DHCP
+  reservation for the guest MAC to pin the address permanently in
+  the router app (see final report).
+- Browser acceptance (#263): **NOT RUN / still open.** The approved
+  browser runtime timed out reaching the guest LAN address
+  (`ERR_CONNECTION_TIMED_OUT`) although the guest itself answers
+  `/health` 200 locally and on the LAN. API/health evidence is not
+  browser evidence; #263 stays open until a LAN-attached desktop +
+  mobile walkthrough passes (login, 12 sources, navigation,
+  PDF/image/video/text preview, upload, download, search, rename,
+  delete of disposable files, logout). Credential secret-store
+  enrollment also remains pending that pass.
+
+The 901/902 and 903/904 guests are benchmark scaffolding and are
 removed after verification; production stays on guest.
