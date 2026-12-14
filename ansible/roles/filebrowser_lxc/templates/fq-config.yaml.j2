@@ -96,6 +96,54 @@ server:
           - neverWatchPath: "/run"
           - neverWatchPath: "/tmp"
           - neverWatchPath: "/lost+found"
+    - path: "/srv/data/immich-docker"
+      name: "immich-docker"
+      config:
+        defaultEnabled: true
+        denyByDefault: true
+        rules:
+          - neverWatchPath: "/proc"
+          - neverWatchPath: "/sys"
+          - neverWatchPath: "/dev"
+          - neverWatchPath: "/run"
+          - neverWatchPath: "/tmp"
+          - neverWatchPath: "/lost+found"
+    - path: "/srv/data/nfs-pve"
+      name: "nfs-pve"
+      config:
+        defaultEnabled: true
+        denyByDefault: true
+        rules:
+          - neverWatchPath: "/proc"
+          - neverWatchPath: "/sys"
+          - neverWatchPath: "/dev"
+          - neverWatchPath: "/run"
+          - neverWatchPath: "/tmp"
+          - neverWatchPath: "/lost+found"
+    - path: "/srv/data/pbs"
+      name: "pbs"
+      config:
+        defaultEnabled: true
+        denyByDefault: true
+        rules:
+          - neverWatchPath: "/proc"
+          - neverWatchPath: "/sys"
+          - neverWatchPath: "/dev"
+          - neverWatchPath: "/run"
+          - neverWatchPath: "/tmp"
+          - neverWatchPath: "/lost+found"
+    - path: "/srv/data/zot-cache"
+      name: "zot-cache"
+      config:
+        defaultEnabled: true
+        denyByDefault: true
+        rules:
+          - neverWatchPath: "/proc"
+          - neverWatchPath: "/sys"
+          - neverWatchPath: "/dev"
+          - neverWatchPath: "/run"
+          - neverWatchPath: "/tmp"
+          - neverWatchPath: "/lost+found"
     - path: "/srv/data/cloud-filen"
       name: "0-Cloud-filen"
       config:
