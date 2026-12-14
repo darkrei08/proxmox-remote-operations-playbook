@@ -105,6 +105,7 @@ but it is pre-1.0 (0.68.x) and the 12-source RW gate was not proven.
 
 ## Cleanup record
 
-guest and guest destroyed after measurement (see verification in the
-final report). guest kept running throughout; no production dataset was
-mounted RW into the trial guests beyond the disposable benchmark bind.
+The temporary NextExplorer and FileX benchmark guests were destroyed after
+measurement (see verification in the final report). The production guest
+was kept running throughout; no production dataset was mounted RW into the
+trial guests beyond the disposable benchmark bind.
