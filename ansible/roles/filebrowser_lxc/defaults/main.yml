@@ -30,33 +30,50 @@ filebrowser_lxc_config_path: /usr/local/community-scripts/fq-config.yaml
 filebrowser_lxc_guard_path: /usr/local/sbin/fbq-mountguard.sh
 filebrowser_lxc_port: 8080
 
-# Host -> guest bind mounts. All read-only by policy (Wave 2 write
-# promotion requires a dedicated uid-3000 idmap; see docs Track D).
+# Host -> guest bind mounts. All read-write by operator policy (FM-C
+# final acceptance, 2026-12-14): the dedicated uid/gid pivot idmap
+# below maps the TrueNAS dataset owners (3000/3001/3002) into the
+# unprivileged guest, and the service identity holds the matching
+# supplementary groups. RW is mount-level; per-dataset ACLs on
+# TrueNAS still govern (0-Cloud-filen root 0:0 755 stays unwritable
+# until a TrueNAS-side ACL grants group 3000 rwx on that root only).
 filebrowser_lxc_mounts:
   - host: /mnt/NAS/media
     guest: /srv/data/media
-    ro: true
+    ro: false
   - host: /mnt/NAS/media-distillation
     guest: /srv/data/media-distillation
-    ro: true
+    ro: false
   - host: /mnt/NAS/aria2c
     guest: /srv/data/aria2c
-    ro: true
+    ro: false
   - host: /mnt/NAS/truenas-git
     guest: /srv/data/git
-    ro: true
+    ro: false
   - host: /mnt/NAS/photoes--ema
     guest: /srv/photos/ema
-    ro: true
+    ro: false
   - host: /mnt/NAS/photoes--antonella
     guest: /srv/photos/antonella
-    ro: true
+    ro: false
   - host: /mnt/NAS/photoes--bruno
     guest: /srv/photos/bruno
-    ro: true
+    ro: false
   - host: /mnt/NAS/0-Cloud-filen
     guest: /srv/data/cloud-filen
-    ro: true
+    ro: false
+  - host: /mnt/NAS/immich-docker
+    guest: /srv/data/immich-docker
+    ro: false
+  - host: /mnt/NAS/nfs-pve
+    guest: /srv/data/nfs-pve
+    ro: false
+  - host: /mnt/NAS/pbs
+    guest: /srv/data/pbs
+    ro: false
+  - host: /mnt/NAS/zot-cache
+    guest: /srv/data/zot-cache
+    ro: false
 
 # Quantum sources derived 1:1 from the mounts above.
 filebrowser_lxc_sources:
@@ -76,10 +93,51 @@ filebrowser_lxc_sources:
     path: /srv/photos/bruno
   - name: 0-Cloud-filen
     path: /srv/data/cloud-filen
+  - name: immich-docker
+    path: /srv/data/immich-docker
+  - name: nfs-pve
+    path: /srv/data/nfs-pve
+  - name: pbs
+    path: /srv/data/pbs
+  - name: zot-cache
+    path: /srv/data/zot-cache
 
-# Excluded datasets: never mounted, never sourced (FM-05).
-filebrowser_lxc_excluded:
-  - pbs
-  - nfs-pve
-  - immich-docker
-  - zot-cache
+# No dataset is excluded any more: the operator policy is RW access
+# to all 12 authorized TrueNAS datasets (FM-C01).
+filebrowser_lxc_excluded: []
+
+# Narrow pivot idmap (pattern copied from guest zot-registry on this
+# host): container 0 -> host 100000 (x3000), single-UID passthroughs
+# for the TrueNAS dataset owners, tail on the standard subuid range.
+# Requires host subuid/subgid allocations root:3000:1, root:3001:1,
+# root:3002:1. The guest stays unprivileged.
+filebrowser_lxc_idmap:
+  uid:
+    - inside: 0
+      outside: 100000
+      count: 3000
+    - inside: 3000
+      outside: 3000
+      count: 1
+    - inside: 3001
+      outside: 3001
+      count: 1
+    - inside: 3002
+      outside: 103002
+      count: 62534
+  gid:
+    - inside: 0
+      outside: 100000
+      count: 3000
+    - inside: 3000
+      outside: 3000
+      count: 1
+    - inside: 3001
+      outside: 3001
+      count: 1
+    - inside: 3002
+      outside: 3002
+      count: 1
+    - inside: 3003
+      outside: 103003
+      count: 62533

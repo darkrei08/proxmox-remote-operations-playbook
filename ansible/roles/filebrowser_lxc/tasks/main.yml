@@ -81,18 +81,20 @@
   notify: Restart filebrowser service
   tags: [converge, drift]
 
-- name: Assert service is active (readback, no restart forced)
-  ansible.builtin.service_facts:
-  register: filebrowser_lxc_service_facts
+- name: Read service state (readback, no restart forced)
+  ansible.builtin.command: systemctl is-active filebrowser.service
+  register: filebrowser_lxc_service_state
+  changed_when: false
+  failed_when: false
   tags: [readback]
 
-- name: Assert filebrowser service active and enabled state is as desired
+- name: Assert filebrowser service is active (readback)
   ansible.builtin.assert:
     that:
-      - filebrowser_lxc_service_facts.services['filebrowser.service'] is defined
-      - filebrowser_lxc_service_facts.services['filebrowser.service'].state == 'running'
+      - filebrowser_lxc_service_state.stdout == 'active'
     fail_msg: >-
       filebrowser.service is not running on the guest. Check the mount
       guard (ExecStartPre) first: a non-zero guard exit keeps the
       service stopped by design (fail-closed).
+  when: not ansible_check_mode
   tags: [readback]

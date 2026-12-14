@@ -19,6 +19,11 @@ check_one() {
       *",ro,"*) ;;
       *) echo "fbq-mountguard: $mp expected ro=1, options: $opts" >&2; return 1 ;;
     esac
+  else
+    case ",$opts," in
+      *",rw,"*) ;;
+      *) echo "fbq-mountguard: $mp expected rw, options: $opts" >&2; return 1 ;;
+    esac
   fi
   root_dev=$(stat -c %d /)
   mp_dev=$(stat -c %d "$mp")
@@ -34,17 +39,21 @@ if [ "${1:-}" = "--check" ]; then
 fi
 
 fail=0
-check_one /srv/data/media            /mnt/NAS/media            1 || fail=1
-check_one /srv/data/media-distillation /mnt/NAS/media-distillation 1 || fail=1
-check_one /srv/data/aria2c           /mnt/NAS/aria2c           1 || fail=1
-check_one /srv/data/git              /mnt/NAS/truenas-git      1 || fail=1
-check_one /srv/photos/ema            /mnt/NAS/photoes--ema     1 || fail=1
-check_one /srv/photos/antonella      /mnt/NAS/photoes--antonella 1 || fail=1
-check_one /srv/photos/bruno          /mnt/NAS/photoes--bruno   1 || fail=1
-check_one /srv/data/cloud-filen      /mnt/NAS/0-Cloud-filen    1 || fail=1
+check_one /srv/data/media            /mnt/NAS/media            0 || fail=1
+check_one /srv/data/media-distillation /mnt/NAS/media-distillation 0 || fail=1
+check_one /srv/data/aria2c           /mnt/NAS/aria2c           0 || fail=1
+check_one /srv/data/git              /mnt/NAS/truenas-git      0 || fail=1
+check_one /srv/photos/ema            /mnt/NAS/photoes--ema     0 || fail=1
+check_one /srv/photos/antonella      /mnt/NAS/photoes--antonella 0 || fail=1
+check_one /srv/photos/bruno          /mnt/NAS/photoes--bruno   0 || fail=1
+check_one /srv/data/immich-docker    /mnt/NAS/immich-docker    0 || fail=1
+check_one /srv/data/nfs-pve          /mnt/NAS/nfs-pve          0 || fail=1
+check_one /srv/data/pbs              /mnt/NAS/pbs              0 || fail=1
+check_one /srv/data/zot-cache        /mnt/NAS/zot-cache        0 || fail=1
+check_one /srv/data/cloud-filen      /mnt/NAS/0-Cloud-filen    0 || fail=1
 if [ "$fail" = 1 ]; then
   echo "fbq-mountguard: one or more source mounts failed verification" >&2
   exit 1
 fi
-echo "fbq-mountguard: all 8 source mounts verified"
+echo "fbq-mountguard: all 12 source mounts verified"
 exit 0

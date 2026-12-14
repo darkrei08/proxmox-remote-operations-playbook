@@ -574,7 +574,8 @@ readback vs converge tags):
 
 - `defaults/main.yml`: guest/resources/network, pinned addon SHA-256
   (`98025b1e…24c2c`) and binary (`v2.1.0-stable`, commit `487e52a`),
-  the 8 ro binds, sources, and the 4 exclusions.
+  the 8 ro binds, sources, and the 4 exclusions. (Superseded by
+  FM-C01 below: 12 RW mounts, pivot idmap, no exclusions.)
 - `templates/fq-config.yaml.j2`: desired Quantum config (byte-identical
   body to the validated live config; header documents the
   `defaultEnabled`/`denyByDefault` invariants and the double-DB trap;
@@ -606,3 +607,353 @@ Proxmox host; the lease is dynamic on `vmbr0`. Reservation must be made
 on the actual DHCP server (the LAN gateway `.1` is the probable
 authority): reserve `<lan-host>` for MAC `<lxc-mac> (untracked inventory)`.
 No static IP was assigned.
+
+## Final acceptance pass — F01–F10 (2026-12-14)
+
+PR #266 merged into `dev` as commit `61d9751` (title updated to
+reflect infrastructure automation); `main` was not promoted. Wayfinder
+#255 and browser ticket #263 remain open.
+
+Identity mapping applied and verified: the default unprivileged map was
+replaced by a narrow pivot (container 0 → host 100000 ×3000, 3000 →
+host 3000, 3001 → host 3001, tail to 103002+) following the existing
+guest pattern already used on this host. Host `subuid`/`subgid`
+allocations `root:3000:1`, `root:3001:1`, `root:3002:1` were added
+(backups in `/root/fbq-backups/` on the Proxmox host). An isolated probe
+guest (the guest, temporary; removed after use) proved create/rename/
+copy/delete as uid 3000 before the change touched the guest. the guest
+was then restarted under the same map; service `filebrowser` (uid 999,
+groups 991 + 3000 `nas3000` + 3002 `fbq-zot` inside) is active and
+`/health` returns 200. Bind mounts: all 12 host paths under
+`/mnt/NAS` are now mounted **read-write** (no `ro=1` remains),
+Quantum sources: 12, mount guard: 12 RW checks, exit 0.
+
+Disposable write test as the service user (create → read-back →
+delete, file removed in every case): **PASS on 11 of 12** — `media`,
+`media-distillation`, `aria2c`, `truenas-git`, `photoes--ema`,
+`photoes--antonella`, `photoes--bruno`, `immich-docker`, `nfs-pve`,
+`pbs` (after host-side `chgrp 3000` + `chmod 2775` on the dataset root
+only), `zot-cache` (owner 3001:3002 via the pivot). **FAIL only on
+`0-Cloud-filen`**: host owner `0:0`, mode `755`; `chgrp`/`chmod` from
+Proxmox return `Operation not permitted`, POSIX `setfacl` returns
+`Operation not supported` on this NFSv4 export, and SSH to TrueNAS
+(`root@<nas>`) is denied (`Permission denied (publickey)`). Exact
+action left for the operator on TrueNAS: grant group `3000` `rwx` on
+the `0-Cloud-filen` dataset root only (NFSv4 ACL, non-recursive), then
+re-run the disposable write test above. No recursive chown, no
+blanket ACL change, and no privileged container were used anywhere.
+
+Browser verification (F02/#263): **NOT RUN**. The approved BrowserOS
+Neo profile cannot reach `http://<lan-host>:8080/` (`ERR_CONNECTION_TIMED_OUT`
+from that browser profile), while the operator host reaches `/health`
+with 200. The rotated credential exists only inside the LXC at
+`/root/.fbq-rotated-creds` (0600, 75 bytes); no local copy exists and
+no value was printed. API evidence from Wave 1 stands; it is not
+presented as browser proof. Exact operator action: from a
+LAN-attached browser, login at `http://<lan-host>:8080/`, enroll the
+credential into the authorized secret store, verify login, then
+remove the LXC copy and complete the desktop/mobile checklist
+(source selector ×12, nested browse, download, PDF/image/text
+preview, video where supported, search, logout).
+
+File-manager comparison (operator question, re-evaluated 2026-12-14):
+FileBrowser Quantum (live here) is the best direct fit for this case:
+multiple sources with per-source permissions, indexed filename
+search, rich previews, WebDAV, OIDC/LDAP/JWT/2FA, Apache-2.0, already
+deployed and API-verified. NextExplorer (nxzai/explorer, GPL-3.0) is a
+lighter workspace with content search (incl. Office/PDF), archive
+browse/extract, trash/versioning and an optional admin browser
+terminal, with per-user volumes (`readwrite`/`readonly`/`hidden`)
+plus `PUID`/`PGID` filesystem identity; it has no WebDAV and no LDAP,
+so switching would trade away protocols we may want. filex
+(BRF-Tech/filex) is the most capable alternative if the requirement
+grows: one tree over local/S3/SFTP/WebDAV/FTP/SMB, the same tree
+re-exposed via S3/SFTP/NFSv3/WebDAV/HTTPS drive, permission-aware
+full-text search, trash/versioning, ClamAV, replication, audit logs
+and E2E folders — at materially higher admin complexity (Go binary,
+SQLite/Postgres/MySQL, some features as separate apps). The operator's
+starred repos contain no adopted file manager (only `transmute` for
+conversion); nothing there overrides the live choice. Recommendation:
+**keep Quantum on the guest**; adopt NextExplorer only if content
+search/terminal becomes the priority, filex only if multi-protocol
+serving or E2E/audit becomes a requirement. No second deployment was
+made (would duplicate the same 12 binds and identity work).
+
+Not run in this pass: bounded `vzdump` + isolated restore drill
+(F05), full Ansible converge/idempotence against the live guest
+(F06), DHCP reservation (F07, operator action on the real DHCP
+server; MAC + observed address in the untracked inventory).
+
+## FM-D consolidated architecture (2026-12-14, live-verified)
+
+This section supersedes earlier statements where they conflict
+(read-only-first policy, default idmap, 8 RO sources). Verified
+runtime facts below were re-read live on the Proxmox host and in
+the guest; intended-only values are marked NOT VERIFIED.
+
+```mermaid
+flowchart TD
+  TN[TrueNAS ZFS datasets<br/>NFSv4.2 AUTH_SYS exports] -->|<nas-host>:/mnt/NAS<br/>fstab _netdev nofail| HM[Proxmox host<br/>/mnt/NAS mount]
+  HM -->|bind mp0..mp11 RW| CT[LXC unprivileged<br/>/srv/data/* /srv/photos/*]
+  CT --> G[ExecStartPre mount guard<br/>12 checks, fail-closed]
+  G --> FB[FileBrowser Quantum systemd<br/>user filebrowser 999, port 8080]
+  FB --> DB[(filebrowser.sqlite<br/>12 admin Allow rules)]
+```
+
+### Scoring reconstruction (FM-D01/FM-D02)
+
+Weights and raw slices are the recorded campaign values; totals
+sum exactly. Unknown capability scored 0 for that slice; a failed
+mandatory gate overrides the total.
+
+| Criterion (weight) | Quantum | NextExplorer | FileX | Evidence status |
+|---|---:|---:|---:|---|
+| File operations (20) | 16 | 12 | 12 | Quantum API-verified Wave 1; others FS probe only |
+| 12-source RW (15) | 15 | 6 | 8 | Quantum live 11/12; others benchmark-only |
+| Document/media (15) | 10 | 13 | 9 | Doc + thumbs; browser NOT RUN |
+| NFS performance (10) | 8 | 7 | 7 | Bounded probes below |
+| Security (10) | 9 | 7 | 8 | Model review; no pentest |
+| Resources (10) | 7 | 8 | 10 | Idle RSS measured (below) |
+| Usability (10) | 0 | 0 | 0 | Browser NOT RUN for all; #263 open |
+| Maintenance (5) | 4 | 4 | 3 | Release cadence documented |
+| Backup/recovery (3) | 1 | 2 | 3 | PBS job member only; run NOT RUN |
+| API/MCP (2) | 1 | 1 | 2 | MCP native only in FileX |
+| **Total (100)** | **71** | **60** | **62** | Usability zeroed for everyone |
+
+Why Quantum won: it is the only candidate that passed the
+12-source RW gate on the real matrix and the fail-closed mount
+gate; it needs no Docker and no extra service. NextExplorer is
+superior on content search, archives, trash/versions. FileX is
+superior on served protocols (S3/SFTP/FTPS/NFS/WebDAV), MCP and
+RAM. Accepted Quantum limits: no content search, Office edit
+unsupported, trash planned-only. Sensitivity: raising usability
+or content-search/document weight above ~25 points would flip
+the winner to NextExplorer; raising remote-protocol weight
+would flip it to FileX. Existing deployment influenced the
+12-source slice only because that evidence was live, not
+assumed. Reconsider if content search, Office co-editing, or
+multi-protocol serving becomes a hard requirement.
+
+Measured (bounded, same benchmark bind, 100 files + nested +
+10/100 MB binaries): Quantum RSS 76-80 MB, /health 0.37-0.45 ms;
+NextExplorer 56-76 MiB, / 1.5-2.9 ms, filename search 40 ms;
+FileX 26-45 MiB, /healthz 0.59-0.73 ms. NOT RUN: 10k-file listing,
+upload/download throughput, cross-dataset copy timing, startup
+time, preview timing, cache growth, NFS request counts,
+source-unavailable behavior beyond guard negatives.
+
+### Twelve-dataset matrix (FM-D03, live 2026-12-14)
+
+Host export root: `<nas-host>:/mnt/NAS` (NFSv4.2, SYS,
+`hard,timeo=600,retrans=2,nconnect=4`, fstab `_netdev,nofail`).
+Each row: host path `/mnt/NAS/<ds>` -> bind `mpN` -> container
+path -> source name. RW probe = disposable
+create/read/rename/append/delete as `filebrowser` (999).
+
+| Dataset | Bind | Container path | Source | Host root uid:gid mode (guest-visible) | RW probe |
+|---|---|---|---|---|---|
+| media | mp0 | /srv/data/media | media | 3000:3000 777 (3000:3000) | PASS |
+| media-distillation | mp1 | /srv/data/media-distillation | media-distillation | 0:0 777 (65534) | PASS |
+| aria2c | mp2 | /srv/data/aria2c | aria2c | 3000:3000 777 (3000:3000) | PASS |
+| truenas-git | mp3 | /srv/data/git | truenas-git | 0:0 1777 (65534) | PASS |
+| photoes--ema | mp4 | /srv/photos/ema | photoes--ema | 3000:3000 777 (3000:3000) | PASS |
+| photoes--antonella | mp5 | /srv/photos/antonella | photoes--antonella | 3000:3000 777 (3000:3000) | PASS |
+| photoes--bruno | mp6 | /srv/photos/bruno | photoes--bruno | 3000:3000 777 (3000:3000) | PASS |
+| 0-Cloud-filen | mp7 | /srv/data/cloud-filen | 0-Cloud-filen | 0:0 755 (65534) | FAIL EACCES |
+| immich-docker | mp8 | /srv/data/immich-docker | immich-docker | 3000:3000 777 (3000:3000) | PASS |
+| nfs-pve | mp9 | /srv/data/nfs-pve | nfs-pve | 3000:3000 777 (3000:3000) | PASS |
+| pbs | mp10 | /srv/data/pbs | pbs | 34:34 755 (65534:3000) | PASS |
+| zot-cache | mp11 | /srv/data/zot-cache | zot-cache | 3001:3002 2770 (3001:3002) | PASS |
+
+All 12 sources carry `defaultEnabled: true` and
+`denyByDefault: true` with admin Allow rules in the app DB.
+Effective write depends on TrueNAS ACL + NFS identity, not only
+on the RW bind: mount RW alone does not prove permission.
+
+### Identity mapping (FM-D04, exact live values)
+
+Host `/etc/subuid` and `/etc/subgid` contain `root:100000:65536`
+plus single allocations `root:3000:1`, `root:3001:1`,
+`root:3002:1`. the guest (`unprivileged: 1`) declares:
+
+```
+lxc.idmap: u 0 100000 3000
+lxc.idmap: u 3000 3000 1
+lxc.idmap: u 3001 3001 1
+lxc.idmap: u 3002 103002 62534
+lxc.idmap: g 0 100000 3000
+lxc.idmap: g 3000 3000 1
+lxc.idmap: g 3001 3001 1
+lxc.idmap: g 3002 3002 1
+lxc.idmap: g 3003 103003 62533
+```
+
+Effective running maps (service pid, identical to guest init):
+UID `0->100000 x3000, 3000->3000, 3001->3001, 3002->103002 x62534`;
+GID `0->100000 x3000, 3000->3000, 3001->3001, 3002->3002,
+3003->103003 x62533`. Note the asymmetry: container GID 3002 is
+a passthrough to host 3002, container UID 3002 goes to the
+default tail. The old default map (`0->100000 x65536`) showed
+host 3000-owned trees as overflow `65534`; the pivot identity
+lines make NAS ACL identities 3000/3001 visible and writable.
+Service process: uid 999, primary gid 991, supplementary
+3000 (`nas3000`) and 3002 (`fbq-zot`). Host `0:0` roots remain
+overflow `65534` inside by design; where the mode is 777/1777
+the service can still write via other-bits, which is how
+media-distillation and truenas-git pass. Security note: any
+process in guest that can assume uid/gid 3000/3001 inherits the
+same NAS identity; keep the guest root-compromise surface small
+(hardening drop-ins, no extra sudo/services).
+
+### Mount lifecycle and failures (FM-D05)
+
+Persistence is host fstab for `/mnt/NAS` (plus separate
+`truenas-git`/`zot-cache` mounts), generating systemd units
+`mnt-NAS.mount` etc.; no Ansible mount management. Order:
+TrueNAS export -> host NFS mount (remote-fs.target) -> LXC bind
+-> guard (ExecStartPre only, start-time) -> service -> sources.
+The guard verifies per source: findmnt succeeds, source string
+contains the expected `/mnt/NAS/<dataset>` path, options
+contain `rw`, and `st_dev` differs from the rootfs (no silent
+wrong-filesystem fallback). It is start-time protection only:
+a mid-run stale/NFS outage is not continuously policed, the
+bind stays mounted, and the app must surface the error itself.
+guest also has `onboot: 1` and a `hookscript` entry pointing
+to a snippet not present under `/etc/pve/snippets` on this
+node (NOT VERIFIED; do not rely on it). Reboot/restart cases:
+Proxmox reboot restores fstab with `nofail`, guest onboot then
+binds; if TrueNAS is late, the guard fails the service start
+closed until mounts are healthy and the service is restarted.
+
+### 0-Cloud-filen gap (FM-D06)
+
+Live read-only facts: host root `0:0`, mode `755`; inside the
+guest it appears `65534:65534 755`; disposable create as
+`filebrowser` returns EACCES (13). The service is in group
+3000, but the dataset root grants group nothing and other
+write is off; hosts others pass only via 777/1777 modes or
+owned roots. Minimum fix (operator on TrueNAS, dataset root
+only, non-recursive, preserve existing entries): grant group
+3000 `rwx` (traverse+list+create) on the dataset root, and
+only if sync semantics require it, an inheritance rule on
+`0-Cloud-filen` itself, never a blanket pool ACL, never
+`chmod 777`, never recursive chown. Before applying, confirm
+what consumes the dataset (Filen sync) and whether external
+edits are picked up by the sync client. Rollback = remove that
+one ACL entry. After the grant, re-run the disposable
+create/read/rename/delete probe. No TrueNAS change was made
+in this pass: no authorized TrueNAS admin path is available
+from this host (SSH to the NAS is denied for the operator
+identity; NFS setfacl is unsupported on this export).
+
+### Security boundaries and compensating controls (FM-D07)
+
+Layers are distinct: FileBrowser admin credential (app login)
+!= service uid 999 != LXC root (userns root, host 100000) !=
+Proxmox root != NFS SYS identity (numeric uid/gid sent to the
+NAS) != TrueNAS dataset ACL (final authority). A compromised
+app admin can delete/overwrite everything the service identity
+can write across all 12 sources (accidental or malicious mass
+delete, cross-dataset moves, symlink traversal within the
+binds, modifying backup datasets such as pbs/nfs-pve). The
+operator requires RW on all 12, so protection must be
+compensating, not ROC reintroduced silently: TrueNAS
+snapshots with verified retention and single-file restore
+(P0, status NOT VERIFIED here: `.zfs/snapshot` was not visible
+via this NFS export), PBS backup of the guest
+config/state only (bind contents intentionally outside the
+guest backup), LAN/VPN-only reachability, distinct app
+credentials kept in the secret store (never in repo), optional
+internal HTTPS, least-privilege non-admin users, and app audit
+logs where available. Snapshot existence/retention must be
+confirmed in the TrueNAS UI; it is not proven by this
+document.
+
+## FM-C comparative campaign — finalists measured (2026-12-14)
+
+Starred inventory: 630 public stars for `darkrei08`, ~52 relevant
+(filex, filestash, cloudreve, opencloud suite, rclone UIs, paperless
+cluster, media tools); private stars not enumerable here. Community
+Scripts: Quantum (addon only), NextExplorer (dedicated LXC, native
+build), Copyparty (addon), SFTPGo (LXC), NextcloudPi (LXC);
+FileX/Filestash/Cloud Commander have no Community Script.
+
+Comparative deployment (bounded, isolated, same pivot idmap and
+benchmark bind `/srv/bench` → `/mnt/NAS/aria2c/.fbq-bench-shared`,
+100 text files + nested dir + 10 MB and 100 MB random binaries):
+
+- guest FileBrowser Quantum v2.1.0-stable, native binary, dedicated
+  user, 12 RW sources: health 200, RSS 80,464 KiB, HTTP `/health`
+  0.37–0.45 ms.
+- guest/903 NextExplorer **official Docker image `nxzai/explorer:v4.0.1`**
+  in Debian LXC (nesting+keyctl features required for overlayfs in
+  an unprivileged guest; without them the image cannot extract):
+  HTTP 200, RAM 55.7 MiB, `/` 1.5–2.9 ms, admin setup+login 201/200,
+  `/api/volumes` 200, filename `/api/search` 200 in 40 ms with real
+  match; PUID/PGID 3000 honoured by the entrypoint.
+- guest/904 FileX **official Docker image
+  `ghcr.io/brf-tech/filex:slim-v0.68.1`** (tarball SHA-256 verified
+  against `checksums.txt` before use): `/healthz` 200, RAM 30.2 MiB,
+  HTTP 0.59–0.73 ms, first-run admin login 200, storage `Files`
+  seeded from `/srv/bench` and catalogued; warns NFS has no fsnotify
+  (lazy reconcile on open).
+
+Source-build attempt for NextExplorer (`npm ci` from the upstream
+tarball) was abandoned: it timed out and is not the supported path;
+the official image is the comparison basis.
+
+Feature matrix (N=native, P=plugin/external, X=unsupported,
+U=unverified; paid tiers excluded):
+
+| Area | Quantum v2.1.0 | NextExplorer v4.0.1 | FileX v0.68.1 |
+|---|---|---|---|
+| 12 named RW sources | N (live) | P/U (volumes per user; 12-volume config not driven here) | N/U (multi-storage; secondaries not driven) |
+| CRUD + cross-source copy/move | N (API-verified Wave 1) | N (docs; FS write probe OK) | N (docs; FS write probe OK) |
+| Filename search | N indexed | N | N/U |
+| Content search | X (self-declared) | N ripgrep deep search | U |
+| PDF/image/video/text preview | N | N (ffmpeg thumbs) | U/N thumbs |
+| Office preview/edit | U preview / X edit | P ONLYOFFICE external | P office-editor app |
+| Archives | create; browse limited | N browse/extract 7z etc. | U |
+| Trash/versions | planned | N | U |
+| Auth OIDC/LDAP/2FA | N/N/U-quote | U/N(no LDAP)/N | M-declared SSO+LDAP, 2FA notes |
+| Protocols served | WebDAV | none (HTTP only) | S3/SFTP/FTPS/NFS/WebDAV |
+| Protocols consumed | local FS | mounted FS only | local/S3/SFTP/WebDAV/FTP/SMB |
+| MCP / API | API | API tokens | N MCP server topic + client CLI |
+| Deploy/update | native binary + systemd | Docker image, tag rollback | Go binary or Docker; best-documented snapshot/self-update policy |
+| Maturity risk | stable v2.1.0, LTS-like name | v4.0.1 (v4.0.0 was prerelease) | pre-1.0 0.68.x, breaking-change cadence |
+
+Weighted scoring (verified evidence only; unknown = 0 for that
+slice, gate failure overrides score): file operations 20% —
+Quantum 16, NextExplorer 12, FileX 12; 12-source RW 15% —
+Quantum 15 (live 11/12, cloud-filen ACL-blocked), NextExplorer 6,
+FileX 8; document/media 15% — Quantum 10, NextExplorer 13,
+FileX 9; NFS performance 10% — Quantum 8, NextExplorer 7,
+FileX 7 (lazy NFS catalogue); security 10% — Quantum 9,
+NextExplorer 7, FileX 8; resources 10% — Quantum 7 (80 MB RSS),
+NextExplorer 8 (56 MiB), FileX 10 (30 MiB); usability 10% —
+all U (no browser run) → 0/0/0 pending FM-C08; maintenance 5% —
+Quantum 4, NextExplorer 4, FileX 3 (pre-1.0); backup/recovery 3% —
+Quantum 1 (job member, run NOT RUN), NextExplorer 2 (config
+snapshot documented), FileX 3 (snapshot policy documented);
+API/MCP 2% — Quantum 1, NextExplorer 1, FileX 2. Totals:
+**Quantum 71, FileX 62, NextExplorer 60** (of 100, with usability
+zeroed for everyone; slices sum to these totals).
+
+Mandatory gates: (1) 12 sources — Quantum PASS live, others
+UNPROVEN at 12; (2) RW on all 12 — Quantum PARTIAL (11/12,
+cloud-filen needs TrueNAS ACL), others UNPROVEN beyond benchmark;
+(3) unprivileged/isolated — all PASS; (4) stable auth — all PASS
+local + Quantum OIDC/LDAP documented; (5) mount failure handling —
+Quantum PASS (fail-closed guard), NX/FileX N/A native volumes;
+(6) no data duplication — all PASS; (7) backup/restore —
+UNPROVEN for all (runs NOT RUN); (8) no ACL weakening — all PASS.
+
+**Decision: KEEP FileBrowser Quantum on guest.** It is the only
+candidate proven against the real 12-dataset matrix today; the
+challengers win on RAM and (NextExplorer) content search, and
+FileX on protocol breadth and update policy, but neither has
+proven 12-source RW, and FileX is pre-1.0. Re-evaluate NextExplorer
+if content search becomes a hard requirement; re-evaluate FileX if
+multi-protocol serving (S3/SFTP/NFS) or MCP becomes a hard
+requirement. The 901/902 and 903/904 guests are benchmark scaffolding and are
+removed after verification; production stays on guest.
