@@ -249,3 +249,223 @@ inside the LXC. To rotate:
   `/` = 200.
 - Known noise: indexer log `permission denied` for
   `/srv/data/git/cliproxy-backups/restic-repo` (see UID section).
+
+## Track C — non-root service user and hardening (2026-12-14)
+
+Root cause of `User=root`: the community-scripts addon template writes
+`User=root` into `/etc/systemd/system/filebrowser.service` (verified via
+`systemctl cat`). It is not a functional requirement: the binary binds
+port 8080 (>1024), reads the eight bind mounts through their other-read
+bits, and only writes inside its own working tree.
+
+Pre-change evidence inside the LXC: `uid_map`/`gid_map`
+`0 100000 65536`; every `/srv` root listed owner `65534:65534` (nobody)
+with world-readable directories; `fq-config.yaml` mode `0600 root`;
+`filebrowser.sqlite` `0644 root` (208 KiB); `tmp/` 44 MiB
+(`tmp/sql/index_all.db`); `systemd-analyze security` = **9.6 UNSAFE**.
+A config-only backup was taken first
+(`/root/fbq-pre-hardening.tgz`, mode `0600`, inside the LXC).
+
+Migration applied:
+
+- System user/group created: `filebrowser` (uid 999, gid 991,
+  `useradd --system --no-create-home --shell /usr/sbin/nologin`).
+- Read test as that user *before* the unit change: `runuser -u filebrowser`
+  listed all eight `/srv` roots OK and read 16 bytes (or EOF on empty
+  files) from one shallow file per non-empty source OK. The mount guard
+  also passed as that user (full matrix exit 0, single-check exit 0).
+- Ownership: `/usr/local/community-scripts` (directory),
+  `fq-config.yaml` (kept `0600`), `filebrowser.sqlite*` and `tmp/`
+  recursively chowned to `filebrowser:filebrowser`.
+- Drop-in `/etc/systemd/system/filebrowser.service.d/20-hardening.conf`
+  applied incrementally, restarting and polling `/health` (200 after
+  ~8 s of index init) plus `/` = 200 after each group. **All groups
+  accepted, none reverted:**
+  1. `User=filebrowser`, `Group=filebrowser`, `NoNewPrivileges=true`,
+     `PrivateTmp=true`.
+  2. `ProtectSystem=strict`, `ProtectHome=true`,
+     `ReadWritePaths=/usr/local/community-scripts`.
+  3. `RestrictSUIDSGID=true`, `CapabilityBoundingSet=` (empty),
+     `LockPersonality=true`, `PrivateDevices=true`.
+- Mount guard: unchanged `ExecStartPre` now runs as the service user
+  (systemd applies the sandbox to it) and still reports
+  `status=0/SUCCESS` at every restart, so the guard remains effective
+  fail-closed as the non-root user; no separate root helper was needed.
+- `systemd-analyze security` after: **5.3 MEDIUM** (was 9.6 UNSAFE).
+  Residual findings are the not-enabled filters
+  (`SystemCallFilter`, `RestrictAddressFamilies`, `UMask`, namespaces,
+  `PrivateNetwork`/`PrivateUsers`, etc.); they were not added in this
+  pass to avoid speculative breakage of the indexer/watcher.
+- External check from the operator host after migration:
+  `/health` 200, `/` 200.
+
+## Track B — authentication and bootstrap rotation (2026-12-14)
+
+Mechanism discovered from the served JS bundle and `filebrowser --help`:
+`POST /api/auth/login?username=<user>` with headers `X-Password`
+(URL-encoded) and `X-Secret` (empty). `filebrowser user set <user>`
+accepts `--password` with no value reading piped stdin, plus `-c
+<config>` and `--admin` after the username.
+
+Proof codes (passwords and tokens never printed, all consumption inside
+the LXC):
+
+- Bootstrap credentials: login **200** with cookie before rotation;
+  a deliberately wrong password returned 401.
+- A new strong password was generated inside the LXC
+  (`openssl rand -hex 24`), stored only in a root-only pending file,
+  and applied with `user set admin --admin --password` fed by piped
+  stdin. Username kept as `admin` (no clean rename in the CLI; the
+  config only holds `auth.adminUsername`, no password key). Service
+  restarted after rotation (sessions dropped).
+- After rotation: bootstrap password login **401**, new password
+  login **200** with cookie; authenticated `GET /api/users` and
+  `GET /api/users?username=self` returned 200. `/api/resources`
+  returned 403 despite the authenticated admin session (see Track G).
+- Credential files final state (paths and modes only): bootstrap file
+  `/root/filebrowser-quantum.creds` **removed** (shred if available,
+  else rm); pending file renamed to the single remaining artifact
+  `/root/.fbq-rotated-creds` (mode `0600`, root). No authorized secret
+  store path was discoverable inside the LXC, so this file is the
+  operator handoff: enroll it into the authorized store and shred the
+  LXC copy. Until then Track B is **PARTIAL-HANDOFF by design** — the
+  only working credential was not deleted.
+- Residual exposure: file deletion is not forensic erasure on
+  copy-on-write filesystems (old blocks may persist in snapshots/
+  journal); treat the rotated-out bootstrap password as compromised
+  for any system where it was reused.
+- Leak scan: config contains **no** `password:`/`adminPassword:` key
+  (grep count 0). Journal lines mentioning the word password (14) are
+  startup `Auth Methods: [password]`-class lines; none contain the new
+  password and none contain an `X-Password` header.
+
+## Track G — performance (bounded, 2026-12-14)
+
+| Metric | Value |
+| --- | --- |
+| `MemoryCurrent` (two samples 10 s apart, idle) | 191,905,792 → 191,934,464 bytes (~183 MiB) |
+| `MemoryPeak` | 202,473,472 bytes (~193 MiB) |
+| CPU delta over the 10 s idle interval | ~1.1 ms (`CPUUsageNSec`) |
+| `free -m` in guest | Mem 1024 total, 116 used, 907 available; swap 0 used |
+| Local state size | `filebrowser.sqlite` 208 KiB; `tmp/` 44 MiB (index db) |
+| `/health` latency (in-LXC, x5) | 200, 0.0005–0.0006 s |
+| `/` latency (in-LXC, x3) | 200, 0.001–0.004 s |
+| `ls /srv/data/media` depth-1 | ~0.003 s |
+| External `/health` (operator host) | 200, ~0.0005 s |
+
+Download throughput: **NOT RUN** — authenticated listing via
+`/api/resources` returned 403 despite a valid admin session
+(`/api/users` 200), so no bounded range download was attempted rather
+than guessing further endpoints. Arr health: not applicable (no arr
+host); dockge CTID 112 is stopped and was left untouched.
+
+Verdict: 2 vCPU / 1024 MiB is sufficient for idle and health/list
+workloads with observed headroom (peak ~193 MiB of 1024 MiB, swap
+unused, negligible idle CPU). Revisit only if authenticated download
+or thumbnail generation becomes a measured load.
+
+## Track D — dataset permission matrix, as deployed (2026-12-14)
+
+Verified live via `pct config 100` and `findmnt` inside the LXC. All
+eight mounts are NFSv4 (`192.168.87.24:/mnt/NAS/<ds>`, `sec=sys`) with
+`ro=1` at the Proxmox bind layer; enforcement is kernel-level, one
+layer below the application. Host-side root owners/modes from the
+FM-05 probe:
+
+| Dataset (TrueNAS/NFS export) | Host path | LXC mount | Root uid:gid/mode | Deployed | Intended policy |
+| --- | --- | --- | --- | --- | --- |
+| `media` | `192.168.87.24:/mnt/NAS/media` | `/srv/data/media` (`mp0`) | 3000:3000, 777 | **ro** | RW candidate first (uid-3000 passthrough probe required before promoting) |
+| `media-distillation` | `.../media-distillation` | `/srv/data/media-distillation` (`mp1`) | root 0:0; contents 3000:3000, 755 | **ro** | RO initially; RW candidate later for documents |
+| `aria2c` | `.../aria2c` | `/srv/data/aria2c` (`mp2`) | 3000:3000, 777 | **ro** | RO first; RW candidate (download staging) |
+| `truenas-git` | `.../truenas-git` | `/srv/data/git` (`mp3`) | 0:0, 1777 | **ro** | **RO only** — writes race/corrupt git |
+| `photoes--ema` | `.../photoes--ema` | `/srv/photos/ema` (`mp4`) | 3000:3000, 777 | **ro, sensitive** | RO; indexing disabled |
+| `photoes--antonella` | `.../photoes--antonella` | `/srv/photos/antonella` (`mp5`) | 3000:3000, 777 | **ro, sensitive** | RO; indexing disabled |
+| `photoes--bruno` | `.../photoes--bruno` | `/srv/photos/bruno` (`mp6`) | 3000:3000, 777 | **ro, sensitive** | RO; indexing disabled |
+| `0-Cloud-filen` | `.../0-Cloud-filen` | `/srv/data/cloud-filen` (`mp7`) | 0:0, 755, empty | **ro** | RO — no writable evidence |
+
+Excluded (not mounted, no application source):
+
+| Dataset | Reason |
+| --- | --- |
+| `pbs` | PBS backup repository (`/mnt/pve/PBS-NFS`); even ro browsing leaks backup chunks |
+| `nfs-pve` | PVE storage (`/mnt/pve/TrueNAS-NFS`); exposing it leaks guest virtual disks |
+| `immich-docker` | Application state (`immich-data/`), not user documents |
+| `zot-cache` | Infra build/registry cache; group-only traversal |
+
+Write policy status: the deployment is currently a read-only viewer.
+No dataset has been promoted to RW in this pass. Promotion requires
+the FM-05/FM-06 probe that was **not** run: container uid 3000 mapped
+to host uid 3000 (single-UID passthrough precedent exists in host
+subuid/subgid), then a disposable-file create/rename/delete test
+observed host-side. Until that probe passes, `media` stays ro-first;
+`truenas-git`, photos, `pbs`, `nfs-pve`, `immich-docker`, `zot-cache`
+never become RW through this manager.
+
+Application-layer caveat (found 2026-12-14, Track B/F follow-up):
+`GET /api/users?username=self` for the rotated `admin` returns
+`scopes: []`, and `GET /api/resources?source=media&path=/` returns
+403 `user is not allowed to view files in this source` despite a
+valid login (200 + cookie) and `permissions.admin: true`. Source
+mounts and kernel ro flags are correct; per-user source scopes in
+Quantum itself still need to be assigned and then browse/download/
+preview re-verified. Track D is therefore VERIFIED for the
+TrueNAS/proxmox layers; the application layer is PARTIAL (FM-08).
+
+## Track E — negative mount-guard tests (2026-12-14)
+
+Non-disruptive, using the guard's `--check` test mode; no production
+mounts were touched:
+
+| Case | Command shape | Result |
+| --- | --- | --- |
+| Positive | `--check /srv/data/media /mnt/NAS/media 1` | exit 0 |
+| Wrong source | `--check /srv/data/media /mnt/NAS/truenas-git 1` | exit 1, `source ... does not contain ...` |
+| Missing mountpoint | `--check /nonexistent-fbq /mnt/NAS/media 1` | exit 1, `findmnt failed` |
+| RO write probe | `touch /srv/data/media/.fbq-write-probe` | exit 1, `Read-only file system`; probe file absent afterwards |
+| Full matrix | `fbq-mountguard.sh` (no args) | exit 0, all 8 verified |
+
+Fail-closed is demonstrated for the startup path (`ExecStartPre`:
+service does not start when the guard exits non-zero; the unit ran
+this way at every hardening restart in Track C). Runtime
+provenance-loss timer re-check: **NOT RUN** — remains a follow-up
+from FM-05 finding 3.
+
+## Track F — addressing (2026-12-14)
+
+`pct config 100` shows `net0: ... ip=dhcp` on `vmbr0`, and the guest
+`eth0` holds `192.168.87.12/24` as a dynamic address (lease valid
+~22 h at probe time). No static IP was assigned and none was
+invented: a DHCP reservation for MAC `BC:24:11:B7:94:00` on the
+existing DHCP server is the correct mechanism, but that server was
+not in evidence in this pass, so the reservation is **NOT VERIFIED**
+(operator action: reserve `.12` for this MAC, or document why the
+current lease pool is safe). Reverse-proxy/HTTPS exposure: not
+configured; access remains LAN-only at `http://192.168.87.12:8080`.
+Browser desktop/mobile click-through: **NOT RUN** (no browser tool
+available in the execution session). An API login 200 (Track B) is
+explicitly not reported as browser verification.
+
+## Track H — backup, restore, update (2026-12-14)
+
+Cluster `vzdump` jobs on the host do **not** include CTID 100 (job
+vmid lists stop at 99/101 neighbours; 100 is absent from both the
+disabled `TrueNAS-NFS` job and the enabled `pbs-nfs` job). Operator
+action: add CTID 100 to the `pbs-nfs` job (mode snapshot, as for the
+other LXCs). Until then the only backups of guest state are:
+config-only tarball procedure in "Backup" above, plus the
+pre-hardening archive `/root/fbq-pre-hardening.tgz` (mode `0600`,
+inside the LXC, taken before Track C). No NAS dataset content is
+backed up through this container — datasets remain the NAS's own
+responsibility; excluding them from `vzdump` is correct.
+
+Bounded restore test: **NOT RUN** (would require a second guest;
+not created to avoid persistent leftover infrastructure). Restore
+procedure when needed: recreate CTID with the same `pct` config
+(8 binds from the Track D table), run the pinned addon (SHA check),
+restore `fq-config.yaml` + systemd drop-ins from the tarball,
+re-enroll the admin credential from the authorized secret store,
+then verify guard matrix, `/health`, authenticated login, and one
+read per source. Update procedure: see "Update" above — re-pin
+deliberately; never accept a changed addon SHA silently. Rollback:
+see "Rollback" above; host datasets are untouched by the guest
+lifecycle because all binds are ro.
