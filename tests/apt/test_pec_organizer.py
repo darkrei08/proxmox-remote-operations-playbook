@@ -1637,5 +1637,307 @@ class RecoveryInterruptionTest(unittest.TestCase):
         self.assertTrue(all(p["id"] == 8 for p in calls["patch"]))
 
 
+def _qual_source(data, external_id):
+    return {"data": data, "filename": "fattura.pdf",
+            "mime_type": "application/pdf", "source_kind": "document",
+            "system": "pec-organizer", "external_id": external_id}
+
+
+class ConcurrencyQualificationTest(unittest.TestCase):
+    """QA-03 (#287): concurrent preserve of duplicate/distinct content
+    and repeated-resume convergence on one deployment store."""
+
+    def test_concurrent_preserve_same_and_distinct_sources(self):
+        import hashlib, tempfile
+        from concurrent.futures import ThreadPoolExecutor
+        same = b"concurrent same bytes"
+        distinct = [f"distinct-{i}".encode() for i in range(4)]
+        with tempfile.TemporaryDirectory() as td:
+            store = str(pathlib.Path(td) / "store")
+            jobs = ([(same, "ext-same")] * 4
+                    + [(d, f"ext-{i}") for i, d in enumerate(distinct)])
+            import threading
+            barrier = threading.Barrier(len(jobs))
+
+            def preserve(job):
+                barrier.wait(timeout=10)
+                return org._preserve_sources(
+                    store, [_qual_source(job[0], job[1])], "personal")[0]
+
+            with ThreadPoolExecutor(max_workers=8) as ex:
+                results = list(ex.map(preserve, jobs))
+            lib = org._manifest_lib()
+            with lib.IngestLedger(
+                    pathlib.Path(store) / "ingest-ledger.sqlite3") as ledger:
+                self.assertEqual(ledger.count(), 5)
+            same_outcomes = sorted(r["outcome"] for r in results
+                                   if r["external_id"] == "ext-same")
+            self.assertEqual(same_outcomes,
+                             ["ACCEPT_NEW"] + ["DUPLICATE_NOOP"] * 3)
+            for data in [same] + distinct:
+                sha = hashlib.sha256(data).hexdigest()
+                self.assertEqual(org._load_preserved(store, sha), data)
+
+    def _post(self, srv, f, payload, store):
+        import os
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "10"
+        try:
+            return org.post_attachments(base, "tok", str(f), payload,
+                                        store_dir=str(store))
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+
+    def test_repeated_resume_converges_idempotently(self):
+        import tempfile
+        from unittest import mock
+        srv, calls = AuthoritativeCorrelationTest()._make_stub(
+            task_script=[{"task_id": "t1", "doc_id": 8,
+                          "result_data": {"document_id": 8},
+                          "related": [8]}])
+        real_outcome = org._task_outcome
+        polls = {"n": 0}
+
+        def flaky_outcome(*a, **kw):
+            polls["n"] += 1
+            if polls["n"] <= 2:
+                raise RuntimeError("crash")
+            return real_outcome(*a, **kw)
+
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.pdf"
+                f.write_bytes(b"%PDF resume x3\n")
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                store = td / "store"
+                with mock.patch.object(org, "_task_outcome", flaky_outcome):
+                    for _ in range(2):
+                        with self.assertRaises(RuntimeError):
+                            self._post(srv, f, payload, store)
+                    third = self._post(srv, f, payload, store)
+        finally:
+            srv.shutdown()
+        rec = third["metadata_patch"][0]
+        self.assertEqual(rec["state"], "patched")
+        self.assertTrue(rec.get("resumed"))
+        self.assertEqual(calls["post_doc"], 1)
+        self.assertEqual([p["id"] for p in calls["patch"]], [8])
+
+    def test_store_copy_restore_resumes_without_reupload(self):
+        """QA-02 store-level slice (#286): a byte-copied store (originals
+        + ledger + associations) resumes completed work with no new
+        upload. Full disposable-stack DB/media restore is separate."""
+        import hashlib, shutil, tempfile
+        data = b"%PDF restore-store probe\n"
+        sha = hashlib.sha256(data).hexdigest()
+        srv, calls = AuthoritativeCorrelationTest()._make_stub(
+            task_script=[{"task_id": "t1", "doc_id": 8,
+                          "result_data": {"document_id": 8},
+                          "related": [8]}])
+        srv2, calls2 = AuthoritativeCorrelationTest()._make_stub()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.pdf"
+                f.write_bytes(data)
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                store = td / "store"
+                first = self._post(srv, f, payload, store)
+                self.assertEqual(first["metadata_patch"][0]["state"],
+                                 "patched")
+                restored = td / "restored"
+                shutil.copytree(store, restored)
+                second = self._post(srv2, f, payload, restored)
+                self.assertEqual(org._load_preserved(str(restored), sha),
+                                 data)
+                lib = org._manifest_lib()
+                with lib.IngestLedger(restored / "ingest-ledger.sqlite3") as ledger:
+                    self.assertEqual(ledger.count(), 1)
+        finally:
+            srv.shutdown()
+            srv2.shutdown()
+        rec = second["metadata_patch"][0]
+        self.assertEqual(rec["state"], "duplicate_preserved")
+        self.assertEqual(rec["document_id"], 8)
+        self.assertEqual(calls2["post_doc"], 0)
+        self.assertEqual(calls2["patch"], [])
+
+
+class StorageSeparationQualificationTest(unittest.TestCase):
+    """QA-04 (#288): symlinked ledger, empty tenant identity, and
+    overlapping store roots must fail closed."""
+
+    def test_symlinked_ledger_refused_and_outside_untouched(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            store = td / "store"
+            store.mkdir()
+            outside = td / "outside.sqlite3"
+            outside.write_bytes(b"")
+            (store / "ingest-ledger.sqlite3").symlink_to(outside)
+            with self.assertRaises(ValueError):
+                org._preserve_sources(str(store),
+                                      [_qual_source(b"x", "ext-1")],
+                                      "personal")
+            self.assertEqual(outside.read_bytes(), b"")
+
+    def test_empty_tenant_identity_refused(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            store = str(pathlib.Path(td) / "store")
+            with self.assertRaises(ValueError):
+                org._preserve_sources(store, [_qual_source(b"x", "ext-1")], "")
+
+    def test_delimiter_tenant_quarantined_never_accepted(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            store = str(pathlib.Path(td) / "store")
+            recs = org._preserve_sources(store,
+                                         [_qual_source(b"x", "ext-1")],
+                                         "a|b")
+            self.assertEqual(recs[0]["outcome"], "QUARANTINE")
+
+    def test_overlapping_store_nested_under_original_file_fails_closed(self):
+        import hashlib, tempfile
+        data = b"overlap probe bytes"
+        sha = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as td:
+            td = pathlib.Path(td)
+            store = td / "store"
+            org._preserve_sources(str(store),
+                                  [_qual_source(data, "ext-outer")],
+                                  "personal")
+            inner = store / "originals" / sha[:2] / sha
+            recs = org._preserve_sources(str(inner),
+                                         [_qual_source(data, "ext-inner")],
+                                         "personal")
+            self.assertEqual(recs[0]["outcome"], "preservation_failed")
+            self.assertEqual(org._load_preserved(str(store), sha), data)
+
+
+class MalformedInputQualificationTest(unittest.TestCase):
+    """QA-05 (#289): malformed/oversized inputs preserved with explicit
+    states; corrupt or stale associations fail closed."""
+
+    def _post(self, srv, f, payload, store):
+        import os
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "10"
+        try:
+            return org.post_attachments(base, "tok", str(f), payload,
+                                        store_dir=str(store))
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+
+    def _stub(self, script=None):
+        return AuthoritativeCorrelationTest()._make_stub(task_script=script or [
+            {"task_id": "t1", "doc_id": 8,
+             "result_data": {"document_id": 8}, "related": [8]}])
+
+    def test_malformed_xml_preserved_with_extraction_error(self):
+        import hashlib, tempfile
+        srv, calls = self._stub()
+        data = b"<not-xml"
+        sha = hashlib.sha256(data).hexdigest()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.xml"
+                f.write_bytes(data)
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                out = self._post(srv, f, payload, td / "store")
+                self.assertEqual(org._load_preserved(str(td / "store"), sha),
+                                 data)
+        finally:
+            srv.shutdown()
+        self.assertTrue(out["metadata_patch"][0].get("extraction_error"))
+        self.assertEqual(out["metadata_patch"][0]["state"], "patched")
+
+    def test_oversized_xml_explicit_error_original_preserved(self):
+        import tempfile
+        srv, calls = self._stub()
+        data = b"<x>" + b"a" * org.XML_MAX_BYTES
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "big.xml"
+                f.write_bytes(data)
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                out = self._post(srv, f, payload, td / "store")
+                import hashlib
+                sha = hashlib.sha256(data).hexdigest()
+                self.assertEqual(org._load_preserved(str(td / "store"), sha),
+                                 data)
+        finally:
+            srv.shutdown()
+        err = out["metadata_patch"][0].get("extraction_error", "")
+        self.assertIn("xml_too_large", err)
+
+    def test_invalid_json_association_fails_closed_no_post(self):
+        import hashlib, tempfile
+        srv, calls = self._stub()
+        data = b"%PDF-1.4 qa05 probe\n"
+        sha = hashlib.sha256(data).hexdigest()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.pdf"
+                f.write_bytes(data)
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                store = td / "store"
+                precs = org._preserve_sources(
+                    str(store), [_qual_source(data, f"sha256:{sha}")],
+                    "personal")
+                dest = org._association_path(str(store),
+                                             precs[0]["manifest_digest"])
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text("{invalid json")
+                out = self._post(srv, f, payload, store)
+        finally:
+            srv.shutdown()
+        rec = out["metadata_patch"][0]
+        self.assertEqual(rec["state"], "pending_reconciliation")
+        self.assertEqual(calls["post_doc"], 0)
+        self.assertEqual(calls["patch"], [])
+
+    def test_stale_association_unknown_task_explicit_no_patch(self):
+        import hashlib, tempfile
+        srv, calls = AuthoritativeCorrelationTest()._make_stub()
+        data = b"%PDF-1.4 qa05 probe\n"
+        sha = hashlib.sha256(data).hexdigest()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td = pathlib.Path(td)
+                f = td / "fattura.pdf"
+                f.write_bytes(data)
+                payload = org.build_generic_payload(str(f), synthetic=True)
+                store = td / "store"
+                precs = org._preserve_sources(
+                    str(store), [_qual_source(data, f"sha256:{sha}")],
+                    "personal")
+                org._write_association(str(store), precs[0], "t1", None)
+                # Stale checkpoint points at a task the server no longer
+                # knows (stub learns tasks only on POST, and DUPLICATE_NOOP
+                # skips upload): resume poll yields no terminal success,
+                # which must surface as resume_error with no PATCH/post.
+                out = self._post(srv, f, payload, store)
+        finally:
+            srv.shutdown()
+        rec = out["metadata_patch"][0]
+        self.assertTrue(rec.get("resume_error"))
+        self.assertEqual(calls["post_doc"], 0)
+        self.assertEqual(calls["patch"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
