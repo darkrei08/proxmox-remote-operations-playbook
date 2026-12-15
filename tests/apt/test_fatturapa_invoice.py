@@ -139,6 +139,29 @@ class StructuredInvoiceTest(unittest.TestCase):
         # literal strings only, no float artifacts
         self.assertEqual([l["prezzo_totale"] for l in b["lines"]], ["1.10", "2.20"])
 
+    def test_decimal_literal_preserved_and_invoice_failure_isolated(self):
+        # Byte-literal decimals: leading zeros survive (Decimal validates only).
+        body = ("<FatturaElettronicaBody><DatiBeniServizi>"
+                "<DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>X</Descrizione>"
+                "<PrezzoTotale>001.00</PrezzoTotale></DettaglioLinee>"
+                "</DatiBeniServizi></FatturaElettronicaBody>")
+        xml = ("<FatturaElettronica>" + body + "</FatturaElettronica>").encode()
+        line = org.extract_fatturapa_invoice(xml)["bodies"][0]["lines"][0]
+        self.assertEqual(line["prezzo_totale"], "001.00")
+        # A structured-extraction failure must not clobber FIN-02 flat fields.
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "IT01234567890_00001.xml"
+            f.write_bytes(VALID)
+            orig = org.extract_fatturapa_invoice
+            org.extract_fatturapa_invoice = lambda data: (_ for _ in ()).throw(RuntimeError("boom"))
+            try:
+                info = org.xml_first_info(str(f))
+            finally:
+                org.extract_fatturapa_invoice = orig
+            self.assertEqual(info["fields"]["numero"], "00001")
+            self.assertNotIn("invoice", info)
+            self.assertEqual(info.get("invoice_error"), "structured_extraction_failed")
+
     def test_generic_root(self):
         self.assertEqual(org.extract_fatturapa_invoice(b"<Recipe><N>1</N></Recipe>"),
                          {"schema_version": 1, "root": "Recipe", "bodies": []})

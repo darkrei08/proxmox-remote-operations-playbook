@@ -531,14 +531,18 @@ INVOICE_MAX_PER_BODY = 500  # lines/vat_summary/payments cap per body (FIN-04)
 
 
 def _decimal_or_none(text):
-    """Exact Decimal string via str(Decimal(text)); malformed/non-finite -> None."""
+    """Original (cleaned) text validated as exact Decimal; malformed -> None.
+
+    The literal string is preserved ("001.00" stays "001.00"); Decimal
+    is only the validator, never a float or arithmetic path (#276).
+    """
     if text is None:
         return None
     try:
         value = Decimal(text)
     except (InvalidOperation, ValueError):
         return None
-    return str(value) if value.is_finite() else None
+    return text if value.is_finite() else None
 
 
 def _path_elements(root, *path_locals):
@@ -811,8 +815,13 @@ def xml_first_info(path=None, *, data=None, name=None):
                                    "schema_sha256": None, "errors": []}
             # FIN-04: structured model on the already-unwrapped bytes
             # (re-parse only, bounded by the same _parse_xml caps).
+            # Isolated try: a structured-model failure must never clobber
+            # the FIN-02 fields extracted above (mirrors the FIN-03 guard).
             if fields.get("root") == "FatturaElettronica":
-                info["invoice"] = extract_fatturapa_invoice(xml_data)
+                try:
+                    info["invoice"] = extract_fatturapa_invoice(xml_data)
+                except Exception:
+                    info["invoice_error"] = "structured_extraction_failed"
         except Exception as exc:  # recorded in derivative, never silent
             fields = {"error": _clean(f"{type(exc).__name__}: {exc}", 300)}
     info["fields"] = fields
