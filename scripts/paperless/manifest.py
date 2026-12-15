@@ -565,7 +565,10 @@ class IngestLedger:
 
     def __init__(self, db_path):
         self.db_path = str(db_path)
-        self._conn = sqlite3.connect(self.db_path)
+        # QA-03: concurrent posts/processes on one store contend on the
+        # ledger lock; wait patiently instead of failing with locked DB.
+        self._conn = sqlite3.connect(self.db_path, timeout=30.0,
+                                     isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         with self._conn:
             self._conn.executescript(_SCHEMA_SQL)
@@ -623,7 +626,11 @@ class IngestLedger:
                 "supersedes_content_hash"
             )
 
-            with self._conn:  # single transaction: classify + insert atomically
+            # BEGIN IMMEDIATE takes the write lock BEFORE the classify
+            # read (QA-03): a deferred tx lets concurrent posters both
+            # read "no row" and both insert seq=1 for the same source.
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
                 row = self._conn.execute(
                     "SELECT * FROM entries WHERE natural_key = ? "
                     "ORDER BY document_version_seq DESC LIMIT 1",
@@ -632,8 +639,10 @@ class IngestLedger:
                 stored = json.loads(row["manifest_cj1"]) if row else None
                 relation, codes = classify_relation(manifest, stored)
                 if relation is Relation.QUARANTINE:
+                    self._conn.execute("COMMIT")
                     return LedgerDecision(Outcome.QUARANTINE, codes, natural_key, None, digest)
                 if relation is Relation.DUPLICATE:
+                    self._conn.execute("COMMIT")
                     return LedgerDecision(
                         Outcome.DUPLICATE_NOOP, (), natural_key,
                         row["document_version_seq"], digest,
@@ -648,6 +657,11 @@ class IngestLedger:
                         digest, cj1_encode(manifest).decode("utf-8"),
                     ),
                 )
+                self._conn.execute("COMMIT")
+            except BaseException:
+                if self._conn.in_transaction:
+                    self._conn.execute("ROLLBACK")
+                raise
         except Exception:
             return LedgerDecision(
                 Outcome.QUARANTINE, (GENERIC_REASON_CODE,), natural_key

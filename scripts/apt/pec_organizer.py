@@ -1160,17 +1160,35 @@ def _preserve_sources(store_dir, sources, tenant_class):
     """Persist originals + commit WF-04 manifests BEFORE upload (DI-02).
 
     Per source, in order: atomic byte persistence, digest verify,
-    IngestLedger register. Returns one record per source; failures
-    are explicit records, never exceptions, so later sources still
-    process. A malformed source (e.g. invalid XML) is preserved
+    IngestLedger register. Returns one record per source; per-source
+    failures are explicit records, never exceptions, so later sources
+    still process. Configuration guards fail closed by raising before
+    any preservation/upload: empty tenant identity (QA-04) and a
+    symlinked ledger file. A malformed source (e.g. invalid XML) is preserved
     byte-identically; its processing verdict stays in the upload
     record's extraction_error, never a silent success.
     """
+    if not str(tenant_class).strip():
+        # Explicit deployment identity is mandatory (QA-04): an empty
+        # tenant would silently merge deployments into one keyspace.
+        raise ValueError("tenant_boundary_class_required")
     lib = _manifest_lib()
     store = Path(store_dir)
-    store.mkdir(parents=True, exist_ok=True)
+    ledger_path = store / "ingest-ledger.sqlite3"
+    if ledger_path.is_symlink():
+        raise ValueError("store_path_symlink_refused")
+    try:
+        store.mkdir(parents=True, exist_ok=True)
+        ledger_ctx = lib.IngestLedger(ledger_path)
+    except Exception as exc:
+        return [{"external_id": s["external_id"],
+                 "source_kind": s["source_kind"],
+                 "sha256": hashlib.sha256(s["data"]).hexdigest(),
+                 "outcome": "preservation_failed", "reason_codes": [],
+                 "error": _clean(f"{type(exc).__name__}: {exc}", 200)}
+                for s in sources]
     records = []
-    with lib.IngestLedger(store / "ingest-ledger.sqlite3") as ledger:
+    with ledger_ctx as ledger:
         for source in sources:
             data = source["data"]
             sha = hashlib.sha256(data).hexdigest()
