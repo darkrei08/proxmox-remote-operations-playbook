@@ -1246,7 +1246,7 @@ class RecoverySnapshotTest(unittest.TestCase):
                         raise OSError("simulated crash")
                     return real_write(store_dir, prec, task_id, document_id)
 
-                with mock.patch.object(org, "_write_association",
+                with mock.patch.object(org.organizer_post, "_write_association",
                                        crashing_write):
                     first = self._post(srv, f, payload, store)
                 self.assertEqual(first["metadata_patch"][0]["state"],
@@ -1400,7 +1400,7 @@ class RecoveryInterruptionTest(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as td:
                 f, payload, store = self._setup(td, data, "fattura.xml")
-                with mock.patch.object(org.xml_ingest, "render_pdf_derivative",
+                with mock.patch.object(org.organizer_post.xml_ingest, "render_pdf_derivative",
                                        side_effect=RuntimeError("crash")):
                     with self.assertRaises(RuntimeError):
                         self._env_post(srv, f, payload, store)
@@ -1434,7 +1434,7 @@ class RecoveryInterruptionTest(unittest.TestCase):
                             raise OSError("crash at checkpoint")
                     return real_write(store_dir, prec, task_id, document_id)
 
-                with mock.patch.object(org, "_write_association",
+                with mock.patch.object(org.organizer_post, "_write_association",
                                        crashing_checkpoint):
                     first = self._env_post(srv, f, payload, store)
                 self.assertEqual(first["metadata_patch"][0]["state"],
@@ -1456,7 +1456,7 @@ class RecoveryInterruptionTest(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as td:
                 f, payload, store = self._setup(td, data)
-                with mock.patch.object(org, "_write_association",
+                with mock.patch.object(org.organizer_post, "_write_association",
                                        side_effect=OSError("store down")):
                     first = self._env_post(srv, f, payload, store)
                 self.assertEqual(first["metadata_patch"][0]["state"],
@@ -1561,7 +1561,7 @@ class RecoveryInterruptionTest(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as td:
                 f, payload, store = self._setup(td, data)
-                with mock.patch.object(org, "_task_outcome",
+                with mock.patch.object(org.organizer_post, "_task_outcome",
                                        side_effect=RuntimeError("crash")):
                     with self.assertRaises(RuntimeError):
                         self._env_post(srv, f, payload, store)
@@ -1585,7 +1585,7 @@ class RecoveryInterruptionTest(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as td:
                 f, payload, store = self._setup(td, data)
-                with mock.patch.object(org, "apply_metadata",
+                with mock.patch.object(org.organizer_post, "apply_metadata",
                                        side_effect=RuntimeError("crash")):
                     first = self._env_post(srv, f, payload, store)
                 rec = first["metadata_patch"][0]
@@ -1615,7 +1615,7 @@ class RecoveryInterruptionTest(unittest.TestCase):
                         raise OSError("crash at commit")
                     return real_write(store_dir, prec, task_id, document_id)
 
-                with mock.patch.object(org, "_write_association",
+                with mock.patch.object(org.organizer_post, "_write_association",
                                        crashing_commit):
                     first = self._env_post(srv, f, payload, store)
                 self.assertTrue(first["metadata_patch"][0].get(
@@ -1715,7 +1715,7 @@ class ConcurrencyQualificationTest(unittest.TestCase):
                 f.write_bytes(b"%PDF resume x3\n")
                 payload = org.build_generic_payload(str(f), synthetic=True)
                 store = td / "store"
-                with mock.patch.object(org, "_task_outcome", flaky_outcome):
+                with mock.patch.object(org.organizer_post, "_task_outcome", flaky_outcome):
                     for _ in range(2):
                         with self.assertRaises(RuntimeError):
                             self._post(srv, f, payload, store)

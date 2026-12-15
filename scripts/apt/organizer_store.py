@@ -5,7 +5,8 @@ original preservation, WF-04 manifest registration, and the
 task->document association checkpoint/intent files. One physical
 store directory per deployment; content-addressed originals, never
 filename-derived paths. pec_organizer re-exports these names so the
-public-in-module surface (and test patching seams) are unchanged.
+public-in-module surface are unchanged (post_attachments
+patch seams moved to organizer_post in slice 6b).
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 
@@ -27,15 +29,32 @@ _MANIFEST_LIB = None
 
 
 def _manifest_lib():
-    """Load the WF-04/WF-07 library (scripts/paperless/manifest.py)."""
+    """Load the WF-04/WF-07 library (scripts/paperless/manifest.py).
+
+    Process-wide singleton: Stage 4 split loads this module more
+    than once, so the lock itself lives in sys.modules (shared by
+    every instance) and adoption requires a fully-exec'd module.
+    """
     global _MANIFEST_LIB
     if _MANIFEST_LIB is None:
-        path = Path(__file__).resolve().parent.parent / "paperless" / "manifest.py"
-        spec = importlib.util.spec_from_file_location("wf04_manifest", path)
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = mod  # dataclasses resolve via sys.modules
-        spec.loader.exec_module(mod)
-        _MANIFEST_LIB = mod
+        lock = sys.modules.setdefault(
+            "_organizer_store_manifest_lock", threading.Lock())
+        with lock:
+            if _MANIFEST_LIB is None:
+                mod = sys.modules.get("wf04_manifest")
+                if mod is None or not hasattr(mod, "IngestLedger"):
+                    path = (Path(__file__).resolve().parent.parent
+                            / "paperless" / "manifest.py")
+                    spec = importlib.util.spec_from_file_location(
+                        "wf04_manifest", path)
+                    mod = importlib.util.module_from_spec(spec)
+                    sys.modules[spec.name] = mod  # dataclasses resolve via sys.modules
+                    try:
+                        spec.loader.exec_module(mod)
+                    except BaseException:
+                        sys.modules.pop(spec.name, None)
+                        raise
+                _MANIFEST_LIB = mod
     return _MANIFEST_LIB
 
 
