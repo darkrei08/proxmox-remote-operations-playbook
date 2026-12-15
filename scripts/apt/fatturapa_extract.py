@@ -7,7 +7,7 @@ literal-decimal handling, and openssl P7M payload unwrapping
 (content extraction only, no trust claim). XSD validation stays
 in fatturapa_xsd.py and SdI receipt correlation in
 sdi_receipts.py; xml_first_info orchestration stays in
-pec_organizer.py for now. pec_organizer re-exports these names.
+xml_ingest.py (slice 6a). pec_organizer re-exports these names.
 Patch seam note: constants (XML_MAX_*, INVOICE_MAX_PER_BODY) are read
 from THIS module's globals; patch fatturapa_extract.XML_MAX_ELEMENTS
 (not org.XML_MAX_ELEMENTS) to raise caps in tests.
