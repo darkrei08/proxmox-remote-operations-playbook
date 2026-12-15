@@ -167,9 +167,11 @@ carries, after the flat fields and `bodies_structured`, one section
 per party and per body (never merged): document header, divisa,
 causale, lines, VAT summary, totale, payments, stamp duty, linked
 documents and attachment references. The contract is no-loss for
-structured values: every non-None scalar of the FIN-04 model appears
-verbatim (test sweep), and absent values omit their segment instead
-of printing a placeholder. The `xsd_status`/`xsd_schema` lines stay
+structured values: every non-None string scalar of the FIN-04 model
+appears verbatim (test sweep; `schema_version` and the per-body
+`truncated` flag are model metadata and are not rendered), and
+absent values omit their segment, except VAT/linked rows which
+print `-` for a missing component. The `xsd_status`/`xsd_schema` lines stay
 immediately after the flat-fields block, before these sections.
 
 Unicode limit: the renderer encodes cp1252 with replacement, so
