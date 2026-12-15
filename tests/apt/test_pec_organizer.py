@@ -1400,7 +1400,7 @@ class RecoveryInterruptionTest(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as td:
                 f, payload, store = self._setup(td, data, "fattura.xml")
-                with mock.patch.object(org, "render_pdf_derivative",
+                with mock.patch.object(org.xml_ingest, "render_pdf_derivative",
                                        side_effect=RuntimeError("crash")):
                     with self.assertRaises(RuntimeError):
                         self._env_post(srv, f, payload, store)

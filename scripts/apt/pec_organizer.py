@@ -69,6 +69,10 @@ _PAYLOAD_SPEC = importlib.util.spec_from_file_location(
     "pec_payload", HERE / "pec_payload.py")
 pec_payload = importlib.util.module_from_spec(_PAYLOAD_SPEC)
 _PAYLOAD_SPEC.loader.exec_module(pec_payload)
+_XMLINGEST_SPEC = importlib.util.spec_from_file_location(
+    "xml_ingest", HERE / "xml_ingest.py")
+xml_ingest = importlib.util.module_from_spec(_XMLINGEST_SPEC)
+_XMLINGEST_SPEC.loader.exec_module(xml_ingest)
 
 
 # --- generic document classification (operator direction 2026-12-12):
@@ -183,115 +187,9 @@ render_pdf_derivative = invoice_derivative.render_pdf_derivative
 _invoice_derivative_lines = invoice_derivative._invoice_derivative_lines
 
 
-def xml_first_info(path=None, *, data=None, name=None):
-    """Preservation + extraction record and deterministic derivative.
-
-    File mode (path) or in-memory mode (data+name, e.g. a PEC
-    attachment blob): identical record and derivative either way.
-    """
-    src_name = name if data is not None else Path(path).name
-    kind, _mime = classify_document(src_name)
-    if data is None:
-        # Single snapshot: size, hash, extraction and preservation
-        # all consume these exact bytes, never a second read.
-        data = Path(path).read_bytes()
-    size = len(data)
-    info = {
-        "kind": kind,
-        "derivative_filename": Path(src_name).stem + ".pdf",
-        "size": size,
-        "data": data,
-    }
-    if kind == "signed-xml":
-        info["signature"] = SIGNATURE_UNVERIFIED
-    if size > fatturapa_extract.XML_MAX_BYTES:
-        info["sha256"] = hashlib.sha256(data).hexdigest()
-        fields = {"error": f"xml_too_large: {size} > {fatturapa_extract.XML_MAX_BYTES} bytes"}
-    else:
-        info["sha256"] = hashlib.sha256(data).hexdigest()
-        try:
-            xml_data = extract_p7m_payload(data) if kind == "signed-xml" else data
-            fields = extract_xml_fields(xml_data)
-            # FIN-03: advisory XSD record only; fields/preservation above
-            # already stand (simplified extraction: FIN-05).
-            if fields.get("root") in ("FatturaElettronica", "FatturaElettronicaSemplificata"):
-                root_el = _parse_xml(xml_data)
-                tag = root_el.tag if isinstance(root_el.tag, str) else ""
-                ns = tag[1:].split("}", 1)[0] if tag.startswith("{") else ""
-                local = _local(tag)
-                try:
-                    info["xsd"] = fatturapa_xsd.validate_fatturapa_xsd(xml_data, local, ns)
-                except Exception:
-                    info["xsd"] = {"xsd_status": "not_checked", "reason": "validation_error",
-                                   "wellformed": True, "schema_file": None,
-                                   "schema_sha256": None, "errors": []}
-            # FIN-04: structured model on the already-unwrapped bytes
-            # (re-parse only, bounded by the same _parse_xml caps).
-            # Isolated try: a structured-model failure must never clobber
-            # the FIN-02 fields extracted above (mirrors the FIN-03 guard).
-            if fields.get("root") in ("FatturaElettronica", "FatturaElettronicaSemplificata"):
-                try:
-                    info["invoice"] = extract_fatturapa_invoice(xml_data)
-                except Exception:
-                    info["invoice_error"] = "structured_extraction_failed"
-        except Exception as exc:  # recorded in derivative, never silent
-            fields = {"error": _clean(f"{type(exc).__name__}: {exc}", 300)}
-    info["fields"] = fields
-    lines = [
-        "XML-FIRST DERIVATIVE (original preserved separately)",
-        f"source: {_clean(src_name, 200)}",
-        f"sha256: {info['sha256']}",
-        f"kind: {kind}",
-    ]
-    if kind == "signed-xml":
-        lines.append(f"signature: {SIGNATURE_UNVERIFIED}")
-    for key in ("root", "numero", "data", "cedente", "cessionario",
-                "totale_documento", "causale", "tipo_documento",
-                "regime_fiscale", "divisa", "cedente_id_paese",
-                "cedente_id_codice", "cedente_codice_fiscale",
-                "cessionario_id_paese", "cessionario_id_codice",
-                "cessionario_codice_fiscale", "bodies"):
-        if key in fields:
-            lines.append(f"{key}: {fields[key]}")
-    if "xsd" in info:
-        lines.append(f"xsd_status: {_clean(info['xsd'].get('xsd_status'), 64)}")
-        if info["xsd"].get("schema_file"):
-            lines.append(f"xsd_schema: {_clean(info['xsd']['schema_file'], 200)}")
-    if "invoice" in info:
-        lines.append(f"bodies_structured: {len(info['invoice']['bodies'])}")
-        lines.extend(_invoice_derivative_lines(info["invoice"]))
-    if "error" in fields:
-        lines.append(f"error: {fields['error']}")
-    info["derivative_text"] = "\n".join(lines) + "\n"
-    info["derivative_bytes"] = render_pdf_derivative(info["derivative_text"])
-    info["derivative_mime"] = "application/pdf"
-    return info
-
-
-def build_xml_payload(path, *, synthetic=False, info=None):
-    """Payload from a pre-computed xml_first_info (shared with --post)."""
-    payload = build_generic_payload(path, synthetic=synthetic)
-    info = info if info is not None else xml_first_info(path)
-    fields = info["fields"]
-    if fields.get("root") in ("FatturaElettronica", "FatturaElettronicaSemplificata") and fields.get("numero") and fields.get("data"):
-        payload["title"] = f"Fattura {fields['numero']} del {fields['data']}"
-    payload["tags"] = sorted(set(payload["tags"] + ["xml-first"]))
-    payload["xml_first"] = {
-        "original_sha256": info["sha256"],
-        "original_size": info["size"],
-        "derivative_filename": info["derivative_filename"],
-        "fields": fields,
-    }
-    if "xsd" in info:
-        payload["xml_first"]["xsd"] = info["xsd"]
-    if "invoice" in info:
-        payload["xml_first"]["invoice"] = info["invoice"]
-    if info["kind"] == "signed-xml":
-        payload["xml_first"]["signature"] = SIGNATURE_UNVERIFIED
-        payload["xml_first"]["signature_unverified"] = True
-    return payload
-
-
+# Stage 4 slice 6a: XML-first orchestration in xml_ingest.py
+xml_first_info = xml_ingest.xml_first_info
+build_xml_payload = xml_ingest.build_xml_payload
 # Stage 4: preservation/store cluster lives in organizer_store.py;
 # re-exported here so existing call sites and test patching seams
 # (org._write_association, org._preserve_sources, ...) are unchanged.
@@ -308,6 +206,7 @@ _preserve_sources = organizer_store._preserve_sources
 _association_path = organizer_store._association_path
 _read_association = organizer_store._read_association
 _write_association = organizer_store._write_association
+
 
 def _source_kind_for(classify_kind):
     return {"xml": "xml", "signed-xml": "signed_container",

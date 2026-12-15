@@ -203,12 +203,12 @@ class StructuredInvoiceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             f = Path(td) / "IT01234567890_00001.xml"
             f.write_bytes(VALID)
-            orig = org.extract_fatturapa_invoice
-            org.extract_fatturapa_invoice = lambda data: (_ for _ in ()).throw(RuntimeError("boom"))
+            orig = org.xml_ingest.extract_fatturapa_invoice
+            org.xml_ingest.extract_fatturapa_invoice = lambda data: (_ for _ in ()).throw(RuntimeError("boom"))
             try:
                 info = org.xml_first_info(str(f))
             finally:
-                org.extract_fatturapa_invoice = orig
+                org.xml_ingest.extract_fatturapa_invoice = orig
             self.assertEqual(info["fields"]["numero"], "00001")
             self.assertNotIn("invoice", info)
             self.assertEqual(info.get("invoice_error"), "structured_extraction_failed")

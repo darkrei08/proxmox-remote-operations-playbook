@@ -4,8 +4,9 @@ Extracted verbatim from pec_organizer.py: the minimal text-PDF
 renderer (no timestamps/IDs; cp1252 text layer, full Unicode only
 in derivative_text/JSON) and the FIN-06 structured-invoice
 derivative lines. Pure functions of their inputs.
-pec_organizer re-exports these names; xml_first_info (patch seam
-for render_pdf_derivative) stays there.
+pec_organizer re-exports these names; xml_first_info lives in
+xml_ingest.py and resolves render_pdf_derivative there (patch
+org.xml_ingest.render_pdf_derivative to fault the derivative).
 """
 from __future__ import annotations
 
