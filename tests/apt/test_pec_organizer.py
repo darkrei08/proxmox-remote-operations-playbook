@@ -1307,5 +1307,335 @@ class RecoverySnapshotTest(unittest.TestCase):
             self.assertFalse((outside / sha[:2] / sha).exists())
 
 
+class RecoveryInterruptionTest(unittest.TestCase):
+    """QA-01 (#284): deterministic interruption injection at each
+    preservation/upload seam. Every fault is followed by a rerun
+    against the SAME store: original bytes must stay retrievable
+    and hash-identical, no duplicate upload/association may occur,
+    and no filename-based correlation may authorize a PATCH."""
+
+    def _env_post(self, srv, f, payload, store):
+        import os
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        old = os.environ.get("PEC_ORGANIZER_POLL_TIMEOUT_S")
+        os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = "10"
+        try:
+            return org.post_attachments(base, "tok", str(f), payload,
+                                        store_dir=str(store))
+        finally:
+            if old is None:
+                os.environ.pop("PEC_ORGANIZER_POLL_TIMEOUT_S", None)
+            else:
+                os.environ["PEC_ORGANIZER_POLL_TIMEOUT_S"] = old
+
+    def _setup(self, td, data=b"%PDF-1.4 qa01 probe\n", name="fattura.pdf"):
+        td = pathlib.Path(td)
+        f = td / name
+        f.write_bytes(data)
+        return f, org.build_generic_payload(str(f), synthetic=True), td / "store"
+
+    def _stub(self):
+        return AuthoritativeCorrelationTest()._make_stub(task_script=[
+            {"task_id": "t1", "doc_id": 8,
+             "result_data": {"document_id": 8}, "related": [8]}])
+
+    def _assert_original(self, store, data):
+        import hashlib
+        sha = hashlib.sha256(data).hexdigest()
+        self.assertEqual(org._load_preserved(str(store), sha), data)
+        return sha
+
+    def test_interrupt_original_persistence_recovers_on_rerun(self):
+        import tempfile
+        from unittest import mock
+        srv, calls = self._stub()
+        data = b"%PDF-1.4 qa01 probe\n"
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f, payload, store = self._setup(td, data)
+                with mock.patch("os.replace",
+                                side_effect=OSError("crash mid-store")):
+                    first = self._env_post(srv, f, payload, store)
+                rec = first["metadata_patch"][0]
+                self.assertEqual(rec["state"], "preservation_failed")
+                self.assertEqual(calls["post_doc"], 0)
+                leftovers = [p for p in store.rglob("*")
+                             if p.name.startswith(".tmp-")]
+                self.assertEqual(leftovers, [])
+                second = self._env_post(srv, f, payload, store)
+                self._assert_original(store, data)
+        finally:
+            srv.shutdown()
+        self.assertEqual(second["metadata_patch"][0]["state"], "patched")
+        self.assertEqual(calls["post_doc"], 1)
+
+    def test_interrupt_manifest_registration_recovers_on_rerun(self):
+        import tempfile
+        from unittest import mock
+        srv, calls = self._stub()
+        data = b"%PDF-1.4 qa01 probe\n"
+        lib = org._manifest_lib()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f, payload, store = self._setup(td, data)
+                with mock.patch.object(lib.IngestLedger, "register",
+                                       side_effect=RuntimeError("crash")):
+                    with self.assertRaises(RuntimeError):
+                        self._env_post(srv, f, payload, store)
+                self._assert_original(store, data)
+                self.assertEqual(calls["post_doc"], 0)
+                second = self._env_post(srv, f, payload, store)
+                self._assert_original(store, data)
+        finally:
+            srv.shutdown()
+        self.assertEqual(second["metadata_patch"][0]["state"], "patched")
+        self.assertEqual(calls["post_doc"], 1)
+        self.assertEqual([p["id"] for p in calls["patch"]], [8])
+
+    def test_interrupt_derivative_generation_recovers_on_rerun(self):
+        import tempfile
+        from unittest import mock
+        srv, calls = self._stub()
+        data = _mini_fatturapa_xml("QA01")
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f, payload, store = self._setup(td, data, "fattura.xml")
+                with mock.patch.object(org, "render_pdf_derivative",
+                                       side_effect=RuntimeError("crash")):
+                    with self.assertRaises(RuntimeError):
+                        self._env_post(srv, f, payload, store)
+                self._assert_original(store, data)
+                self.assertEqual(calls["post_doc"], 0)
+                second = self._env_post(srv, f, payload, store)
+                self._assert_original(store, data)
+        finally:
+            srv.shutdown()
+        self.assertEqual(second["metadata_patch"][0]["state"], "patched")
+        self.assertEqual(calls["post_doc"], 1)
+
+    def test_interrupt_upload_checkpoint_is_best_effort(self):
+        import tempfile
+        from unittest import mock
+        srv, calls = self._stub()
+        data = b"%PDF-1.4 qa01 probe\n"
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f, payload, store = self._setup(td, data)
+                real_write = org._write_association
+
+                writes = {"doc_none": 0}
+
+                def crashing_checkpoint(store_dir, prec, task_id, document_id):
+                    if document_id is None:
+                        writes["doc_none"] += 1
+                        if writes["doc_none"] == 2:
+                            # 2nd doc-None write = post-POST checkpoint
+                            # (1st is the pre-POST intent, which succeeds)
+                            raise OSError("crash at checkpoint")
+                    return real_write(store_dir, prec, task_id, document_id)
+
+                with mock.patch.object(org, "_write_association",
+                                       crashing_checkpoint):
+                    first = self._env_post(srv, f, payload, store)
+                self.assertEqual(first["metadata_patch"][0]["state"],
+                                 "patched")
+                second = self._env_post(srv, f, payload, store)
+        finally:
+            srv.shutdown()
+        rec = second["metadata_patch"][0]
+        self.assertEqual(rec["state"], "duplicate_preserved")
+        self.assertEqual(rec["document_id"], 8)
+        self.assertEqual(calls["post_doc"], 1)
+        self.assertEqual([p["id"] for p in calls["patch"]], [8])
+
+    def test_interrupt_intent_failure_blocks_post(self):
+        import tempfile
+        from unittest import mock
+        srv, calls = self._stub()
+        data = b"%PDF-1.4 qa01 probe\n"
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f, payload, store = self._setup(td, data)
+                with mock.patch.object(org, "_write_association",
+                                       side_effect=OSError("store down")):
+                    first = self._env_post(srv, f, payload, store)
+                self.assertEqual(first["metadata_patch"][0]["state"],
+                                 "pending_reconciliation")
+                self.assertEqual(calls["post_doc"], 0)
+                second = self._env_post(srv, f, payload, store)
+                self._assert_original(store, data)
+        finally:
+            srv.shutdown()
+        self.assertEqual(second["metadata_patch"][0]["state"], "patched")
+        self.assertEqual(calls["post_doc"], 1)
+        self.assertEqual([p["id"] for p in calls["patch"]], [8])
+
+    def test_intent_only_association_is_explicit_pending(self):
+        import hashlib, tempfile
+        srv, calls = self._stub()
+        data = b"%PDF-1.4 qa01 probe\n"
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f, payload, store = self._setup(td, data)
+                sha = hashlib.sha256(data).hexdigest()
+                precs = org._preserve_sources(str(store), [{
+                    "data": data, "filename": "fattura.pdf",
+                    "mime_type": "application/pdf",
+                    "source_kind": "document", "system": "pec-organizer",
+                    "external_id": f"sha256:{sha}"}], "personal")
+                org._write_association(str(store), precs[0], None, None)
+                out = self._env_post(srv, f, payload, store)
+        finally:
+            srv.shutdown()
+        rec = out["metadata_patch"][0]
+        self.assertEqual(rec["state"], "pending_reconciliation")
+        self.assertIn("intent", rec["error"])
+        self.assertEqual(calls["post_doc"], 0)
+        self.assertEqual(calls["patch"], [])
+
+    def test_corrupt_association_shape_fails_closed(self):
+        import hashlib, tempfile
+        srv, calls = self._stub()
+        data = b"%PDF-1.4 qa01 probe\n"
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f, payload, store = self._setup(td, data)
+                sha = hashlib.sha256(data).hexdigest()
+                precs = org._preserve_sources(str(store), [{
+                    "data": data, "filename": "fattura.pdf",
+                    "mime_type": "application/pdf",
+                    "source_kind": "document", "system": "pec-organizer",
+                    "external_id": f"sha256:{sha}"}], "personal")
+                dest = org._association_path(str(store),
+                                             precs[0]["manifest_digest"])
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text('"corrupt-shape"')
+                out = self._env_post(srv, f, payload, store)
+        finally:
+            srv.shutdown()
+        rec = out["metadata_patch"][0]
+        self.assertEqual(rec["state"], "pending_reconciliation")
+        self.assertEqual(calls["post_doc"], 0)
+        self.assertEqual(calls["patch"], [])
+
+    def test_interrupt_upload_response_lost_no_duplicate_upload(self):
+        import tempfile
+        import urllib.error
+        from unittest import mock
+        srv, calls = self._stub()
+        data = b"%PDF-1.4 qa01 probe\n"
+        real_urlopen = org.urllib.request.urlopen
+
+        def losing_urlopen(req, timeout=None, **kw):
+            resp = real_urlopen(req, timeout=timeout, **kw)
+            if "post_document" in req.full_url:
+                resp.read()
+                resp.close()
+                raise urllib.error.URLError("response lost")
+            return resp
+
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f, payload, store = self._setup(td, data)
+                with mock.patch.object(org.urllib.request, "urlopen",
+                                       losing_urlopen):
+                    with self.assertRaises(urllib.error.URLError):
+                        self._env_post(srv, f, payload, store)
+                self.assertEqual(calls["post_doc"], 1)
+                second = self._env_post(srv, f, payload, store)
+                self._assert_original(store, data)
+        finally:
+            srv.shutdown()
+        rec = second["metadata_patch"][0]
+        self.assertEqual(rec["state"], "pending_reconciliation")
+        self.assertIn("intent", rec["error"])
+        self.assertIsNone(rec.get("document_id"))
+        self.assertEqual(calls["post_doc"], 1)
+        self.assertEqual(calls["patch"], [])
+
+    def test_interrupt_task_polling_resumes_from_checkpoint(self):
+        import tempfile
+        from unittest import mock
+        srv, calls = self._stub()
+        data = b"%PDF-1.4 qa01 probe\n"
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f, payload, store = self._setup(td, data)
+                with mock.patch.object(org, "_task_outcome",
+                                       side_effect=RuntimeError("crash")):
+                    with self.assertRaises(RuntimeError):
+                        self._env_post(srv, f, payload, store)
+                self.assertEqual(calls["post_doc"], 1)
+                second = self._env_post(srv, f, payload, store)
+                self._assert_original(store, data)
+        finally:
+            srv.shutdown()
+        rec = second["metadata_patch"][0]
+        self.assertEqual(rec["state"], "patched")
+        self.assertTrue(rec.get("resumed"))
+        self.assertEqual(rec["document_id"], 8)
+        self.assertEqual(calls["post_doc"], 1)
+        self.assertEqual([p["id"] for p in calls["patch"]], [8])
+
+    def test_interrupt_metadata_patch_resumes_on_rerun(self):
+        import tempfile
+        from unittest import mock
+        srv, calls = self._stub()
+        data = b"%PDF-1.4 qa01 probe\n"
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f, payload, store = self._setup(td, data)
+                with mock.patch.object(org, "apply_metadata",
+                                       side_effect=RuntimeError("crash")):
+                    first = self._env_post(srv, f, payload, store)
+                rec = first["metadata_patch"][0]
+                self.assertEqual(rec["state"], "patch_failed")
+                self.assertEqual(rec["document_id"], 8)
+                second = self._env_post(srv, f, payload, store)
+                self._assert_original(store, data)
+        finally:
+            srv.shutdown()
+        self.assertEqual(second["metadata_patch"][0]["state"], "patched")
+        self.assertEqual(calls["post_doc"], 1)
+        self.assertEqual([p["id"] for p in calls["patch"]], [8])
+
+    def test_interrupt_association_commit_leaves_valid_checkpoint(self):
+        import json as _json
+        import tempfile
+        from unittest import mock
+        srv, calls = self._stub()
+        data = b"%PDF-1.4 qa01 probe\n"
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                f, payload, store = self._setup(td, data)
+                real_write = org._write_association
+
+                def crashing_commit(store_dir, prec, task_id, document_id):
+                    if document_id is not None:
+                        raise OSError("crash at commit")
+                    return real_write(store_dir, prec, task_id, document_id)
+
+                with mock.patch.object(org, "_write_association",
+                                       crashing_commit):
+                    first = self._env_post(srv, f, payload, store)
+                self.assertTrue(first["metadata_patch"][0].get(
+                    "association_error"))
+                files = sorted((store / "associations").glob("*"))
+                self.assertEqual(len(files), 1)
+                on_disk = _json.loads(files[0].read_text())
+                self.assertEqual(on_disk["task_id"], "t1")
+                self.assertIsNone(on_disk["document_id"])
+                second = self._env_post(srv, f, payload, store)
+                final = _json.loads(files[0].read_text())
+        finally:
+            srv.shutdown()
+        rec = second["metadata_patch"][0]
+        self.assertEqual(rec["state"], "patched")
+        self.assertEqual(rec["document_id"], 8)
+        self.assertEqual(final["document_id"], 8)
+        self.assertEqual(calls["post_doc"], 1)
+        self.assertTrue(all(p["id"] == 8 for p in calls["patch"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1202,7 +1202,8 @@ def _read_association(store_dir, manifest_digest):
     try:
         dest = _association_path(store_dir, manifest_digest)
         _refuse_symlink_chain(store_dir, dest)
-        return json.loads(dest.read_text(encoding="utf-8"))
+        payload = json.loads(dest.read_text(encoding="utf-8"))
+        return payload if isinstance(payload, dict) else None
     except Exception:
         return None
 
@@ -1343,7 +1344,26 @@ def post_attachments(base, token, eml_path, payload, *, xml_info=None,
             "QUARANTINE", "DUPLICATE_NOOP", "preservation_failed")
 
     def _upload_item(filename, blob, ctype, prec):
-        task = None if _skip_upload(prec) else _upload(filename, blob, ctype)
+        skip = _skip_upload(prec)
+        if (skip and prec["outcome"] == "DUPLICATE_NOOP" and store_dir
+                and prec.get("manifest_digest")
+                and not _association_path(store_dir,
+                                          prec["manifest_digest"]).exists()):
+            # QA-01: manifest committed but a crash before any upload
+            # attempt (e.g. derivative generation) left no association
+            # file at all: nothing reached Paperless, upload for real.
+            # A present-but-unreadable file fails closed (skip stays).
+            skip = False
+        intent_ok = True
+        if not skip and store_dir and prec and prec.get("manifest_digest"):
+            try:
+                # Pre-POST intent: distinguishes "never attempted" from
+                # "attempted, response lost" (ambiguous, never re-post).
+                # Fail-closed: an unpersistable intent blocks the POST.
+                _write_association(store_dir, prec, None, None)
+            except Exception:
+                intent_ok = False
+        task = None if (skip or not intent_ok) else _upload(filename, blob, ctype)
         # Checkpoint (Track B): record the task id BEFORE polling or
         # patching, so a crash after upload can resume on rerun
         # instead of losing the task->document link.
@@ -1427,11 +1447,12 @@ def post_attachments(base, token, eml_path, payload, *, xml_info=None,
                             "error": prec.get("error", "")})
             continue
         if prec and prec["outcome"] == "DUPLICATE_NOOP":
-            assoc = (_read_association(store_dir, prec.get("manifest_digest"))
-                     if store_dir else None) or {}
+            raw_assoc = (_read_association(store_dir, prec.get("manifest_digest"))
+                         if store_dir else None)
+            assoc = raw_assoc or {}
             rdoc_existing = assoc.get("document_id")
             atask = assoc.get("task_id")
-            if not rdoc_existing and atask:
+            if not rdoc_existing and atask and not isinstance(item.get("task"), str):
                 # Resume: a previous run uploaded (checkpointed task
                 # id) but crashed before linking the document.
                 tstate, rdoc, detail = _task_outcome(
@@ -1454,9 +1475,30 @@ def post_attachments(base, token, eml_path, payload, *, xml_info=None,
                     continue
                 if tstate != "success":
                     record["resume_error"] = detail
-            patched.append({**record, "state": "duplicate_preserved",
-                            "document_id": rdoc_existing})
-            continue
+            if isinstance(item.get("task"), str):
+                # Uploaded this run (QA-01 crash-before-upload recovery):
+                # fall through to the normal authoritative task handling.
+                pass
+            elif raw_assoc is None and not rdoc_existing:
+                # Intent could not be persisted this run: no POST was
+                # attempted (fail-closed in _upload_item).
+                patched.append({**record, "state": "pending_reconciliation",
+                                "error": "association unreadable or upload "
+                                         "intent could not be persisted; "
+                                         "no POST attempted"})
+                continue
+            elif raw_assoc and not rdoc_existing and not atask:
+                # Intent recorded but no task id: remote outcome unknown
+                # (crash after intent or lost response). Explicit state,
+                # never re-post, never filename-match.
+                patched.append({**record, "state": "pending_reconciliation",
+                                "error": "upload intent recorded without "
+                                         "task id; remote outcome unknown"})
+                continue
+            else:
+                patched.append({**record, "state": "duplicate_preserved",
+                                "document_id": rdoc_existing})
+                continue
         task_id = item.get("task") if isinstance(item.get("task"), str) else None
         if task_id:
             record["task_id"] = task_id
