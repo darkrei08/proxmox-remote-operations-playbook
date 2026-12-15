@@ -50,6 +50,17 @@
       "valid_from": "2027-01-11"
     },
     {
+      "kind": "sdi_messaggi",
+      "namespace": "http://www.fatturapa.gov.it/sdi/messaggi/v1.0",
+      "roots": ["RicevutaConsegna", "NotificaScarto", "NotificaMancataConsegna", "NotificaEsito", "AttestazioneTrasmissioneFattura", "NotificaDecorrenzaTermini"],
+      "file": "MessaggiTypes_v1.1.xsd",
+      "url": "https://www.fatturapa.gov.it/export/documenti/messaggi/v1.1/MessaggiTypes_v1.1.xsd",
+      "sha256": "6885c70b10593a42a1278fd4bb90386fa47b6c62a8557b80c71a1a0bf215ea6d",
+      "bytes": 14168,
+      "spec_version": "v1.1",
+      "valid_from": "in_force"
+    },
+    {
       "kind": "xmldsig",
       "file": "xmldsig-core-schema.xsd",
       "url": "http://www.w3.org/TR/2002/REC-xmldsig-core-20020212/xmldsig-core-schema.xsd",
