@@ -312,5 +312,96 @@ class StructuredInvoiceTest(unittest.TestCase):
             self.assertNotIn("invoice", info)
 
 
+class DerivativeRepresentationTest(unittest.TestCase):
+    """FIN-06 (#280): structured invoice sections in the PDF derivative."""
+
+    def _info(self, data):
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "fattura.xml"
+            f.write_bytes(data)
+            return org.xml_first_info(str(f))
+
+    @staticmethod
+    def _scalars(node):
+        if isinstance(node, dict):
+            for v in node.values():
+                yield from DerivativeRepresentationTest._scalars(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from DerivativeRepresentationTest._scalars(v)
+        elif isinstance(node, str):
+            yield node
+
+    def test_rich_ordinary_no_loss_sweep(self):
+        info = self._info(VALID)
+        text = info["derivative_text"]
+        for needle in ("Servizio A", "Servizio B", "22.00", "N6.4", "N2.1",
+                       "100.00", "0.10", "122.00", "MP05", "2026-12-31",
+                       "2.00", "bollo_virtuale=SI", "all.xlsx",
+                       "Allegato synthetic", "EUR", "ORD-1", "2026-11-01",
+                       "supplier: ACME Synthetic SRL",
+                       "supplier_id: IT01234567890",
+                       "customer: Cliente Synthetic SPA",
+                       "customer_id: IT09876543210",
+                       "body 0: TD01 00001 del 2026-12-01",
+                       "divisa: EUR", "totale_documento: 122.00"):
+            self.assertIn(needle, text)
+        # Real no-loss proof: every non-None string scalar of the model
+        # (values, not keys) appears verbatim in the derivative text.
+        for scalar in self._scalars(info["invoice"]):
+            self.assertIn(scalar, text, scalar)
+        self.assertNotIn("None", text)
+
+    def test_multi_body_never_merged(self):
+        def body(numero, desc, causale):
+            return ("<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
+                    f"<TipoDocumento>TD01</TipoDocumento><Numero>{numero}</Numero>"
+                    f"<Data>2026-12-01</Data><Causale>{causale}</Causale>"
+                    "</DatiGeneraliDocumento></DatiGenerali>"
+                    "<DatiBeniServizi><DettaglioLinee><NumeroLinea>1</NumeroLinea>"
+                    f"<Descrizione>{desc}</Descrizione><PrezzoTotale>10.00</PrezzoTotale>"
+                    "</DettaglioLinee></DatiBeniServizi></FatturaElettronicaBody>")
+        xml = ("<FatturaElettronica>" + HEADER + body("00001", "Primo corpo", "Causale uno")
+               + body("00002", "Secondo corpo", "Causale due")
+               + "</FatturaElettronica>").encode()
+        text = self._info(xml)["derivative_text"]
+        for needle in ("body 0:", "body 1:", "00001", "00002", "Primo corpo",
+                       "Secondo corpo", "Causale uno", "Causale due"):
+            self.assertIn(needle, text)
+        self.assertNotIn("None", text)
+
+    def test_simplified_derivative(self):
+        text = self._info(SIMPLIFIED)["derivative_text"]
+        self.assertIn("supplier: ACME Simplified SRL", text)
+        self.assertIn("customer: Cliente Simplified SPA", text)
+        self.assertIn("Servizio semplificato", text)
+        self.assertIn("100.00", text)
+        self.assertIn("22.00", text)
+        self.assertIn("simpl.pdf", text)
+        self.assertNotIn("None", text)
+
+    def test_determinism_and_xsd_line(self):
+        first = self._info(VALID)
+        second = self._info(VALID)
+        self.assertEqual(first["derivative_bytes"], second["derivative_bytes"])
+        self.assertEqual(first["derivative_text"], second["derivative_text"])
+        status = first["xsd"]["xsd_status"]
+        self.assertIn(f"xsd_status: {status}", first["derivative_text"])
+        if first["xsd"].get("schema_file"):
+            self.assertIn(f"xsd_schema: {first['xsd']['schema_file']}",
+                          first["derivative_text"])
+
+    def test_unicode_limit_pinned(self):
+        # cp1252 has no U+2192: derivative_text keeps it, the PDF text
+        # layer replaces it (documented limit, FIN-06 audit note).
+        data = VALID.replace(b"Servizio A", "Servizio \u2192 A".encode())
+        info = self._info(data)
+        self.assertIn("\u2192", info["derivative_text"])
+        self.assertNotIn("\u2192".encode(), info["derivative_bytes"])
+        self.assertIn(b"Servizio ? A", info["derivative_bytes"])
+        # Full fidelity survives in the structured JSON payload.
+        self.assertIn("\u2192", info["invoice"]["bodies"][0]["lines"][0]["descrizione"])
+
+
 if __name__ == "__main__":
     unittest.main()

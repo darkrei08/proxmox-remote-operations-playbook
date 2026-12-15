@@ -157,3 +157,24 @@ invented): no `Causale`, no `ImportoTotaleDocumento`/`TotaleDocumento`
 `imponibile` stays `None`. Simplified `DatiFatturaRettificata`
 (`NumeroFR`/`DataFR`) is not mapped into `linked_documents`.
 `Allegati` are references only (`NomeAttachment`/`DescrizioneAttachment`); payloads are never decoded.
+
+## FIN-06 PDF representation note
+
+The PDF derivative reuses the existing deterministic
+`render_pdf_derivative` (92-column wrap, paginated, no timestamps);
+no new PDF engine or dependency was added. `derivative_text` now
+carries, after the flat fields and `bodies_structured`, one section
+per party and per body (never merged): document header, divisa,
+causale, lines, VAT summary, totale, payments, stamp duty, linked
+documents and attachment references. The contract is no-loss for
+structured values: every non-None scalar of the FIN-04 model appears
+verbatim (test sweep), and absent values omit their segment instead
+of printing a placeholder. The `xsd_status`/`xsd_schema` lines stay
+immediately after the flat-fields block, before these sections.
+
+Unicode limit: the renderer encodes cp1252 with replacement, so
+non-WinAnsi characters (e.g. U+2192) become `?` in the PDF text
+layer while `derivative_text` and the `xml_first.invoice` JSON
+payload retain full Unicode. Full fidelity lives in that JSON, not
+in the PDF. As before, the derivative is not authoritative: the
+preserved original XML (sha256 in the header) is.
