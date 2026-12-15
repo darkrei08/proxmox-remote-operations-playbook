@@ -78,6 +78,7 @@ guessed. Obligation codes: M modification, D distribution, N network use, A attr
 | temporalio/temporal v1.32.3 2026-12 | MIT | yes | ADOPTABLE: PERM | PERM |
 | restic/restic v0.20.0 2026-11 | BSD-2-Clause | yes | ADOPTABLE: PERM | PERM |
 | Agenzia delle Entrate FatturaPA XSD pins (VFPR12 v1.2.3/v1.2.4, VFSM10 v1.0.2/v1.0.3; FIN-03 #274) | UNCLEAR (no licence header in XSDs) | no | **NOT VENDORED**: pin URL+SHA-256 in `scripts/apt/fatturapa_schemas.json`, fetch-at-build into gitignored cache via `fetch_fatturapa_schemas.py` | Settle: AdE written reuse terms; until then no redistribution |
+| Agenzia delle Entrate SdI MessaggiTypes XSD pin (MessaggiTypes_v1.1.xsd; FIN-07 #282) | UNCLEAR (no licence header in XSD) | no | **NOT VENDORED**: pin URL+SHA-256 in `scripts/apt/fatturapa_schemas.json`, fetch-at-build into gitignored cache via `fetch_fatturapa_schemas.py` | Settle: AdE written reuse terms; until then no redistribution |
 
 ## Model weights (reviewed independently of code)
 
