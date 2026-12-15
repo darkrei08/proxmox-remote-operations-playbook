@@ -154,7 +154,7 @@ def _key(value):
     """Normalised correlation key: non-empty string form, else None (never matches)."""
     if value is None:
         return None
-    text = value if isinstance(value, str) else str(value)
+    text = (value if isinstance(value, str) else str(value)).strip()
     return text or None
 
 
