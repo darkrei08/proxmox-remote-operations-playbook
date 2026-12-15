@@ -134,3 +134,26 @@ files keep first-body Numero/Data/TotaleDocumento/Causale for backward
 compat but now carry an explicit `bodies` count (>1) in fields and
 derivative text, so later bodies are visible rather than silently
 dropped. Non-FatturaElettronica roots still return only `root`.
+
+## FIN-05 format matrix note
+
+Verified against the pinned XSDs fetched into the gitignored cache
+(`Schema_VFPR12_v1.2.3.xsd`, `Schema_VFSM10v_1.0.2.xsd`); extraction
+paths are namespace-agnostic anchored local names.
+
+| Format | Root / dispatch | Flat + structured extraction |
+|---|---|---|
+| Ordinary FPR12/FPA12 | `FatturaElettronica`, `FormatoTrasmissioneType` = FPA12/FPR12 | Full: `TipoDocumentoType` TD01-TD06, TD16-TD29 (incl. TD04/TD17/TD19 tested), `RegimeFiscaleType` RF01/RF02/RF04-RF20 (incl. RF19 tested); per-body lines/VAT/payments/stamp/linked/attachments unchanged |
+| Simplified FSM10 | `FatturaElettronicaSemplificata` (`versione="FSM10"`), `TipoDocumentoType` = TD07/TD08/TD09 only | Same flat keys where elements exist (`numero`/`data`/`tipo_documento`/`divisa`, parties, `regime_fiscale`); simplified parties are direct (`CedentePrestatore` ids/name/`RegimeFiscale`) and under `IdentificativiFiscali`/`AltriDatiIdentificativi` (customer) - no `DatiAnagrafici`/`Anagrafica` |
+| P7M (ordinary or simplified) | `openssl -noverify` unwrap only | Same flat + structured model on unwrapped bytes; signature stays `SIGNATURE_UNVERIFIED`, no trust claim |
+
+Honest gaps (simplified schema has no such elements, so nothing is
+invented): no `Causale`, no `ImportoTotaleDocumento`/`TotaleDocumento`
+(structured `totale_documento` is `None`), no `DatiPagamento`,
+`DatiBollo`, `DettaglioLinee`, or `DatiRiepilogo`. Simplified
+`DatiBeniServizi` (`Descrizione`/`Importo`/`DatiIVA{Imposta,Aliquota}`/
+`Natura`) maps onto the same model: `Importo` -> `prezzo_totale`,
+`DatiIVA/Aliquota` -> `aliquota_iva`, `Imposta` -> `imposta`,
+`imponibile` stays `None`. Simplified `DatiFatturaRettificata`
+(`NumeroFR`/`DataFR`) is not mapped into `linked_documents`.
+`Allegati` are references only (`NomeAttachment`/`DescrizioneAttachment`); payloads are never decoded.
