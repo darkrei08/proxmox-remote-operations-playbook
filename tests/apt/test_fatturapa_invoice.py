@@ -224,13 +224,15 @@ class StructuredInvoiceTest(unittest.TestCase):
                 "</DatiBeniServizi></FatturaElettronicaBody>")
         xml = ("<FatturaElettronica>" + body + "</FatturaElettronica>").encode()
         # Default XML_MAX_ELEMENTS=500 binds first; raise it to reach the
-        # per-body 500-entry cap this test exercises.
-        old = org.XML_MAX_ELEMENTS
-        org.XML_MAX_ELEMENTS = 100000
+        # per-body 500-entry cap this test exercises. Stage-4 seam: the
+        # constant now lives in fatturapa_extract (org re-exports a copy),
+        # so patch the defining module.
+        old = org.fatturapa_extract.XML_MAX_ELEMENTS
+        org.fatturapa_extract.XML_MAX_ELEMENTS = 100000
         try:
             b = org.extract_fatturapa_invoice(xml)["bodies"][0]
         finally:
-            org.XML_MAX_ELEMENTS = old
+            org.fatturapa_extract.XML_MAX_ELEMENTS = old
         self.assertEqual(len(b["lines"]), 500)
         self.assertEqual(b.get("truncated"), True)
 
