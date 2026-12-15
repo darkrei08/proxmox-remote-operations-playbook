@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "pack_id": "apt-document-intelligence@1",
+  "tenant_boundary_class": "institutional",
+  "compatibility": {
+    "paperless": "3.5.1",
+    "core": ">=0.1"
+  },
+  "document_types": [
+    {
+      "name": "PecMessage",
+      "match": "pec",
+      "custom_fields": [
+        "administrative_id"
+      ]
+    },
+    {
+      "name": "AdministrativeDossier",
+      "match": "dossier",
+      "custom_fields": [
+        "administrative_id",
+        "entity_code"
+      ]
+    }
+  ],
+  "tags": [
+    "apt",
+    "pec",
+    "suap",
+    "scia",
+    "dossier"
+  ],
+  "custom_fields": [
+    {
+      "name": "administrative_id",
+      "data_type": "string"
+    },
+    {
+      "name": "entity_code",
+      "data_type": "string"
+    }
+  ],
+  "classification_rules": [
+    {
+      "name": "pec-rule",
+      "document_type": "PecMessage",
+      "tags": [
+        "apt",
+        "pec"
+      ],
+      "match": "pec"
+    },
+    {
+      "name": "dossier-rule",
+      "document_type": "AdministrativeDossier",
+      "tags": [
+        "apt",
+        "dossier"
+      ],
+      "match": "dossier"
+    }
+  ],
+  "extraction_schemas": [
+    {
+      "name": "pec-envelope",
+      "document_type": "PecMessage",
+      "fields": [
+        "message_id",
+        "subject",
+        "attachments"
+      ]
+    },
+    {
+      "name": "administrative-ids",
+      "document_type": "AdministrativeDossier",
+      "fields": [
+        "administrative_id",
+        "entity_code"
+      ]
+    }
+  ],
+  "storage_roles": {
+    "originals": "archive",
+    "source_drop": "source-drop",
+    "export_destination": "export"
+  },
+  "metadata_fields": {
+    "administrative_id": {
+      "owner": "apt-pack",
+      "source": "administrative-ids.administrative_id"
+    },
+    "entity_code": {
+      "owner": "apt-pack",
+      "source": "administrative-ids.entity_code"
+    }
+  },
+  "workflows": [
+    {
+      "name": "dossier-assembly",
+      "steps": [
+        "ingest-pec",
+        "extract-ids",
+        "resolve-entities",
+        "assemble-dossier",
+        "export"
+      ]
+    }
+  ]
+}
