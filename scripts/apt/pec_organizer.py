@@ -45,6 +45,7 @@ import sys
 import tempfile
 import urllib.request
 import xml.etree.ElementTree as ET
+from decimal import Decimal, InvalidOperation
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
@@ -526,6 +527,170 @@ def extract_xml_fields(data):
     return fields
 
 
+INVOICE_MAX_PER_BODY = 500  # lines/vat_summary/payments cap per body (FIN-04)
+
+
+def _decimal_or_none(text):
+    """Original (cleaned) text validated as exact Decimal; malformed -> None.
+
+    The literal string is preserved ("001.00" stays "001.00"); Decimal
+    is only the validator, never a float or arithmetic path (#276).
+    """
+    if text is None:
+        return None
+    try:
+        value = Decimal(text)
+    except (InvalidOperation, ValueError):
+        return None
+    return text if value.is_finite() else None
+
+
+def _path_elements(root, *path_locals):
+    """All elements at an anchored direct-children path (like _path_text)."""
+    current = [root]
+    for name in path_locals:
+        current = [cand for node in current for cand in list(node)
+                   if _local(cand.tag) == name]
+        if not current:
+            return []
+    return current
+
+
+def _first_path_text(node, *paths):
+    for path in paths:
+        value = _path_text(node, *path)
+        if value:
+            return value
+    return None
+
+
+def extract_fatturapa_invoice(data):
+    """Versioned (schema_version 1) structured FatturaPA model, per body.
+
+    Additive to the FIN-02 flat fields (unchanged, omit-when-empty);
+    here missing elements are explicit None inside structured records.
+    Missing is not zero: no totals are invented or reconciled, and
+    money/quantity/aliquota values are exact Decimal strings (never
+    float, no arithmetic beyond parsing; a present-but-malformed
+    numeric becomes None -- extraction never raises on field content,
+    only _parse_xml raises on malformed XML). Each FatturaElettronicaBody
+    is extracted independently with paths anchored at that body: no
+    cross-body merge (closes the FIN-02 review note for this path; the
+    flat path keeps its first-non-empty legacy semantics).
+
+    Paths follow Schema_VFPR12 (verified against the pinned XSD):
+    lines carry AliquotaIVA/Natura directly, the total is
+    ImportoTotaleDocumento, payments are DatiPagamento/DettaglioPagamento,
+    linked documents are DatiFattureCollegate (IdDocumento/Data), and
+    Allegati sits directly under the body (DescrizioneAttachment).
+    The prompt-era names (DatiIVA/*, TotaleDocumento, DatiPagamento
+    direct, DocumentiCorrelati/Riferimento*, Descrizione) remain only
+    as fallbacks. Lines/vat_summary/payments are capped per body at
+    INVOICE_MAX_PER_BODY with an explicit body-level "truncated": True.
+    Attachment references only; payloads are never decoded.
+    """
+    root = _parse_xml(data)
+    root_name = _local(root.tag)
+    if root_name != "FatturaElettronica":
+        return {"schema_version": 1, "root": root_name, "bodies": []}
+    header = ("FatturaElettronicaHeader",)
+    ced = header + ("CedentePrestatore", "DatiAnagrafici")
+    ces = header + ("CessionarioCommittente", "DatiAnagrafici")
+
+    def _party(path, with_regime):
+        party = {
+            "name": _anagrafica_name(root, path),
+            "id_paese": _path_text(root, *(path + ("IdFiscaleIVA", "IdPaese"))),
+            "id_codice": _path_text(root, *(path + ("IdFiscaleIVA", "IdCodice"))),
+            "codice_fiscale": _path_text(root, *(path + ("CodiceFiscale",))),
+        }
+        if with_regime:
+            party["regime_fiscale"] = _path_text(root, *(path + ("RegimeFiscale",)))
+        return party
+
+    bodies = []
+    body_els = [c for c in list(root) if _local(c.tag) == "FatturaElettronicaBody"]
+    for index, body in enumerate(body_els):
+        doc = ("DatiGenerali", "DatiGeneraliDocumento")
+        bollo = _path_text(body, *(doc + ("DatiBollo", "ImportoBollo")))
+        bollo_el = _path_elements(body, *(doc + ("DatiBollo",)))
+        lines, vat, payments = [], [], []
+        for el in _path_elements(body, "DatiBeniServizi", "DettaglioLinee"):
+            lines.append({
+                "numero_linea": _path_text(el, "NumeroLinea"),
+                "descrizione": _path_text(el, "Descrizione"),
+                "quantita": _decimal_or_none(_path_text(el, "Quantita")),
+                "prezzo_unitario": _decimal_or_none(_path_text(el, "PrezzoUnitario")),
+                "prezzo_totale": _decimal_or_none(_path_text(el, "PrezzoTotale")),
+                "aliquota_iva": _decimal_or_none(_first_path_text(
+                    el, ("AliquotaIVA",), ("DatiIVA", "AliquotaIVA"))),
+                "natura": _first_path_text(el, ("Natura",), ("DatiIVA", "Natura")),
+            })
+        for el in _path_elements(body, "DatiBeniServizi", "DatiRiepilogo"):
+            vat.append({
+                "aliquota_iva": _decimal_or_none(_path_text(el, "AliquotaIVA")),
+                "natura": _path_text(el, "Natura"),
+                "imponibile": _decimal_or_none(_path_text(el, "ImponibileImporto")),
+                "imposta": _decimal_or_none(_path_text(el, "Imposta")),
+            })
+        pay_els = (_path_elements(body, "DatiPagamento", "DettaglioPagamento")
+                   or _path_elements(body, "DatiPagamento"))
+        for el in pay_els:
+            payments.append({
+                "modalita": _path_text(el, "ModalitaPagamento"),
+                "data_scadenza": _path_text(el, "DataScadenzaPagamento"),
+                "importo_pagamento": _decimal_or_none(_path_text(el, "ImportoPagamento")),
+            })
+        linked_els = (_path_elements(body, "DatiGenerali", "DatiFattureCollegate")
+                      or _path_elements(body, "DatiGenerali", "DocumentiCorrelati"))
+        linked = [{
+            "tipo_documento": _path_text(el, "TipoDocumento"),
+            "riferimento_numero": _first_path_text(el, ("RiferimentoNumero",), ("IdDocumento",)),
+            "riferimento_data": _first_path_text(el, ("RiferimentoData",), ("Data",)),
+        } for el in linked_els]
+        attachments = [{
+            "nome_attachment": _path_text(el, "NomeAttachment"),
+            "descrizione": _first_path_text(el, ("DescrizioneAttachment",), ("Descrizione",)),
+        } for el in _path_elements(body, "Allegati")]
+        record = {
+            "index": index,
+            "document": {
+                "tipo_documento": _path_text(body, *(doc + ("TipoDocumento",))),
+                "divisa": _path_text(body, *(doc + ("Divisa",))),
+                "numero": _path_text(body, *(doc + ("Numero",))),
+                "data": _path_text(body, *(doc + ("Data",))),
+                "causale": _path_text(body, *(doc + ("Causale",))),
+            },
+            "lines": lines,
+            "vat_summary": vat,
+            "totale_documento": _decimal_or_none(_first_path_text(
+                body, doc + ("ImportoTotaleDocumento",), doc + ("TotaleDocumento",))),
+            "payments": payments,
+            "stamp_duty": ({"importo_bollo": _decimal_or_none(bollo),
+                            "bollo_virtuale": _path_text(body, *(doc + ("DatiBollo", "BolloVirtuale")))}
+                           if bollo_el else None),
+            "linked_documents": linked,
+            "attachments": attachments,
+        }
+        truncated = False
+        for key in ("lines", "vat_summary", "payments"):
+            if len(record[key]) > INVOICE_MAX_PER_BODY:
+                record[key] = record[key][:INVOICE_MAX_PER_BODY]
+                truncated = True
+        if truncated:
+            record["truncated"] = True
+        bodies.append(record)
+    return {
+        "schema_version": 1,
+        "root": root_name,
+        "parties": {
+            "supplier": _party(ced, True),
+            "customer": _party(ces, False),
+        },
+        "bodies": bodies,
+    }
+
+
 SIGNATURE_UNVERIFIED = "UNVERIFIED (content extraction only, openssl -noverify; no trust claim)"
 
 
@@ -648,6 +813,15 @@ def xml_first_info(path=None, *, data=None, name=None):
                     info["xsd"] = {"xsd_status": "not_checked", "reason": "validation_error",
                                    "wellformed": True, "schema_file": None,
                                    "schema_sha256": None, "errors": []}
+            # FIN-04: structured model on the already-unwrapped bytes
+            # (re-parse only, bounded by the same _parse_xml caps).
+            # Isolated try: a structured-model failure must never clobber
+            # the FIN-02 fields extracted above (mirrors the FIN-03 guard).
+            if fields.get("root") == "FatturaElettronica":
+                try:
+                    info["invoice"] = extract_fatturapa_invoice(xml_data)
+                except Exception:
+                    info["invoice_error"] = "structured_extraction_failed"
         except Exception as exc:  # recorded in derivative, never silent
             fields = {"error": _clean(f"{type(exc).__name__}: {exc}", 300)}
     info["fields"] = fields
@@ -671,6 +845,8 @@ def xml_first_info(path=None, *, data=None, name=None):
         lines.append(f"xsd_status: {_clean(info['xsd'].get('xsd_status'), 64)}")
         if info["xsd"].get("schema_file"):
             lines.append(f"xsd_schema: {_clean(info['xsd']['schema_file'], 200)}")
+    if "invoice" in info:
+        lines.append(f"bodies_structured: {len(info['invoice']['bodies'])}")
     if "error" in fields:
         lines.append(f"error: {fields['error']}")
     info["derivative_text"] = "\n".join(lines) + "\n"
@@ -695,6 +871,8 @@ def build_xml_payload(path, *, synthetic=False, info=None):
     }
     if "xsd" in info:
         payload["xml_first"]["xsd"] = info["xsd"]
+    if "invoice" in info:
+        payload["xml_first"]["invoice"] = info["invoice"]
     if info["kind"] == "signed-xml":
         payload["xml_first"]["signature"] = SIGNATURE_UNVERIFIED
         payload["xml_first"]["signature_unverified"] = True

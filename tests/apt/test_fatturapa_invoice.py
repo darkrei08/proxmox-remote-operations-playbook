@@ -1,0 +1,208 @@
+"""FIN-04 (#276): versioned per-body structured FatturaPA invoice model."""
+import importlib.util
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+APT = ROOT / "scripts" / "apt"
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+org = load("pec_organizer_fin04", APT / "pec_organizer.py")
+
+HEADER = ("<FatturaElettronicaHeader>"
+          "<CedentePrestatore><DatiAnagrafici>"
+          "<IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>01234567890</IdCodice></IdFiscaleIVA>"
+          "<CodiceFiscale>01234567890</CodiceFiscale>"
+          "<Anagrafica><Denominazione>ACME Synthetic SRL</Denominazione></Anagrafica>"
+          "<RegimeFiscale>RF01</RegimeFiscale></DatiAnagrafici></CedentePrestatore>"
+          "<CessionarioCommittente><DatiAnagrafici>"
+          "<IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>09876543210</IdCodice></IdFiscaleIVA>"
+          "<CodiceFiscale>09876543210</CodiceFiscale>"
+          "<Anagrafica><Denominazione>Cliente Synthetic SPA</Denominazione></Anagrafica>"
+          "</DatiAnagrafici></CessionarioCommittente></FatturaElettronicaHeader>")
+
+BODY1 = ("<FatturaElettronicaBody>"
+         "<DatiGenerali><DatiGeneraliDocumento>"
+         "<TipoDocumento>TD01</TipoDocumento><Divisa>EUR</Divisa>"
+         "<Numero>00001</Numero><Data>2026-12-01</Data>"
+         "<DatiBollo><BolloVirtuale>SI</BolloVirtuale><ImportoBollo>2.00</ImportoBollo></DatiBollo>"
+         "<ImportoTotaleDocumento>122.00</ImportoTotaleDocumento>"
+         "<Causale>Vendita synthetic</Causale>"
+         "</DatiGeneraliDocumento>"
+         "<DatiFattureCollegate><IdDocumento>ORD-1</IdDocumento><Data>2026-11-01</Data></DatiFattureCollegate>"
+         "</DatiGenerali>"
+         "<DatiBeniServizi>"
+         "<DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>Servizio A</Descrizione>"
+         "<Quantita>1.00</Quantita><PrezzoUnitario>100.00</PrezzoUnitario>"
+         "<PrezzoTotale>100.00</PrezzoTotale>"
+         "<AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>"
+         "<DettaglioLinee><NumeroLinea>2</NumeroLinea><Descrizione>Servizio B</Descrizione>"
+         "<PrezzoUnitario>1.10</PrezzoUnitario><PrezzoTotale>0.10</PrezzoTotale>"
+         "<AliquotaIVA>22.00</AliquotaIVA><Natura>N6.4</Natura></DettaglioLinee>"
+         "<DatiRiepilogo><AliquotaIVA>22.00</AliquotaIVA>"
+         "<ImponibileImporto>100.00</ImponibileImporto><Imposta>22.00</Imposta></DatiRiepilogo>"
+         "<DatiRiepilogo><AliquotaIVA>0.00</AliquotaIVA><Natura>N2.1</Natura>"
+         "<ImponibileImporto>0.10</ImponibileImporto><Imposta>0.00</Imposta></DatiRiepilogo>"
+         "</DatiBeniServizi>"
+         "<DatiPagamento><DettaglioPagamento>"
+         "<ModalitaPagamento>MP05</ModalitaPagamento>"
+         "<DataScadenzaPagamento>2026-12-31</DataScadenzaPagamento>"
+         "<ImportoPagamento>122.00</ImportoPagamento>"
+         "</DettaglioPagamento></DatiPagamento>"
+         "<Allegati><NomeAttachment>all.xlsx</NomeAttachment>"
+         "<DescrizioneAttachment>Allegato synthetic</DescrizioneAttachment></Allegati>"
+         "</FatturaElettronicaBody>")
+
+VALID = ("<FatturaElettronica>" + HEADER + BODY1 + "</FatturaElettronica>").encode()
+
+
+class StructuredInvoiceTest(unittest.TestCase):
+    def test_valid_td01_exact(self):
+        inv = org.extract_fatturapa_invoice(VALID)
+        self.assertEqual(inv["schema_version"], 1)
+        self.assertEqual(inv["root"], "FatturaElettronica")
+        self.assertEqual(inv["parties"], {
+            "supplier": {"name": "ACME Synthetic SRL", "id_paese": "IT",
+                         "id_codice": "01234567890", "codice_fiscale": "01234567890",
+                         "regime_fiscale": "RF01"},
+            "customer": {"name": "Cliente Synthetic SPA", "id_paese": "IT",
+                         "id_codice": "09876543210", "codice_fiscale": "09876543210"},
+        })
+        self.assertEqual(len(inv["bodies"]), 1)
+        b = inv["bodies"][0]
+        self.assertEqual(b["index"], 0)
+        self.assertNotIn("truncated", b)
+        self.assertEqual(b["document"], {
+            "tipo_documento": "TD01", "divisa": "EUR", "numero": "00001",
+            "data": "2026-12-01", "causale": "Vendita synthetic"})
+        self.assertEqual(b["lines"][0], {
+            "numero_linea": "1", "descrizione": "Servizio A", "quantita": "1.00",
+            "prezzo_unitario": "100.00", "prezzo_totale": "100.00",
+            "aliquota_iva": "22.00", "natura": None})
+        self.assertEqual(b["lines"][1]["prezzo_totale"], "0.10")
+        self.assertEqual(b["lines"][1]["natura"], "N6.4")
+        self.assertEqual(b["vat_summary"][0], {
+            "aliquota_iva": "22.00", "natura": None,
+            "imponibile": "100.00", "imposta": "22.00"})
+        self.assertEqual(b["vat_summary"][1]["natura"], "N2.1")
+        self.assertEqual(b["totale_documento"], "122.00")
+        self.assertEqual(b["payments"], [{
+            "modalita": "MP05", "data_scadenza": "2026-12-31",
+            "importo_pagamento": "122.00"}])
+        self.assertEqual(b["stamp_duty"],
+                         {"importo_bollo": "2.00", "bollo_virtuale": "SI"})
+        self.assertEqual(b["linked_documents"], [{
+            "tipo_documento": None, "riferimento_numero": "ORD-1",
+            "riferimento_data": "2026-11-01"}])
+        self.assertEqual(b["attachments"], [{
+            "nome_attachment": "all.xlsx", "descrizione": "Allegato synthetic"}])
+
+    def test_multi_body_independence(self):
+        body1 = ("<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
+                 "<TipoDocumento>TD01</TipoDocumento></DatiGeneraliDocumento></DatiGenerali>"
+                 "</FatturaElettronicaBody>")
+        body2 = ("<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
+                 "<TipoDocumento>TD04</TipoDocumento><Numero>00002</Numero>"
+                 "<Data>2026-12-02</Data></DatiGeneraliDocumento></DatiGenerali>"
+                 "</FatturaElettronicaBody>")
+        xml = ("<FatturaElettronica>" + HEADER + body1 + body2 + "</FatturaElettronica>").encode()
+        inv = org.extract_fatturapa_invoice(xml)
+        self.assertEqual([b["document"]["numero"] for b in inv["bodies"]], [None, "00002"])
+        self.assertEqual([b["document"]["data"] for b in inv["bodies"]], [None, "2026-12-02"])
+        self.assertEqual(inv["bodies"][0]["stamp_duty"], None)
+        self.assertEqual(inv["bodies"][0]["lines"], [])
+
+    def test_missing_vs_zero_and_malformed_numeric(self):
+        body = ("<FatturaElettronicaBody><DatiBeniServizi>"
+                "<DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>X</Descrizione>"
+                "<PrezzoUnitario>abc</PrezzoUnitario><PrezzoTotale>1.10</PrezzoTotale></DettaglioLinee>"
+                "<DettaglioLinee><NumeroLinea>2</NumeroLinea><Descrizione>Y</Descrizione>"
+                "<Quantita>0.00</Quantita><PrezzoUnitario>2.20</PrezzoUnitario>"
+                "<PrezzoTotale>2.20</PrezzoTotale></DettaglioLinee>"
+                "</DatiBeniServizi></FatturaElettronicaBody>")
+        xml = ("<FatturaElettronica>" + body + "</FatturaElettronica>").encode()
+        b = org.extract_fatturapa_invoice(xml)["bodies"][0]
+        self.assertIsNone(b["lines"][0]["quantita"])
+        self.assertIsNone(b["lines"][0]["prezzo_unitario"])  # malformed -> None, no raise
+        self.assertEqual(b["lines"][1]["quantita"], "0.00")
+        self.assertEqual(b["totale_documento"], None)  # no invented total
+        # literal strings only, no float artifacts
+        self.assertEqual([l["prezzo_totale"] for l in b["lines"]], ["1.10", "2.20"])
+
+    def test_decimal_literal_preserved_and_invoice_failure_isolated(self):
+        # Byte-literal decimals: leading zeros survive (Decimal validates only).
+        body = ("<FatturaElettronicaBody><DatiBeniServizi>"
+                "<DettaglioLinee><NumeroLinea>1</NumeroLinea><Descrizione>X</Descrizione>"
+                "<PrezzoTotale>001.00</PrezzoTotale></DettaglioLinee>"
+                "</DatiBeniServizi></FatturaElettronicaBody>")
+        xml = ("<FatturaElettronica>" + body + "</FatturaElettronica>").encode()
+        line = org.extract_fatturapa_invoice(xml)["bodies"][0]["lines"][0]
+        self.assertEqual(line["prezzo_totale"], "001.00")
+        # A structured-extraction failure must not clobber FIN-02 flat fields.
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "IT01234567890_00001.xml"
+            f.write_bytes(VALID)
+            orig = org.extract_fatturapa_invoice
+            org.extract_fatturapa_invoice = lambda data: (_ for _ in ()).throw(RuntimeError("boom"))
+            try:
+                info = org.xml_first_info(str(f))
+            finally:
+                org.extract_fatturapa_invoice = orig
+            self.assertEqual(info["fields"]["numero"], "00001")
+            self.assertNotIn("invoice", info)
+            self.assertEqual(info.get("invoice_error"), "structured_extraction_failed")
+
+    def test_generic_root(self):
+        self.assertEqual(org.extract_fatturapa_invoice(b"<Recipe><N>1</N></Recipe>"),
+                         {"schema_version": 1, "root": "Recipe", "bodies": []})
+
+    def test_cap_truncation_explicit(self):
+        line = ("<DettaglioLinee><NumeroLinea>1</NumeroLinea>"
+                "<Descrizione>X</Descrizione></DettaglioLinee>")
+        body = ("<FatturaElettronicaBody><DatiBeniServizi>" + line * 501 +
+                "</DatiBeniServizi></FatturaElettronicaBody>")
+        xml = ("<FatturaElettronica>" + body + "</FatturaElettronica>").encode()
+        # Default XML_MAX_ELEMENTS=500 binds first; raise it to reach the
+        # per-body 500-entry cap this test exercises.
+        old = org.XML_MAX_ELEMENTS
+        org.XML_MAX_ELEMENTS = 100000
+        try:
+            b = org.extract_fatturapa_invoice(xml)["bodies"][0]
+        finally:
+            org.XML_MAX_ELEMENTS = old
+        self.assertEqual(len(b["lines"]), 500)
+        self.assertEqual(b.get("truncated"), True)
+
+    def test_integration_flat_unchanged(self):
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "IT01234567890_00001.xml"
+            f.write_bytes(VALID)
+            info = org.xml_first_info(str(f))
+            self.assertEqual(info["fields"]["cedente"], "ACME Synthetic SRL")
+            self.assertEqual(info["invoice"]["bodies"][0]["document"]["numero"], "00001")
+            self.assertIn("bodies_structured: 1", info["derivative_text"])
+            payload = org.build_xml_payload(str(f), info=info)
+            self.assertEqual(payload["xml_first"]["invoice"], info["invoice"])
+            self.assertEqual(payload["xml_first"]["fields"]["numero"], "00001")
+            self.assertEqual(payload["xml_first"]["fields"]["tipo_documento"], "TD01")
+
+    def test_generic_root_no_invoice_key(self):
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "r.xml"
+            f.write_text("<Recipe/>")
+            info = org.xml_first_info(str(f))
+            self.assertNotIn("invoice", info)
+
+
+if __name__ == "__main__":
+    unittest.main()
