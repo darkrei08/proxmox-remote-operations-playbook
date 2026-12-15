@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "pack_id": "personal-finance@1",
+  "tenant_boundary_class": "personal",
+  "compatibility": {
+    "paperless": "3.5.1",
+    "core": ">=0.1"
+  },
+  "document_types": [
+    {
+      "name": "Invoice",
+      "match": "invoice",
+      "custom_fields": [
+        "invoice_number",
+        "payment_reference"
+      ]
+    },
+    {
+      "name": "CreditNote",
+      "match": "credit-note",
+      "custom_fields": [
+        "invoice_number"
+      ]
+    }
+  ],
+  "tags": [
+    "finance",
+    "invoice",
+    "credit-note",
+    "sdi-receipt",
+    "payment"
+  ],
+  "custom_fields": [
+    {
+      "name": "invoice_number",
+      "data_type": "string"
+    },
+    {
+      "name": "payment_reference",
+      "data_type": "string"
+    }
+  ],
+  "classification_rules": [
+    {
+      "name": "invoice-rule",
+      "document_type": "Invoice",
+      "tags": [
+        "finance",
+        "invoice"
+      ],
+      "match": "invoice"
+    },
+    {
+      "name": "credit-note-rule",
+      "document_type": "CreditNote",
+      "tags": [
+        "finance",
+        "credit-note"
+      ],
+      "match": "credit-note"
+    }
+  ],
+  "extraction_schemas": [
+    {
+      "name": "fatturapa",
+      "document_type": "Invoice",
+      "fields": [
+        "numero",
+        "data",
+        "totale_documento",
+        "cedente",
+        "cessionario",
+        "payments"
+      ]
+    },
+    {
+      "name": "fatturapa-credit-note",
+      "document_type": "CreditNote",
+      "fields": [
+        "numero",
+        "data",
+        "totale_documento"
+      ]
+    }
+  ],
+  "storage_roles": {
+    "originals": "archive",
+    "source_drop": "source-drop",
+    "export_destination": "export"
+  },
+  "metadata_fields": {
+    "invoice_number": {
+      "owner": "finance-pack",
+      "source": "fatturapa.numero"
+    },
+    "payment_reference": {
+      "owner": "finance-pack",
+      "source": "fatturapa.payments"
+    }
+  },
+  "workflows": [
+    {
+      "name": "human-verification",
+      "steps": [
+        "extract",
+        "correlate-sdi",
+        "human-verify",
+        "export"
+      ]
+    }
+  ]
+}
