@@ -325,6 +325,46 @@ class XmlFirstTest(unittest.TestCase):
         self.assertEqual(fields["numero"], "00042")
         self.assertEqual(fields["cedente"], "REAL SRL")
 
+    def test_simplified_flat_and_title(self):
+        import tempfile
+        # FIN-05: simplified shape per VFSM10 1.0.2 (direct parties).
+        xml = ("<FatturaElettronicaSemplificata versione=\"FSM10\">"
+               "<FatturaElettronicaHeader>"
+               "<CedentePrestatore><IdFiscaleIVA><IdPaese>IT</IdPaese>"
+               "<IdCodice>01234567890</IdCodice></IdFiscaleIVA>"
+               "<CodiceFiscale>01234567890</CodiceFiscale>"
+               "<Denominazione>ACME Simplified SRL</Denominazione>"
+               "<RegimeFiscale>RF19</RegimeFiscale></CedentePrestatore>"
+               "<CessionarioCommittente><IdentificativiFiscali>"
+               "<IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>09876543210</IdCodice></IdFiscaleIVA>"
+               "</IdentificativiFiscali><AltriDatiIdentificativi>"
+               "<Denominazione>Cliente Simplified SPA</Denominazione>"
+               "</AltriDatiIdentificativi></CessionarioCommittente>"
+               "</FatturaElettronicaHeader>"
+               "<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
+               "<TipoDocumento>TD07</TipoDocumento><Divisa>EUR</Divisa>"
+               "<Data>2026-12-01</Data><Numero>00007</Numero>"
+               "</DatiGeneraliDocumento></DatiGenerali></FatturaElettronicaBody>"
+               "</FatturaElettronicaSemplificata>")
+        fields = org.extract_xml_fields(xml.encode())
+        self.assertEqual(fields, {
+            "root": "FatturaElettronicaSemplificata", "numero": "00007",
+            "data": "2026-12-01", "tipo_documento": "TD07", "divisa": "EUR",
+            "regime_fiscale": "RF19", "cedente_id_paese": "IT",
+            "cedente_id_codice": "01234567890",
+            "cedente_codice_fiscale": "01234567890",
+            "cessionario_id_paese": "IT", "cessionario_id_codice": "09876543210",
+            "cedente": "ACME Simplified SRL",
+            "cessionario": "Cliente Simplified SPA"})
+        with tempfile.TemporaryDirectory() as td:
+            f = pathlib.Path(td) / "simpl.xml"
+            f.write_text(xml)
+            info = org.xml_first_info(str(f))
+            self.assertEqual(info["invoice"]["bodies"][0]["document"]["numero"], "00007")
+            self.assertIn("bodies_structured: 1", info["derivative_text"])
+            self.assertEqual(org.build_xml_payload(str(f), info=info)["title"],
+                             "Fattura 00007 del 2026-12-01")
+
     def test_generic_root_yields_no_fattura_fields_or_title(self):
         import tempfile
         xml = "<Recipe><Numero>5</Numero><Data>2026-01-01</Data></Recipe>"
@@ -577,6 +617,10 @@ class XmlFirstTest(unittest.TestCase):
             self.assertEqual(info["fields"]["numero"], "00001")
             self.assertEqual(info["kind"], "signed-xml")
             self.assertIn("UNVERIFIED", info["signature"])
+            # FIN-05: structured model survives the P7M path, signature
+            # stays unverified (content extraction only).
+            self.assertEqual(info["invoice"]["bodies"][0]["document"]["numero"], "00001")
+            self.assertEqual(info["signature"], org.SIGNATURE_UNVERIFIED)
 
 
 class AuthoritativeCorrelationTest(unittest.TestCase):

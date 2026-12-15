@@ -478,8 +478,9 @@ def _anagrafica_name(root, dati_anagrafici_path):
 def extract_xml_fields(data):
     """Anchored FatturaPA extraction (namespace-agnostic local names).
 
-    Only FatturaElettronica roots yield fields; other roots return
-    just the root tag, so generic XML is never mistitled. Parties
+    Only FatturaElettronica/FatturaElettronicaSemplificata roots yield
+    fields; other roots return just the root tag, so generic XML is
+    never mistitled. Parties
     and fiscal ids come from FatturaElettronicaHeader (schema
     location), document data from the first FatturaElettronicaBody.
     Multi-body files are never merged silently: Numero/Data/
@@ -490,13 +491,25 @@ def extract_xml_fields(data):
     """
     root = _parse_xml(data)
     fields = {"root": _local(root.tag)}
-    if fields["root"] != "FatturaElettronica":
+    if fields["root"] not in ("FatturaElettronica", "FatturaElettronicaSemplificata"):
         return fields
+    simplified = fields["root"] == "FatturaElettronicaSemplificata"
     body = ("FatturaElettronicaBody",)
     doc = body + ("DatiGenerali", "DatiGeneraliDocumento")
     header = ("FatturaElettronicaHeader",)
-    ced = header + ("CedentePrestatore", "DatiAnagrafici")
-    ces = header + ("CessionarioCommittente", "DatiAnagrafici")
+    # VFSM10 (verified vs pinned XSD): CedentePrestatore carries ids/
+    # name/RegimeFiscale directly; CessionarioCommittente carries them
+    # under IdentificativiFiscali / AltriDatiIdentificativi. Ordinary
+    # carries them under DatiAnagrafici/Anagrafica. Absent simplified
+    # elements (TotaleDocumento/Causale) simply yield no key.
+    if simplified:
+        ced = header + ("CedentePrestatore",)
+        ces = header + ("CessionarioCommittente", "IdentificativiFiscali")
+        ces_name = header + ("CessionarioCommittente", "AltriDatiIdentificativi")
+    else:
+        ced = header + ("CedentePrestatore", "DatiAnagrafici")
+        ces = header + ("CessionarioCommittente", "DatiAnagrafici")
+        ces_name = ces
     wanted = {
         "numero": doc + ("Numero",),
         "data": doc + ("Data",),
@@ -516,7 +529,7 @@ def extract_xml_fields(data):
         value = _path_text(root, *path_locals)
         if value:
             fields[key] = _clean(value, _XML_FIELD_LIMITS.get(key, 200))
-    for key, path_locals in (("cedente", ced), ("cessionario", ces)):
+    for key, path_locals in (("cedente", ced), ("cessionario", ces_name)):
         value = _anagrafica_name(root, path_locals)
         if value:
             fields[key] = value
@@ -588,24 +601,39 @@ def extract_fatturapa_invoice(data):
     as fallbacks. Lines/vat_summary/payments are capped per body at
     INVOICE_MAX_PER_BODY with an explicit body-level "truncated": True.
     Attachment references only; payloads are never decoded.
+    Simplified (VFSM10): same Header/Body names; parties and
+    DatiBeniServizi use the schema-true paths above, while absent
+    elements (Causale/ImportoTotaleDocumento/DatiPagamento/
+    DatiRiepilogo/DettaglioLinee) stay None/empty, never invented.
     """
     root = _parse_xml(data)
     root_name = _local(root.tag)
-    if root_name != "FatturaElettronica":
+    if root_name not in ("FatturaElettronica", "FatturaElettronicaSemplificata"):
         return {"schema_version": 1, "root": root_name, "bodies": []}
+    simplified = root_name == "FatturaElettronicaSemplificata"
     header = ("FatturaElettronicaHeader",)
-    ced = header + ("CedentePrestatore", "DatiAnagrafici")
-    ces = header + ("CessionarioCommittente", "DatiAnagrafici")
+    # Explicit per-format path tables (VFSM10 verified vs pinned XSD):
+    # simplified has no DatiAnagrafici/Anagrafica/DatiPagamento/
+    # DatiRiepilogo/DettaglioLinee; parties are direct (supplier) or
+    # under IdentificativiFiscali+AltriDatiIdentificativi (customer).
+    if simplified:
+        ced = header + ("CedentePrestatore",)
+        ces = header + ("CessionarioCommittente", "IdentificativiFiscali")
+        ces_name = header + ("CessionarioCommittente", "AltriDatiIdentificativi")
+    else:
+        ced = header + ("CedentePrestatore", "DatiAnagrafici")
+        ces = header + ("CessionarioCommittente", "DatiAnagrafici")
+        ces_name = ces
 
-    def _party(path, with_regime):
+    def _party(id_path, name_path, with_regime):
         party = {
-            "name": _anagrafica_name(root, path),
-            "id_paese": _path_text(root, *(path + ("IdFiscaleIVA", "IdPaese"))),
-            "id_codice": _path_text(root, *(path + ("IdFiscaleIVA", "IdCodice"))),
-            "codice_fiscale": _path_text(root, *(path + ("CodiceFiscale",))),
+            "name": _anagrafica_name(root, name_path),
+            "id_paese": _path_text(root, *(id_path + ("IdFiscaleIVA", "IdPaese"))),
+            "id_codice": _path_text(root, *(id_path + ("IdFiscaleIVA", "IdCodice"))),
+            "codice_fiscale": _path_text(root, *(id_path + ("CodiceFiscale",))),
         }
         if with_regime:
-            party["regime_fiscale"] = _path_text(root, *(path + ("RegimeFiscale",)))
+            party["regime_fiscale"] = _path_text(root, *(id_path + ("RegimeFiscale",)))
         return party
 
     bodies = []
@@ -633,6 +661,28 @@ def extract_fatturapa_invoice(data):
                 "imponibile": _decimal_or_none(_path_text(el, "ImponibileImporto")),
                 "imposta": _decimal_or_none(_path_text(el, "Imposta")),
             })
+        if simplified:
+            # VFSM10 DatiBeniServizi is a single Descrizione/Importo/
+            # DatiIVA{Imposta,Aliquota}/Natura per occurrence: map it
+            # onto the same model (Importo->prezzo_totale,
+            # DatiIVA/Aliquota->aliquota_iva, Imposta->imposta;
+            # imponibile stays None, never invented from Importo).
+            for el in _path_elements(body, "DatiBeniServizi"):
+                lines.append({
+                    "numero_linea": None,
+                    "descrizione": _path_text(el, "Descrizione"),
+                    "quantita": None,
+                    "prezzo_unitario": None,
+                    "prezzo_totale": _decimal_or_none(_path_text(el, "Importo")),
+                    "aliquota_iva": _decimal_or_none(_path_text(el, "DatiIVA", "Aliquota")),
+                    "natura": _path_text(el, "Natura"),
+                })
+                vat.append({
+                    "aliquota_iva": _decimal_or_none(_path_text(el, "DatiIVA", "Aliquota")),
+                    "natura": _path_text(el, "Natura"),
+                    "imponibile": None,
+                    "imposta": _decimal_or_none(_path_text(el, "DatiIVA", "Imposta")),
+                })
         pay_els = (_path_elements(body, "DatiPagamento", "DettaglioPagamento")
                    or _path_elements(body, "DatiPagamento"))
         for el in pay_els:
@@ -668,7 +718,13 @@ def extract_fatturapa_invoice(data):
             "payments": payments,
             "stamp_duty": ({"importo_bollo": _decimal_or_none(bollo),
                             "bollo_virtuale": _path_text(body, *(doc + ("DatiBollo", "BolloVirtuale")))}
-                           if bollo_el else None),
+                           if bollo_el else
+                           # Simplified: BolloVirtuale is a direct child
+                           # of DatiGeneraliDocumento (no DatiBollo).
+                           ({"importo_bollo": None,
+                             "bollo_virtuale": _path_text(body, *(doc + ("BolloVirtuale",)))}
+                            if simplified and _path_text(body, *(doc + ("BolloVirtuale",)))
+                            else None)),
             "linked_documents": linked,
             "attachments": attachments,
         }
@@ -684,8 +740,8 @@ def extract_fatturapa_invoice(data):
         "schema_version": 1,
         "root": root_name,
         "parties": {
-            "supplier": _party(ced, True),
-            "customer": _party(ces, False),
+            "supplier": _party(ced, ced, True),
+            "customer": _party(ces, ces_name, False),
         },
         "bodies": bodies,
     }
@@ -801,7 +857,7 @@ def xml_first_info(path=None, *, data=None, name=None):
             xml_data = extract_p7m_payload(data) if kind == "signed-xml" else data
             fields = extract_xml_fields(xml_data)
             # FIN-03: advisory XSD record only; fields/preservation above
-            # already stand, and simplified-root extraction stays FIN-05.
+            # already stand (simplified extraction: FIN-05).
             if fields.get("root") in ("FatturaElettronica", "FatturaElettronicaSemplificata"):
                 root_el = _parse_xml(xml_data)
                 tag = root_el.tag if isinstance(root_el.tag, str) else ""
@@ -817,7 +873,7 @@ def xml_first_info(path=None, *, data=None, name=None):
             # (re-parse only, bounded by the same _parse_xml caps).
             # Isolated try: a structured-model failure must never clobber
             # the FIN-02 fields extracted above (mirrors the FIN-03 guard).
-            if fields.get("root") == "FatturaElettronica":
+            if fields.get("root") in ("FatturaElettronica", "FatturaElettronicaSemplificata"):
                 try:
                     info["invoice"] = extract_fatturapa_invoice(xml_data)
                 except Exception:
@@ -860,7 +916,7 @@ def build_xml_payload(path, *, synthetic=False, info=None):
     payload = build_generic_payload(path, synthetic=synthetic)
     info = info if info is not None else xml_first_info(path)
     fields = info["fields"]
-    if fields.get("root") == "FatturaElettronica" and fields.get("numero") and fields.get("data"):
+    if fields.get("root") in ("FatturaElettronica", "FatturaElettronicaSemplificata") and fields.get("numero") and fields.get("data"):
         payload["title"] = f"Fattura {fields['numero']} del {fields['data']}"
     payload["tags"] = sorted(set(payload["tags"] + ["xml-first"]))
     payload["xml_first"] = {

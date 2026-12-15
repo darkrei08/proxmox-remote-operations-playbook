@@ -65,6 +65,57 @@ BODY1 = ("<FatturaElettronicaBody>"
 
 VALID = ("<FatturaElettronica>" + HEADER + BODY1 + "</FatturaElettronica>").encode()
 
+# FIN-05 simplified (VFSM10 1.0.2 verified from pinned XSD): same
+# Header/Body element names, but CedentePrestatore carries
+# IdFiscaleIVA/CodiceFiscale/Denominazione/RegimeFiscale directly (no
+# DatiAnagrafici/Anagrafica), CessionarioCommittente carries
+# IdentificativiFiscali + AltriDatiIdentificativi, DatiGeneraliDocumento
+# has TipoDocumento(TD07)/Divisa/Data/Numero/BolloVirtuale only (no
+# Causale/ImportoTotaleDocumento), and DatiBeniServizi is
+# Descrizione/Importo/DatiIVA{Imposta,Aliquota}/Natura (no
+# DettaglioLinee/DatiRiepilogo/DatiPagamento).
+SIMPLE_HEADER = ("<FatturaElettronicaHeader>"
+                 "<DatiTrasmissione><IdTrasmittente><IdPaese>IT</IdPaese>"
+                 "<IdCodice>01234567890</IdCodice></IdTrasmittente>"
+                 "<ProgressivoInvio>00007</ProgressivoInvio>"
+                 "<FormatoTrasmissione>FSM10</FormatoTrasmissione>"
+                 "<CodiceDestinatario>XXXXXXX</CodiceDestinatario></DatiTrasmissione>"
+                 "<CedentePrestatore><IdFiscaleIVA><IdPaese>IT</IdPaese>"
+                 "<IdCodice>01234567890</IdCodice></IdFiscaleIVA>"
+                 "<CodiceFiscale>01234567890</CodiceFiscale>"
+                 "<Denominazione>ACME Simplified SRL</Denominazione>"
+                 "<Sede><Indirizzo>Via Roma</Indirizzo><CAP>00100</CAP>"
+                 "<Comune>Roma</Comune><Nazione>IT</Nazione></Sede>"
+                 "<RegimeFiscale>RF19</RegimeFiscale></CedentePrestatore>"
+                 "<CessionarioCommittente><IdentificativiFiscali>"
+                 "<IdFiscaleIVA><IdPaese>IT</IdPaese><IdCodice>09876543210</IdCodice></IdFiscaleIVA>"
+                 "<CodiceFiscale>09876543210</CodiceFiscale></IdentificativiFiscali>"
+                 "<AltriDatiIdentificativi><Denominazione>Cliente Simplified SPA</Denominazione>"
+                 "<Sede><Indirizzo>Via Milano</Indirizzo><CAP>20100</CAP>"
+                 "<Comune>Milano</Comune><Nazione>IT</Nazione></Sede>"
+                 "</AltriDatiIdentificativi></CessionarioCommittente>"
+                 "</FatturaElettronicaHeader>")
+SIMPLE_BODY = ("<FatturaElettronicaBody><DatiGenerali><DatiGeneraliDocumento>"
+               "<TipoDocumento>TD07</TipoDocumento><Divisa>EUR</Divisa>"
+               "<Data>2026-12-01</Data><Numero>00007</Numero>"
+               "<BolloVirtuale>SI</BolloVirtuale></DatiGeneraliDocumento></DatiGenerali>"
+               "<DatiBeniServizi><Descrizione>Servizio semplificato</Descrizione>"
+               "<Importo>100.00</Importo>"
+               "<DatiIVA><Imposta>22.00</Imposta><Aliquota>22.00</Aliquota></DatiIVA>"
+               "<Natura>N2.1</Natura></DatiBeniServizi>"
+               "<Allegati><NomeAttachment>simpl.pdf</NomeAttachment>"
+               "<DescrizioneAttachment>Allegato semplificato</DescrizioneAttachment>"
+               "<Attachment>QUJD</Attachment></Allegati>"
+               "</FatturaElettronicaBody>")
+SIMPLIFIED = ("<FatturaElettronicaSemplificata versione=\"FSM10\">"
+              + SIMPLE_HEADER + SIMPLE_BODY
+              + "</FatturaElettronicaSemplificata>").encode()
+SIMPLIFIED_XSD = ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    "<p:FatturaElettronicaSemplificata "
+                    "xmlns:p=\"http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.0\" "
+                    "xmlns=\"\" versione=\"FSM10\">" + SIMPLE_HEADER + SIMPLE_BODY
+                    + "</p:FatturaElettronicaSemplificata>").encode()
+
 
 class StructuredInvoiceTest(unittest.TestCase):
     def test_valid_td01_exact(self):
@@ -195,6 +246,63 @@ class StructuredInvoiceTest(unittest.TestCase):
             self.assertEqual(payload["xml_first"]["invoice"], info["invoice"])
             self.assertEqual(payload["xml_first"]["fields"]["numero"], "00001")
             self.assertEqual(payload["xml_first"]["fields"]["tipo_documento"], "TD01")
+
+    def test_simplified_exact(self):
+        inv = org.extract_fatturapa_invoice(SIMPLIFIED)
+        self.assertEqual(inv["root"], "FatturaElettronicaSemplificata")
+        self.assertEqual(inv["parties"], {
+            "supplier": {"name": "ACME Simplified SRL", "id_paese": "IT",
+                         "id_codice": "01234567890", "codice_fiscale": "01234567890",
+                         "regime_fiscale": "RF19"},
+            "customer": {"name": "Cliente Simplified SPA", "id_paese": "IT",
+                         "id_codice": "09876543210", "codice_fiscale": "09876543210"},
+        })
+        self.assertEqual(len(inv["bodies"]), 1)
+        b = inv["bodies"][0]
+        # Absent in simplified schema: causale/total -> explicit None.
+        self.assertEqual(b["document"], {
+            "tipo_documento": "TD07", "divisa": "EUR", "numero": "00007",
+            "data": "2026-12-01", "causale": None})
+        self.assertIsNone(b["totale_documento"])
+        self.assertEqual(b["lines"], [{
+            "numero_linea": None, "descrizione": "Servizio semplificato",
+            "quantita": None, "prezzo_unitario": None, "prezzo_totale": "100.00",
+            "aliquota_iva": "22.00", "natura": "N2.1"}])
+        self.assertEqual(b["vat_summary"], [{
+            "aliquota_iva": "22.00", "natura": "N2.1",
+            "imponibile": None, "imposta": "22.00"}])
+        self.assertEqual(b["payments"], [])
+        self.assertEqual(b["linked_documents"], [])
+        self.assertEqual(b["stamp_duty"], {"importo_bollo": None, "bollo_virtuale": "SI"})
+        self.assertEqual(b["attachments"], [{
+            "nome_attachment": "simpl.pdf", "descrizione": "Allegato semplificato"}])
+
+    def test_simplified_xsd_valid_when_cache_present(self):
+        cache = APT / ".fatturapa-schemas" / "Schema_VFSM10v_1.0.2.xsd"
+        if not cache.exists():
+            self.skipTest("schema cache absent (run fetch_fatturapa_schemas.py)")
+        xsdmod = load("fatturapa_xsd_fin05", APT / "fatturapa_xsd.py")
+        r = xsdmod.validate_fatturapa_xsd(
+            SIMPLIFIED_XSD, "FatturaElettronicaSemplificata",
+            "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.0")
+        self.assertEqual(r["xsd_status"], "valid", r)
+
+    def test_td04_and_td17_td19_rf19(self):
+        for td in ("TD04", "TD17", "TD19"):
+            xml = VALID.replace(b"TD01", td.encode())
+            self.assertEqual(org.extract_fatturapa_invoice(xml)["bodies"][0]["document"]["tipo_documento"], td)
+            self.assertEqual(org.extract_xml_fields(xml)["tipo_documento"], td)
+        xml19 = VALID.replace(b"TD01", b"TD19").replace(b"RF01", b"RF19")
+        self.assertEqual(org.extract_fatturapa_invoice(xml19)["parties"]["supplier"]["regime_fiscale"], "RF19")
+        self.assertEqual(org.extract_xml_fields(xml19)["regime_fiscale"], "RF19")
+
+    def test_multi_vat_exact_and_attachment_ref(self):
+        b = org.extract_fatturapa_invoice(VALID)["bodies"][0]
+        self.assertEqual(len(b["vat_summary"]), 2)
+        self.assertEqual(b["vat_summary"][1], {
+            "aliquota_iva": "0.00", "natura": "N2.1",
+            "imponibile": "0.10", "imposta": "0.00"})
+        self.assertEqual(b["attachments"][0]["nome_attachment"], "all.xlsx")
 
     def test_generic_root_no_invoice_key(self):
         with tempfile.TemporaryDirectory() as td:
