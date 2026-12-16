@@ -71,6 +71,11 @@
       "content": "Untracked worktree state: odd/tasks/file-manager.md and .pi/pi-extensible-workflows/settings.json"
     },
     {
+      "ref": "refs/heads/prestaged/worktree/-root-.herdr-worktrees-proxmox-remote-operations-playbook-worktree-paperless-20261216-163000",
+      "sha": "bcd9bee7ebedacdeda78f7f2ddf3ceb2a0580cdd",
+      "content": "Same tree as the ref above, captured by a parallel session"
+    },
+    {
       "ref": "refs/heads/prestaged/handoff-sha-20261216",
       "sha": "c17334e",
       "content": "PR 303: records the consolidation merge SHA in the handoff"

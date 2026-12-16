@@ -46,6 +46,7 @@ placement rule in [docs/repository-architecture.md](repository-architecture.md).
 |---|---|---|
 | `prestaged/recovery/proxmox-remote-operations-playbook-dev-20261216-160000` | `1a52ca37bdcbd42a06055a96a55bb052cf3fdbb0` | The recovered PBS read-back commit, also merged by PR #302 |
 | `prestaged/worktree/proxmox-remote-operations-playbook-worktree-paperless-20261216-160000` | `639cd7d706060e6ea0c3f6ff85176370ac9ae907` | Untracked worktree state captured earlier: `odd/tasks/file-manager.md` (updated FM task log) and `.pi/pi-extensible-workflows/settings.json` (local model alias override) |
+| `prestaged/worktree/-root-.herdr-worktrees-proxmox-remote-operations-playbook-worktree-paperless-20261216-163000` | `bcd9bee7ebedacdeda78f7f2ddf3ceb2a0580cdd` | Same tree as the ref above (identical tree hash), captured by a parallel session; either ref recovers the two files |
 | `prestaged/dev-20261216-152240` | branch head | This consolidation branch; safe to delete once PR #302 is merged |
 | `prestaged/handoff-sha-20261216` | `c17334e` | PR #303, records the merge SHA in the handoff |
 | `prestaged/recovery/ipv6-research-20261216` | branch head | PR #304, restores the recovered IPv6 research note |
