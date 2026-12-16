@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-16T15:40:00Z",
+  "purpose": "Disaster-recovery manifest for the emergency consolidation of proxmox-remote-operations-playbook before the development server is retired.",
+  "repository": {
+    "name_with_owner": "darkrei08/proxmox-remote-operations-playbook",
+    "remote_url": "https://github.com/darkrei08/proxmox-remote-operations-playbook.git",
+    "visibility": "public",
+    "integration_branch": "dev",
+    "release_branch": "main",
+    "dev_baseline_sha": "ebadf762fbdc6f9529b1656fc3fc0dbab20dc337",
+    "dev_baseline_subject": "Merge pull request #301 from darkrei08/feat/b1-two-deployment-drill",
+    "authoritative_dev_tip": "merge commit of pull request 302 on dev (see git log -1 dev)",
+    "issue_tracker": "GitHub Issues via gh CLI (docs/agents/issue-tracker.md)"
+  },
+  "consolidation": {
+    "branch": "prestaged/dev-20261216-152240",
+    "pull_request": 302,
+    "base_branch": "dev",
+    "pushed_to": "origin/prestaged/dev-20261216-152240",
+    "merged_work": [
+      {
+        "source_branch": "docs/36-goal-reconciliation",
+        "tip_sha": "1a52ca37bdcbd42a06055a96a55bb052cf3fdbb0",
+        "summary": "Native JSON PBS verify-job read-back with exact-once matching, pbs-readback tag, offline fixture harness in tests/pbs-readback/"
+      },
+      {
+        "source_branch": "research/dhcp-dns-ownership",
+        "tip_sha": "4001d504",
+        "summary": "DHCP/DNS ownership research, relocated to docs/proxmox/dhcp-dns-ownership.md"
+      },
+      {
+        "source_branch": "research/easy-bridge-dx3301-t1",
+        "tip_sha": "7fd91ee",
+        "summary": "Zyxel DX3301-T1 Easy Bridge research, relocated to docs/proxmox/zyxel-dx3301-t1-easy-bridge.md and redacted"
+      },
+      {
+        "source_branch": "research/opnsense-vm-requirements",
+        "tip_sha": "b2a19ee",
+        "summary": "OPNsense-on-Proxmox requirements research, relocated to docs/proxmox/opnsense-vm-requirements.md"
+      },
+      {
+        "source_branch": "research/switch-ap-shortlist",
+        "tip_sha": "320dde0",
+        "summary": "Switch/AP shortlist research, relocated to docs/proxmox/switch-ap-shortlist.md"
+      }
+    ],
+    "additional_commits": [
+      "docs(proxmox): import VLAN migration research into the domain index",
+      "fix(privacy): redact private IPv4 defaults in the Zyxel bridge research note",
+      "docs: add migration handoff and recovery manifest"
+    ]
+  },
+  "remote_recovery_refs": [
+    {
+      "ref": "refs/heads/prestaged/recovery/proxmox-remote-operations-playbook-dev-20261216-160000",
+      "sha": "1a52ca37bdcbd42a06055a96a55bb052cf3fdbb0",
+      "content": "Recovered PBS read-back commit, also merged by PR 302"
+    },
+    {
+      "ref": "refs/heads/prestaged/worktree/proxmox-remote-operations-playbook-worktree-paperless-20261216-160000",
+      "sha": "639cd7d706060e6ea0c3f6ff85176370ac9ae907",
+      "content": "Untracked worktree state: odd/tasks/file-manager.md and .pi/pi-extensible-workflows/settings.json"
+    },
+    {
+      "ref": "refs/heads/prestaged/dev-20261216-152240",
+      "sha": "branch head",
+      "content": "Consolidation branch; deletable after PR 302 merges"
+    }
+  ],
+  "local_only_unpublished": {
+    "reason": "Pre-redaction revisions of published documents. Publishing them would re-expose private addresses, hostnames and guest IDs that were scrubbed from history. Every content-bearing commit is represented in dev by patch-id; only redaction differences remain.",
+    "verified_on": "2026-12-16",
+    "method": "git patch-id --stable over each commit in <branch> --not --remotes, compared against origin/dev",
+    "branches": [
+      {"branch": "backup/pre-scrub-dev", "sha": "ec02155"},
+      {"branch": "backup/dev-pre-ip-rewrite", "sha": "470efa9"},
+      {"branch": "docs/hl-50-tailscale-audit", "sha": "3015b09"},
+      {"branch": "pi-extensible-workflows/88f3a419-6a62-4189-a2a8-88e39b32bea0/73b740c912242448", "sha": "5bedfed"},
+      {"branch": "pi-extensible-workflows/88f3a419-6a62-4189-a2a8-88e39b32bea0/c193a4ec7fd65260", "sha": "140b05e"},
+      {"branch": "pi-extensible-workflows/bcb0a6fd-dfb1-41a6-bdbc-ede2acb1cd31/1af898b4c509df5d", "sha": "6375355"},
+      {"branch": "pi-extensible-workflows/bcb0a6fd-dfb1-41a6-bdbc-ede2acb1cd31/2d2203d48fa165d2", "sha": "c305f20"},
+      {"branch": "pi-extensible-workflows/bcb0a6fd-dfb1-41a6-bdbc-ede2acb1cd31/46716d90234599c5", "sha": "9ce341e"},
+      {"branch": "pi-extensible-workflows/bcb0a6fd-dfb1-41a6-bdbc-ede2acb1cd31/a3ae067e8345daa4", "sha": "c305f20"},
+      {"branch": "pi-extensible-workflows/bcb0a6fd-dfb1-41a6-bdbc-ede2acb1cd31/c852880a76389e2e", "sha": "a9f3d13"},
+      {"branch": "pi-extensible-workflows/bcb0a6fd-dfb1-41a6-bdbc-ede2acb1cd31/de5754f4730344d3", "sha": "37f7029"},
+      {"branch": "pi-extensible-workflows/bcb0a6fd-dfb1-41a6-bdbc-ede2acb1cd31/ec0088cc24d697c1", "sha": "00abe83"},
+      {"branch": "pi-extensible-workflows/bcb0a6fd-dfb1-41a6-bdbc-ede2acb1cd31/f05f822a0aec847c", "sha": "b72687d"},
+      {"branch": "pi-extensible-workflows/e97644d5-7fd8-467b-95e9-69e032de4cc3/9da0565047812959", "sha": "e3a86eb"}
+    ]
+  },
+  "superseded_not_merged": [
+    {
+      "branch": "docs/host-optimization",
+      "sha": "c305f20",
+      "reason": "Older revisions; dev already carries the newer agent-admission-control.md, host-optimization-audit.md and memory-and-swap-policy.md, benchmark-plan.md identical"
+    },
+    {
+      "branch": "ticket/81-dns-survey",
+      "sha": "a076d98",
+      "reason": "Older revision; dev carries the newer IPv6/redaction commit 1011c6e for the same files"
+    },
+    {
+      "branch": "ticket/83-thinkcentre-roadmap",
+      "sha": "7227177",
+      "reason": "thinkcentre-roadmap-83.md is byte-identical in dev; remaining content is the older ticket/81 material"
+    }
+  ],
+  "worktrees": {
+    "count": 38,
+    "repository_worktrees": 22,
+    "transient_workflow_worktrees": 16,
+    "dirty": [
+      {
+        "path": "/root/.herdr/worktrees/proxmox-remote-operations-playbook/worktree-paperless",
+        "files": ["odd/tasks/file-manager.md", ".pi/pi-extensible-workflows/settings.json"],
+        "preserved_in": "refs/heads/prestaged/worktree/proxmox-remote-operations-playbook-worktree-paperless-20261216-160000"
+      }
+    ],
+    "stashes": []
+  },
+  "issues": {
+    "open": [263, 255, 248, 244, 206, 205, 93, 83, 63, 50, 38, 36, 34, 25, 19, 6],
+    "closed_by_this_pass": [],
+    "wayfinder_maps": [255, 63, 38, 19, 6]
+  },
+  "pull_requests": {
+    "open_before": [],
+    "opened": [302],
+    "merged_eventual": [302]
+  },
+  "verification": [
+    {"gate": "shell syntax (bash -n, dash -n)", "result": "PASS"},
+    {"gate": "shellcheck -S warning", "result": "PASS"},
+    {"gate": "markdown relative links", "result": "PASS"},
+    {"gate": "privacy and secret scan", "result": "PASS"},
+    {"gate": "tests/disk-health/run.sh", "result": "PASS"},
+    {"gate": "tests/privacy-scan/run.sh", "result": "PASS"},
+    {"gate": "yaml parse of tracked yml/yaml", "result": "PASS"},
+    {"gate": "trailing whitespace", "result": "PASS"},
+    {"gate": "tests/dns-probe/run.sh", "result": "PASS"},
+    {"gate": "tests/pbs-readback/run.sh", "result": "PASS", "note": "ansible-core 2.22.1 in a throwaway /tmp venv; not run in CI"},
+    {"gate": "GitHub Actions checks on PR 302", "result": "PASS"},
+    {"gate": "docker-backed suites (paperless, benchmarks, email, signature, restic-pilot)", "result": "NOT RUN", "note": "need containers or a live host"},
+    {"gate": "ansible-lint / yamllint / PowerShell AST", "result": "NOT RUN", "note": "not installed on the host"},
+    {"gate": "B1 two-deployment runtime drill re-run by an independent verifier", "result": "NOT RUN", "note": "PR 301 evidence is parent-run only"}
+  ],
+  "backups": {
+    "git_history": {"destination": "origin (GitHub)", "status": "verified by git ls-remote SHA match"},
+    "offsite_non_git": {"destination": null, "status": "NOT AVAILABLE", "note": "no restic/Backrest/PBS environment or configured backup remote on the host"},
+    "secrets": {"status": "NOT BACKED UP BY DESIGN", "note": "SSH keys, gh token, .env files and API tokens stay outside Git; reissue on the new server"},
+    "pre_redaction_refs": {"status": "old machine only", "rationale": "superseded content; publishing would re-expose scrubbed infrastructure identifiers"}
+  },
+  "machine_local_dependencies": [
+    "ansible/ansible-playbook not installed (tests/pbs-readback needs it; not part of CI)",
+    "yamllint and ansible-lint not installed",
+    "Pi agent stack under /root/.pi, /root/.agents/skills and /root/.local/bin (not pinned by this repository)",
+    "Herdr worktree registry under /root/.herdr (recreate with git worktree add)",
+    "CLIProxyAPI at 127.0.0.1:8317 (agent model routing only)",
+    "GitHub token in /root/.config/gh-token.env, SSH keys in /root/.ssh",
+    "untracked per-deployment .env files for the Paperless/Backrest stacks",
+    "sibling repositories referenced by two docs/benchmarks: second-brain-backend and media-distillation-toolkit"
+  ],
+  "next_actions_on_new_server": [
+    "git clone https://github.com/darkrei08/proxmox-remote-operations-playbook.git && git switch dev",
+    "gh auth login (or export GH_TOKEN) so push and issue work continue",
+    "apt install shellcheck python3-yaml libxml2-utils for CI parity",
+    "recreate secrets: SSH keys, gh token, stack .env files",
+    "optional: pip install ansible-core and ansible-galaxy collection install -r requirements.yml",
+    "run the offline gates listed in docs/MIGRATION-HANDOFF.md section 6",
+    "next issue: 206 (isolation frontier), then 263 (File Manager browser check)"
+  ],
+  "known_blockers": [
+    "#206 / #205 / #93 isolation residuals: proxy reachable from co-resident containers, proxy-as-pivot, browser login NOT RUN, IPv6 NOT VERIFIED, tests #93 items 1/3/4/7/9",
+    "B1 runtime drill not re-run by an independent verifier",
+    "#263 File Manager browser walkthrough and credential enrollment NOT RUN",
+    "#50 repository rename to homelab ready-for-human, not executed",
+    "no offsite backup destination configured on the old host"
+  ]
+}

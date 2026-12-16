@@ -14,6 +14,8 @@ This directory is the canonical documentation surface for the consolidated Proxm
 Repository-level documents:
 
 - [Repository architecture](repository-architecture.md) - decided layout, placement rule for new artifacts, README outline, and the documentation-site verdict.
+- [Migration handoff](MIGRATION-HANDOFF.md) - emergency consolidation record: what was preserved, verified and left open before the development server is retired, plus the commands to resume on a new host.
+- [Recovery manifest](RECOVERY-MANIFEST.json) - machine-readable refs, SHAs, backup inventory and next actions for the same handoff.
 - [Agent conventions](agents/) - issue tracker, triage labels, and domain-document conventions for coding agents.
 
 ## Canonical-document rule
