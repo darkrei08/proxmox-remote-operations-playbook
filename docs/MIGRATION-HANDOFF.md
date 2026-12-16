@@ -15,12 +15,14 @@ durable, repository-owned record; nothing here depends on the old machine surviv
 | `dev` baseline before consolidation | `ebadf762fbdc6f9529b1656fc3fc0dbab20dc337` |
 | Consolidation branch | `prestaged/dev-20261216-152240` (merged into `dev` by PR #302) |
 | `dev` after the consolidation merge | `4d435ffd93b588cb3b3df368e9878bd935b00e87` (merge commit of PR #302; GitHub Actions `checks` PASS) |
+| `dev` after the handoff PRs (#303, #304) | `752b36a0b9513a0de35d0b2fd1330f781783931f` (merge commit of PR #304; GitHub Actions `checks` PASS) |
 | Issue tracker | GitHub Issues (`gh` CLI), conventions in [docs/agents/issue-tracker.md](agents/issue-tracker.md) |
 | Wayfinder maps | #255 (File Manager), #63 (Document Intelligence), #38 (Homelab evolution), #19 (Proxmox host optimization), #6 (OPNsense / VLAN) |
 
 The consolidation merge is `4d435ffd93b588cb3b3df368e9878bd935b00e87` on `dev`; PR #303
-recorded it in this file, and PR #304 added the recovered IPv6 note. `git log -1 dev`
-names the current `dev` tip.
+recorded it, PR #304 restored the recovered IPv6 note, and this update records both.
+`git log -1 dev` names the current `dev` tip; the newest commit touching this file is
+the last handoff commit.
 
 ## 2. What the consolidation merged
 

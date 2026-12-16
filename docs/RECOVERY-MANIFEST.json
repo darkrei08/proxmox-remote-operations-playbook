@@ -12,6 +12,8 @@
     "dev_baseline_subject": "Merge pull request #301 from darkrei08/feat/b1-two-deployment-drill",
     "authoritative_dev_tip": "4d435ffd93b588cb3b3df368e9878bd935b00e87",
     "authoritative_dev_tip_subject": "Merge pull request #302 from darkrei08/prestaged/dev-20261216-152240",
+    "post_consolidation_dev_tip": "752b36a0b9513a0de35d0b2fd1330f781783931f",
+    "post_consolidation_dev_tip_subject": "Merge pull request #304 from darkrei08/prestaged/recovery/ipv6-research-20261216",
     "handoff_followup_pull_request": 303,
     "handoff_followup_note": "PR 302 merged the consolidation; PR 303 commits the SHA record and PR 304 adds the recovered IPv6 note on dev. Later dev commits do not change the facts recorded here.",
     "issue_tracker": "GitHub Issues via gh CLI (docs/agents/issue-tracker.md)"
@@ -154,8 +156,8 @@
   },
   "pull_requests": {
     "open_before": [],
-    "opened": [302, 303, 304],
-    "merged_eventual": [302, 303, 304]
+    "opened": [302, 303, 304, 305],
+    "merged_eventual": [302, 303, 304, 305]
   },
   "verification": [
     {"gate": "shell syntax (bash -n, dash -n)", "result": "PASS"},
