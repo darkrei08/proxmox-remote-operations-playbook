@@ -10,6 +10,8 @@
       - proxmox-backup-manager
       - verify-job
       - list
+      - --output-format
+      - json
   check_mode: false
   changed_when: false
   failed_when: false
@@ -18,16 +20,22 @@
     - readback
     - pbs-readback
 
-- name: Assert the expected verify job exists
+- name: Assert the expected verify job exists exactly once
   ansible.builtin.assert:
     that:
       - pve_host_baseline_pbs_list.rc == 0
-      - pve_host_baseline_pbs_job_id in pve_host_baseline_pbs_list.stdout
+      - pve_host_baseline_pbs_matching | length == 1
+      - pve_host_baseline_pbs_matching[0].id == pve_host_baseline_pbs_job_id
     fail_msg: >-
-      Expected PBS verify job '{{ pve_host_baseline_pbs_job_id }}' was not found.
-      This playbook does not create it (Gate 2A was a one-off gated
-      action); re-check the PBS target and inventory, and treat any
-      recreation as a separate approved change.
+      Expected PBS verify job '{{ pve_host_baseline_pbs_job_id }}' was not
+      found exactly once in the JSON list. This playbook does not create it
+      (Gate 2A was a one-off gated action); re-check the PBS target and
+      inventory, and treat any recreation as a separate approved change.
+  vars:
+    pve_host_baseline_pbs_jobs: "{{ pve_host_baseline_pbs_list.stdout | from_json }}"
+    pve_host_baseline_pbs_matching: >-
+      {{ pve_host_baseline_pbs_jobs
+         | selectattr('id', 'equalto', pve_host_baseline_pbs_job_id) | list }}
   tags:
     - readback
     - pbs-readback
@@ -39,6 +47,8 @@
       - verify-job
       - show
       - "{{ pve_host_baseline_pbs_job_id }}"
+      - --output-format
+      - json
   check_mode: false
   changed_when: false
   failed_when: false
@@ -47,23 +57,9 @@
     - readback
     - pbs-readback
 
-- name: Parse PBS verify job fields (read-only)
+- name: Parse PBS verify job fields (structured JSON)
   ansible.builtin.set_fact:
-    pve_host_baseline_pbs_fields: >-
-      {{ pve_host_baseline_pbs_fields | default({})
-         | combine({pb_cells[0]: pb_cells[1]}) }}
-  vars:
-    pb_cells: >-
-      {{ ((pb_line.split('│') | map('trim') | list)[1:3])
-          if '│' in pb_line else (pb_line.split(None, 1)) }}
-  loop: "{{ pve_host_baseline_pbs_show.stdout.splitlines() }}"
-  loop_control:
-    loop_var: pb_line
-  when:
-    - pb_cells | length == 2
-    - pb_cells[0] not in ('', 'Key')
-    - not pb_cells[0].startswith(('═', '─'))
-    - pb_cells[1] != ''
+    pve_host_baseline_pbs_fields: "{{ pve_host_baseline_pbs_show.stdout | from_json }}"
   tags:
     - readback
     - pbs-readback
@@ -72,21 +68,25 @@
   ansible.builtin.assert:
     that:
       - pve_host_baseline_pbs_show.rc == 0
+      - pve_host_baseline_pbs_fields.id == pve_host_baseline_pbs_job_id
+      - pve_host_baseline_pbs_fields.store == pve_host_baseline_pbs_store
+      - pve_host_baseline_pbs_fields['ignore-verified'] == true
       - >-
         pve_host_baseline_pbs_fields['schedule']
         == pve_host_baseline_pbs_schedule
       - >-
         pve_host_baseline_pbs_fields['outdated-after']
-        == (pve_host_baseline_pbs_outdated_after | string)
+        == pve_host_baseline_pbs_outdated_after
       - >-
         pve_host_baseline_pbs_fields['read-threads']
-        == (pve_host_baseline_pbs_read_threads | string)
+        == pve_host_baseline_pbs_read_threads
       - >-
         pve_host_baseline_pbs_fields['verify-threads']
-        == (pve_host_baseline_pbs_verify_threads | string)
+        == pve_host_baseline_pbs_verify_threads
     fail_msg: >-
       PBS verify job '{{ pve_host_baseline_pbs_job_id }}' does not match the
-      Gate 2A recorded state (schedule {{ pve_host_baseline_pbs_schedule }},
+      Gate 2A recorded state (store {{ pve_host_baseline_pbs_store }},
+      schedule {{ pve_host_baseline_pbs_schedule }},
       outdated-after {{ pve_host_baseline_pbs_outdated_after }}, read-threads
       {{ pve_host_baseline_pbs_read_threads }}, verify-threads
       {{ pve_host_baseline_pbs_verify_threads }}). Drift is reported only;

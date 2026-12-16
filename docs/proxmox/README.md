@@ -119,6 +119,19 @@ The runtime dependency graph between those services, DNS and backup is in
 | [dns-secondary-resolver-evidence.md](dns-secondary-resolver-evidence.md) | OPS-24 (#81) re-probe: resolver ownership by UDP/TCP `dig`, dead-secondary root cause, gated smallest-fix options A/B/C and the isolated Technitium pilot plan; no DNS configuration changed | [#81](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/81) |
 | [dns-ownership-survey-81.md](dns-ownership-survey-81.md) | OPS-24 (#81) read-only survey from a second host: measured-live vs documented vs NOT VERIFIED ownership table, dead-secondary root cause, approval-gated smallest fix (G-81-A) and isolated Technitium pilot plan (G-81-B); probe script `scripts/proxmox/dns-resolver-probe.py` | [#81](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/81) |
 
+## Network and VLAN migration
+
+Research imported from the OPNsense/VLAN migration map
+[#6](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/6).
+Research notes only: no router, switch or DNS configuration was changed.
+
+| Document | Scope | Source ticket |
+|---|---|---|
+| [opnsense-vm-requirements.md](opnsense-vm-requirements.md) | OPNsense on Proxmox: official sizing requirements, community-script status, retrieval date 2026-12-08 | [#10](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/10) |
+| [switch-ap-shortlist.md](switch-ap-shortlist.md) | 802.1Q switch and AP shortlist for the VLAN migration, balanced pick and budget floor | [#13](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/13) |
+| [zyxel-dx3301-t1-easy-bridge.md](zyxel-dx3301-t1-easy-bridge.md) | What the DX3301-T1 "Easy Bridge" setting actually changes, verified vs undocumented | [#14](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/14) |
+| [dhcp-dns-ownership.md](dhcp-dns-ownership.md) | DHCP/DNS ownership options after moving the router to OPNsense, with SPOF/loop/lease/VLAN comparison | [#15](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/15) |
+
 ## Research and repository identity
 
 | Document | Scope |

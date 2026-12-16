@@ -1,0 +1,1 @@
+[{"comment":"weekly verification, reverify after 30 days","id":"weekly-verify","ignore-verified":true,"outdated-after":30,"read-threads":1,"schedule":"Sun 05:00","store":"pbs-nfs","verify-threads":4}]

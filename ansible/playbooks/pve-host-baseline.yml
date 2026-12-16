@@ -20,3 +20,6 @@
       ansible.builtin.include_role:
         name: pve_host_baseline
         tasks_from: pbs-readback
+      tags:
+        - readback
+        - pbs-readback
