@@ -13,7 +13,7 @@
     "authoritative_dev_tip": "4d435ffd93b588cb3b3df368e9878bd935b00e87",
     "authoritative_dev_tip_subject": "Merge pull request #302 from darkrei08/prestaged/dev-20261216-152240",
     "handoff_followup_pull_request": 303,
-    "handoff_followup_note": "PR 302 merged the consolidation; PR 303 commits these handoff files on dev. Later dev commits do not change the facts recorded here.",
+    "handoff_followup_note": "PR 302 merged the consolidation; PR 303 commits the SHA record and PR 304 adds the recovered IPv6 note on dev. Later dev commits do not change the facts recorded here.",
     "issue_tracker": "GitHub Issues via gh CLI (docs/agents/issue-tracker.md)"
   },
   "consolidation": {
@@ -46,6 +46,11 @@
         "source_branch": "research/switch-ap-shortlist",
         "tip_sha": "320dde0",
         "summary": "Switch/AP shortlist research, relocated to docs/proxmox/switch-ap-shortlist.md"
+      },
+      {
+        "source_branch": "(dangling reflog commit, no branch)",
+        "tip_sha": "3a5bf58",
+        "summary": "Recovered IPv6 handling research note, restored as docs/proxmox/ipv6-handling.md by PR 304"
       }
     ],
     "additional_commits": [
@@ -64,6 +69,21 @@
       "ref": "refs/heads/prestaged/worktree/proxmox-remote-operations-playbook-worktree-paperless-20261216-160000",
       "sha": "639cd7d706060e6ea0c3f6ff85176370ac9ae907",
       "content": "Untracked worktree state: odd/tasks/file-manager.md and .pi/pi-extensible-workflows/settings.json"
+    },
+    {
+      "ref": "refs/heads/prestaged/worktree/-root-.herdr-worktrees-proxmox-remote-operations-playbook-worktree-paperless-20261216-163000",
+      "sha": "bcd9bee7ebedacdeda78f7f2ddf3ceb2a0580cdd",
+      "content": "Same tree as the ref above, captured by a parallel session"
+    },
+    {
+      "ref": "refs/heads/prestaged/handoff-sha-20261216",
+      "sha": "c17334e",
+      "content": "PR 303: records the consolidation merge SHA in the handoff"
+    },
+    {
+      "ref": "refs/heads/prestaged/recovery/ipv6-research-20261216",
+      "sha": "branch head",
+      "content": "PR 304: restores the recovered IPv6 research note"
     },
     {
       "ref": "refs/heads/prestaged/dev-20261216-152240",
@@ -127,10 +147,15 @@
     "closed_by_this_pass": [],
     "wayfinder_maps": [255, 63, 38, 19, 6]
   },
+  "reflog_audit": {
+    "unreachable_commits": 58,
+    "method": "git fsck --unreachable --no-reflogs plus patch-id comparison against origin/dev and per-path last-change date comparison",
+    "result": "54 superseded or pre-redaction drafts, 3 touch only untracked .fast/ cache artifacts, 1 unique file recovered (docs/research/ipv6-handling.md from 3a5bf58, published as docs/proxmox/ipv6-handling.md by PR 304)"
+  },
   "pull_requests": {
     "open_before": [],
-    "opened": [302, 303],
-    "merged_eventual": [302, 303]
+    "opened": [302, 303, 304],
+    "merged_eventual": [302, 303, 304]
   },
   "verification": [
     {"gate": "shell syntax (bash -n, dash -n)", "result": "PASS"},
