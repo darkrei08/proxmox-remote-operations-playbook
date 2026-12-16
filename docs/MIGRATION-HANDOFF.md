@@ -18,10 +18,9 @@ durable, repository-owned record; nothing here depends on the old machine surviv
 | Issue tracker | GitHub Issues (`gh` CLI), conventions in [docs/agents/issue-tracker.md](agents/issue-tracker.md) |
 | Wayfinder maps | #255 (File Manager), #63 (Document Intelligence), #38 (Homelab evolution), #19 (Proxmox host optimization), #6 (OPNsense / VLAN) |
 
-The consolidation merge is `4d435ffd93b588cb3b3df368e9878bd935b00e87` on `dev`. The handoff
-files themselves were committed afterwards by PR #303; `git log -1
-docs/RECOVERY-MANIFEST.json` names that newest handoff commit, and `git log -1 dev`
-names the current `dev` tip. Nothing in this handoff depends on those later SHAs.
+The consolidation merge is `4d435ffd93b588cb3b3df368e9878bd935b00e87` on `dev`; PR #303
+recorded it in this file, and PR #304 added the recovered IPv6 note. `git log -1 dev`
+names the current `dev` tip.
 
 ## 2. What the consolidation merged
 
@@ -35,6 +34,7 @@ present on the remote unchanged):
 | `research/easy-bridge-dx3301-t1` | `7fd91ee` | Merged: research note, relocated to `docs/proxmox/zyxel-dx3301-t1-easy-bridge.md` (vendor factory LAN addresses redacted) |
 | `research/opnsense-vm-requirements` | `b2a19ee` | Merged: research note, relocated to `docs/proxmox/opnsense-vm-requirements.md` |
 | `research/switch-ap-shortlist` | `320dde0` | Merged: research note, relocated to `docs/proxmox/switch-ap-shortlist.md` |
+| dangling reflog commit `3a5bf58` (no branch) | `3a5bf58` | Recovered and merged by PR #304 as `docs/proxmox/ipv6-handling.md`; the only unique file content found in unreachable commits |
 
 The four research notes moved out of the never-declared `docs/research/` directory
 into `docs/proxmox/` and are linked from `docs/proxmox/README.md`, following the
@@ -47,6 +47,8 @@ placement rule in [docs/repository-architecture.md](repository-architecture.md).
 | `prestaged/recovery/proxmox-remote-operations-playbook-dev-20261216-160000` | `1a52ca37bdcbd42a06055a96a55bb052cf3fdbb0` | The recovered PBS read-back commit, also merged by PR #302 |
 | `prestaged/worktree/proxmox-remote-operations-playbook-worktree-paperless-20261216-160000` | `639cd7d706060e6ea0c3f6ff85176370ac9ae907` | Untracked worktree state captured earlier: `odd/tasks/file-manager.md` (updated FM task log) and `.pi/pi-extensible-workflows/settings.json` (local model alias override) |
 | `prestaged/dev-20261216-152240` | branch head | This consolidation branch; safe to delete once PR #302 is merged |
+| `prestaged/handoff-sha-20261216` | `c17334e` | PR #303, records the merge SHA in the handoff |
+| `prestaged/recovery/ipv6-research-20261216` | branch head | PR #304, restores the recovered IPv6 research note |
 
 ### Local-only refs that are intentionally NOT published
 
@@ -63,6 +65,17 @@ No stash exists (`git stash list` is empty).
 | `docs/host-optimization` | `c305f20` | Every differing file is an older revision of content already in `dev` (`agent-admission-control.md`, `host-optimization-audit.md`, `memory-and-swap-policy.md`, `benchmark-plan.md` identical) |
 | `ticket/81-dns-survey` | `a076d98` | Older revision of `docs/proxmox/dns-ownership-survey-81.md`, `scripts/proxmox/dns-resolver-probe.py`, `tests/dns-probe/run.sh`; `dev` already has the newer IPv6/redaction commit `1011c6e` |
 | `ticket/83-thinkcentre-roadmap` | `7227177` | `docs/proxmox/thinkcentre-roadmap-83.md` is byte-identical to `dev`; the rest is the same older `ticket/81` content |
+
+### Reflog / dangling commit audit
+
+`git fsck --unreachable --no-reflogs` on the old machine reported 58 unreachable
+commits (workflow runtime snapshots, pre-redaction drafts, WIP stashes). Each was
+checked against `dev`: 54 are superseded drafts (dev's version of every touched path
+is equal or newer, or the draft is pre-redaction material), 3 touch only untracked
+`.fast/` cache artifacts, and one file exists nowhere in `dev`:
+`docs/research/ipv6-handling.md`, drafted in dangling commits `05e8453`, `4d0b3b6`,
+`b353017`, `3a5bf58`. The most complete variant (`3a5bf58`, 117 lines) is restored by
+PR #304 as `docs/proxmox/ipv6-handling.md`.
 
 ## 3. Worktrees and local state
 

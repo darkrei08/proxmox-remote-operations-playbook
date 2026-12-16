@@ -131,6 +131,7 @@ Research notes only: no router, switch or DNS configuration was changed.
 | [switch-ap-shortlist.md](switch-ap-shortlist.md) | 802.1Q switch and AP shortlist for the VLAN migration, balanced pick and budget floor | [#13](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/13) |
 | [zyxel-dx3301-t1-easy-bridge.md](zyxel-dx3301-t1-easy-bridge.md) | What the DX3301-T1 "Easy Bridge" setting actually changes, verified vs undocumented | [#14](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/14) |
 | [dhcp-dns-ownership.md](dhcp-dns-ownership.md) | DHCP/DNS ownership options after moving the router to OPNsense, with SPOF/loop/lease/VLAN comparison | [#15](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/15) |
+| [ipv6-handling.md](ipv6-handling.md) | IPv6 prefix delegation on the bridged FTTH WAN, per-VLAN DHCPv6/RA and Pi-hole RDNSS handling, read-only tests and recommendation; recovered from unmerged draft `3a5bf58` (2026-12-09), nothing run against a live host | [#6](https://github.com/darkrei08/proxmox-remote-operations-playbook/issues/6) |
 
 ## Research and repository identity
 
