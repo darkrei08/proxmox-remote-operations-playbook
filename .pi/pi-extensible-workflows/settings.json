@@ -1,0 +1,11 @@
+{
+  "modelAliases": {
+    "developer-model": "opencode-go/muse-ember-1.1-free:medium",
+    "reviewer-model": "opencode-go/muse-ember-1.1-free:medium",
+    "oracle-model": "opencode-go/muse-ember-1.1-free:medium",
+    "researcher-model": "opencode-go/muse-ember-1.1-free:medium",
+    "scout-model": "opencode-go/muse-ember-1.1-free:medium",
+    "verifier-model": "opencode-go/muse-ember-1.1-free:medium",
+    "security-model": "opencode-go/muse-ember-1.1-free:medium"
+  }
+}
