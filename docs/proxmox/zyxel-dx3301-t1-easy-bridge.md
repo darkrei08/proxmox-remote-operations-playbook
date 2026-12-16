@@ -19,8 +19,8 @@ Anything not documented is marked **[inferred]** or **[undocumented]**.
 ### 1. Does the Zyxel stop routing/NAT, and is a management address still reachable from the LAN side?
 
 - **Routing/NAT: stops for that WAN.** Documented in the manual's Bridge Mode description. No NAT, firewall or QoS on the bridged traffic.
-- **Management: yes, the LAN IP survives.** Default `192.168.1.1`. AAISP documents that in DX3301 bridge mode the device "will be sitting on 192.168.1.1" and you reach it from a device on that subnet (try HTTPS if HTTP fails). The admin UI itself stays available.
-- **Caveat:** the LAN DHCP server is often disabled once bridged. AAISP explicitly says "DHCP server is disabled" for the DX3301 in bridge mode, while Zyxel's generic bridge KB says DHCP *can* still be used. Give your laptop a static address such as `192.168.1.2/24` before testing. From OPNsense you can reach the modem by adding a WAN VIP (e.g. `192.168.1.2/24`) on the physical WAN interface (OPNsense forum tutorial).
+- **Management: yes, the LAN IP survives.** Default `<modem-default-ip>`. AAISP documents that in DX3301 bridge mode the device "will be sitting on `<modem-default-ip>`" and you reach it from a device on that subnet (try HTTPS if HTTP fails). The admin UI itself stays available.
+- **Caveat:** the LAN DHCP server is often disabled once bridged. AAISP explicitly says "DHCP server is disabled" for the DX3301 in bridge mode, while Zyxel's generic bridge KB says DHCP *can* still be used. Give your laptop a static address such as `<client-static-ip>/24` before testing. From OPNsense you can reach the modem by adding a WAN VIP (e.g. `<client-static-ip>/24`) on the physical WAN interface (OPNsense forum tutorial).
 
 ### 2. Is the WAN address handed to one LAN port/device (MAC-bound) or bridged across all LAN ports?
 
@@ -33,7 +33,7 @@ Anything not documented is marked **[inferred]** or **[undocumented]**.
 
 | Function | Status |
 |---|---|
-| Admin UI | **Survives** (AAISP: accessible on 192.168.1.1) |
+| Admin UI | **Survives** (AAISP: accessible on `<modem-default-ip>`) |
 | Firewall / NAT / QoS on bridged traffic | **Not used** (manual) |
 | DHCP server | **Contradictory sources:** AAISP says disabled; Zyxel generic KB says it may remain. Check it in the UI after enabling. |
 | Wi-Fi | Radios may stay up, but Wi-Fi clients are on the routed LAN and lose internet once the only WAN is bridged. AAISP lists Wi-Fi as unusable in bridge mode. |
@@ -51,7 +51,7 @@ The Wi-Fi/VoIP rows are **inferred** from how the device is built plus AAISP's D
 
 ### Before enabling
 
-1. Log in at `192.168.1.1`; record model, firmware version and admin password (rear label).
+1. Log in at `<modem-default-ip>`; record model, firmware version and admin password (rear label).
 2. `Network Setting > Broadband`: for every WAN entry record name, Type, Mode, Encapsulation, IPv4/IPv6 mode, **VLAN on/off, 802.1p, 802.1q**, MTU, DHCP settings.
 3. `Connection Status`: record WAN IP, gateway, DNS and WAN MAC. Note whether the IP is `100.64.x.x` (CGNAT) or public.
 4. `Network Setting > Home Networking`: record LAN IP/subnet, DHCP range and static leases.
@@ -62,7 +62,7 @@ The Wi-Fi/VoIP rows are **inferred** from how the device is built plus AAISP's D
 
 1. Apply Easy Bridge (or `Broadband > Modify > Mode: Bridge`), then **reboot**.
 2. Connect OPNsense to **LAN1**.
-3. Set a laptop to `192.168.1.2/24`, open `http://192.168.1.1` (HTTPS if needed) and confirm the UI still responds.
+3. Set a laptop to `<client-static-ip>/24`, open `http://<modem-default-ip>` (HTTPS if needed) and confirm the UI still responds.
 4. Check whether the Zyxel DHCP server is still active on the LAN; if yes, disable it to avoid two DHCP servers.
 5. On OPNsense: WAN = DHCP (plus the VLAN if required), then verify lease, gateway, DNS, and whether the address is the expected CGNAT/public one.
 6. Check Wi-Fi SSIDs and whether the phone still registers; note what was lost.
@@ -70,7 +70,7 @@ The Wi-Fi/VoIP rows are **inferred** from how the device is built plus AAISP's D
 ## Rollback
 
 1. Keep OPNsense unplugged during rollback to avoid a second DHCP server.
-2. Plug into a LAN port with a static `192.168.1.x` address, open `192.168.1.1`.
+2. Plug into a LAN port with a static `<modem-subnet>.x` address, open `<modem-default-ip>`.
 3. Set the WAN Mode back to **Routing**, Apply, reboot; or `Maintenance > Restore` the backup taken above.
 4. If the UI is unreachable: factory reset (hold the reset pin ~10 s) and reconfigure, then restore the backup.
 
@@ -78,7 +78,7 @@ The Wi-Fi/VoIP rows are **inferred** from how the device is built plus AAISP's D
 
 1. Zyxel DX3301-T0 series User's Guide (PDF), 5.3 Wired Network Setup, 7.1.2 WAN overview, 7.3 Broadband, Bridge Mode tables, Ch. 43 Troubleshooting: https://download.zyxel.com/DX3301-T0/user_guide/DX3301-T0_5.17-5.70%20Ed22.pdf
 2. Zyxel KB, "Configuring Your Router in Bridge Mode / IP Passthrough Mode": https://mysupport.zyxel.com/hc/en-us/articles/7254914487186-Zyxel-Router-Configuring-Your-Router-in-Bridge-Mode-IP-Passthrough-Mode
-3. AAISP, "ZyXEL DX3301" (bridge mode notes, DHCP/Wi-Fi/phone disabled, 192.168.1.1 access): https://support.aa.net.uk/DX3301
+3. AAISP, "ZyXEL DX3301" (bridge mode notes, DHCP/Wi-Fi/phone disabled, default management address): https://support.aa.net.uk/DX3301
 4. AAISP, "Zyxel Bridge/Modem Mode" (LAN1-3, static address, HTTPS): https://support.aa.net.uk/Zyxel_Bridge/Modem_Mode
 5. Exeltel KB, "Zyxel DX3301: use your own router (bridge mode)": https://exeltel.co.uk/knowledge-base/zyxel-router-bridge-mode/
 6. Enel Energia, "Configurazione modem libero" (FTTH: VLAN 100/835, DHCP, IPoE, CoS 0): https://www.enel.it/it-it/assistenza/fibra/configurazione-modem-libero
