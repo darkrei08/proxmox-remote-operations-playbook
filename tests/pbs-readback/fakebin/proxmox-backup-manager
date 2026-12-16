@@ -1,0 +1,7 @@
+#!/bin/sh
+# Offline fake: serves JSON fixtures; env PBS_FIXTURE_DIR selects case.
+case "$*" in
+  *list*json*) cat "$PBS_FIXTURE_DIR/list.json" ;;
+  *show*json*) cat "$PBS_FIXTURE_DIR/show.json" ;;
+  *) echo "unexpected args: $*" >&2; exit 9 ;;
+esac
